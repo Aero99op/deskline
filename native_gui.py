@@ -1,0 +1,4929 @@
+# -*- coding: utf-8 -*-
+"""
+Deskline Native Desktop GUI (PyQt5) — Enterprise Dark Command-Center
+====================================================================
+Production PyQt5 desktop application for Deskline featuring:
+- Obsidian Modern Dark Command-Center aesthetic (#090b10 canvas, #0f1420 rail/bar,
+  #141b2b elevated cards, #1e293b 1px hairline borders, #22c55e emerald live pills,
+  #ef4444 crimson primary CTAs, Consolas/Cascadia monospace for IDs & URLs).
+- Strictly #objectName-scoped QSS so zero borders leak onto QLabels.
+- Left Navigation Rail (176px) with brand mark, 4 views (Connect, Devices,
+  Mobile & Web, Settings), and Always-On Global Status footer pill.
+- Top Bar (52px) with active page title / active Session Tab + close X,
+  Quick Filter search pill (Ctrl+K), and live Security status chip.
+- Real ISO/IEC 18004 scannable QR Code renderer (`IsoQrWidget`) powered by
+  `qrcode.QRCode(..., border=0)` reading `qr.modules` directly via QPainter
+  (zero PIL import for PyInstaller `--exclude-module=PIL` compatibility).
+- Non-loopback LAN filtering (never advertises 127.0.0.1 as shareable) and
+  "Waiting for Global URL..." placeholder while tunnel initializes.
+- Edge-to-edge `RemoteSessionWidget` with Top Collapsible HUD (Fit / 1:1 /
+  Fullscreen, Input Lock, Quality selector, Clipboard Sync, Special OS Keys,
+  live FPS + ms RTT, and Disconnect).
+"""
+
+import ipaddress
+import json
+import logging
+import os
+import re
+import sys
+import threading
+import time
+import urllib.request
+from typing import Dict, List, Optional, Tuple
+
+import qrcode
+import qrcode.constants
+
+from PyQt5.QtCore import (
+    QObject, QPoint, QRect, Qt, QTimer, pyqtSignal, pyqtSlot
+)
+from PyQt5.QtGui import (
+    QBrush, QColor, QCursor, QFont, QIcon, QImage, QKeySequence,
+    QPainter, QPen, QPixmap
+)
+from PyQt5.QtWidgets import (
+    QAction, QApplication, QComboBox, QDialog, QFrame, QGridLayout,
+    QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMainWindow,
+    QMenu, QMessageBox, QPushButton, QScrollArea, QShortcut,
+    QSizePolicy, QStackedWidget, QSystemTrayIcon, QVBoxLayout, QWidget
+)
+
+logger = logging.getLogger("Deskline.GUI")
+
+
+# ============================================================================
+# THREAD-SAFE GUI BRIDGE (SERVER <-> PYQT5 EVENT LOOP)
+# ============================================================================
+class GuiBridge(QObject):
+    """
+    Qt Signal Bridge enabling thread-safe communication between background
+    asyncio / WebRTC / WebSocket / Tunnel threads and the main Qt GUI loop.
+    """
+    # Server -> GUI
+    sig_status_updated = pyqtSignal(dict)
+    sig_status_update = pyqtSignal(dict)               # Backwards-compat alias
+    sig_peers_updated = pyqtSignal(list)
+    sig_frame_ready = pyqtSignal(QImage)
+    sig_telemetry_update = pyqtSignal(int)             # rtt_ms
+    sig_session_started = pyqtSignal(str)              # remote target label
+    sig_session_ended = pyqtSignal(str)                # reason
+    sig_approval_requested = pyqtSignal(str, str, str)  # req_id, ip, time
+    sig_toast = pyqtSignal(str, str)                   # message, level
+
+    # GUI -> Server / Input / Security / Tunnel
+    sig_connect_requested = pyqtSignal(str, str)       # target_id, pin
+    sig_input_event = pyqtSignal(dict)
+    sig_toggle_tunnel = pyqtSignal()
+    sig_reconnect_tunnel = pyqtSignal()
+    sig_toggle_approval_mode = pyqtSignal(bool)
+    sig_settings_updated = pyqtSignal(str, bool)       # pin, approval_mode
+    sig_request_firewall = pyqtSignal()
+    sig_request_admin_elevation = pyqtSignal()
+    sig_approval_response = pyqtSignal(str, bool)      # req_id, approved
+    sig_invite_regenerate = pyqtSignal()
+    sig_invite_revoke = pyqtSignal()
+    sig_invite_config_updated = pyqtSignal(dict)
+    sig_display_mode_requested = pyqtSignal(dict)
+    sig_app_closing = pyqtSignal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._forwarding_status = False
+        self.sig_status_update.connect(self._forward_legacy_status)
+        self.sig_status_updated.connect(self._forward_modern_status)
+
+    @pyqtSlot(dict)
+    def _forward_legacy_status(self, payload: dict):
+        if self._forwarding_status:
+            return
+        self._forwarding_status = True
+        try:
+            self.sig_status_updated.emit(payload)
+        finally:
+            self._forwarding_status = False
+
+    @pyqtSlot(dict)
+    def _forward_modern_status(self, payload: dict):
+        if self._forwarding_status:
+            return
+        self._forwarding_status = True
+        try:
+            self.sig_status_update.emit(payload)
+        finally:
+            self._forwarding_status = False
+
+
+BRIDGE = GuiBridge()
+
+
+# ============================================================================
+# NETWORK / URL / RECENT PEERS HELPERS
+# ============================================================================
+def is_non_loopback_ip(ip_str: str) -> bool:
+    """Return True only for real, shareable non-loopback IP addresses."""
+    raw = str(ip_str or "").strip()
+    if not raw:
+        return False
+    # Strip port or brackets if present
+    host = raw
+    if host.startswith("[") and "]" in host:
+        host = host[1:host.index("]")]
+    elif ":" in host and host.count(":") == 1:
+        host = host.split(":", 1)[0]
+    lower = host.lower()
+    if lower in ("localhost", "0.0.0.0", "::", "::1") or lower.startswith("127."):
+        return False
+    try:
+        addr = ipaddress.ip_address(host)
+        return not (addr.is_loopback or addr.is_unspecified or addr.is_link_local)
+    except ValueError:
+        return False
+
+
+def extract_shareable_lan_urls(data: dict) -> List[str]:
+    """Build deduplicated list of non-loopback http://<ip>:<port> URLs."""
+    port = int(data.get("port") or 8088)
+    candidates: List[str] = []
+
+    raw_list = data.get("lan_ips")
+    if isinstance(raw_list, (list, tuple)):
+        for item in raw_list:
+            s = str(item or "").strip()
+            if s:
+                candidates.append(s)
+
+    single = str(data.get("lan_ip") or "").strip()
+    if single:
+        candidates.append(single)
+
+    lan_combo = str(data.get("lan") or "").strip()
+    if lan_combo:
+        candidates.append(lan_combo)
+
+    urls: List[str] = []
+    seen = set()
+    for item in candidates:
+        clean = item.replace("http://", "").replace("https://", "").strip("/")
+        if not clean:
+            continue
+        if ":" in clean and not clean.startswith("["):
+            host, maybe_port = clean.rsplit(":", 1)
+            if maybe_port.isdigit():
+                item_port = int(maybe_port)
+            else:
+                host, item_port = clean, port
+        else:
+            host, item_port = clean, port
+        if not is_non_loopback_ip(host):
+            continue
+        formatted_host = f"[{host}]" if ":" in host and not host.startswith("[") else host
+        url = f"http://{formatted_host}:{item_port}"
+        if url not in seen:
+            seen.add(url)
+            urls.append(url)
+    return urls
+
+
+def _get_recent_peers_path() -> str:
+    base_dir = os.environ.get("LOCALAPPDATA", os.path.expanduser("~"))
+    app_dir = os.path.join(base_dir, "Deskline")
+    os.makedirs(app_dir, exist_ok=True)
+    deskline_path = os.path.join(app_dir, "recent_peers.json")
+    legacy_path = os.path.join(base_dir, "OpenDesk", "recent_peers.json")
+    if (not os.path.exists(deskline_path)) and os.path.exists(legacy_path):
+        try:
+            import shutil
+            shutil.copy2(legacy_path, deskline_path)
+        except Exception:
+            return legacy_path
+    return deskline_path
+
+
+def load_recent_peers() -> List[dict]:
+    """Load persisted recent remote connections safely."""
+    path = _get_recent_peers_path()
+    if not os.path.exists(path):
+        return []
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, list):
+            return [p for p in data if isinstance(p, dict) and p.get("id")]
+    except Exception:
+        pass
+    return []
+
+
+QUALITY_PRESET_SPECS: List[Tuple[str, str, str]] = [
+    ("fast", "Fast", "Fast (60 FPS)"),
+    ("balanced", "Balanced", "Balanced (60 FPS)"),
+    ("crisp", "Crisp Retina (60 FPS)", "Crisp Retina (60 FPS)"),
+    ("game", "Game (60+ FPS Low-Latency)", "Game (60+ FPS Low-Latency)"),
+]
+
+INVITE_EXPIRY_CHOICES: List[Tuple[str, int]] = [
+    ("Session Unlimited", 0),
+    ("15 Minutes", 900),
+    ("1 Hour", 3600),
+    ("24 Hours", 86400),
+]
+
+
+def format_desk_id(raw_value: str) -> str:
+    """Format 12-digit ('XXX XXX XXX XXX') or legacy 9-digit ('XXX XXX XXX') IDs cleanly."""
+    clean = str(raw_value or "").strip()
+    if not clean:
+        return ""
+    if any(ch.isalpha() for ch in clean) or ":" in clean or "." in clean or "/" in clean:
+        return clean
+    digits = re.sub(r"\D", "", clean)
+    if len(digits) in (9, 12):
+        return " ".join(digits[i:i + 3] for i in range(0, len(digits), 3))
+    return clean
+
+
+def normalize_peer_target(target: str) -> Tuple[str, str, str, bool]:
+    """
+    Normalize a remote target string (12-digit ID, legacy 9-digit ID, IP:Port,
+    or https:// URL) into (canon_id, formatted_id, display_name, is_numeric_id).
+    """
+    clean_target = str(target or "").strip()
+    if not clean_target:
+        return ("", "", "", False)
+    has_non_id_syntax = (
+        any(ch.isalpha() for ch in clean_target)
+        or ":" in clean_target
+        or "." in clean_target
+        or "/" in clean_target
+    )
+    digits = re.sub(r"\D", "", clean_target)
+    is_numeric_id = (not has_non_id_syntax) and len(digits) in (9, 12)
+    if is_numeric_id:
+        formatted = format_desk_id(digits)
+        return (digits, formatted, f"Desk {formatted}", True)
+    return (clean_target, clean_target, clean_target, False)
+
+
+def format_codec_label(codec: str) -> str:
+    """Normalize backend encoder / codec identifier into a clean HUD chip label."""
+    raw = str(codec or "").strip()
+    if not raw:
+        return "--"
+    low = raw.lower()
+    mapping = {
+        "nvenc_h264_d3d11": "NVENC H.264",
+        "nvenc_hevc_d3d11": "NVENC HEVC",
+        "nvenc_av1_d3d11": "NVENC AV1",
+        "h264_nvenc": "NVENC H.264",
+        "nvenc": "NVENC H.264",
+        "nvenc h.264": "NVENC H.264",
+        "h264_qsv": "QSV",
+        "qsv": "QSV",
+        "h264_amf": "AMF",
+        "amf": "AMF",
+        "libx264": "x264",
+        "x264": "x264",
+        "vp8": "VP8",
+        "h264": "H.264",
+    }
+    return mapping.get(low, raw)
+
+
+def format_game_category_badge(category: str, game_name: str = "") -> Tuple[str, str, str]:
+    """Return (badge_text, object_name, tooltip) for Detected Game category."""
+    cat = str(category or "").strip().lower()
+    game = str(game_name or "").strip()
+    cat_labels = {
+        "gta": ("GTA", "pillGameActive"),
+        "racing": ("RACING", "pillGameActive"),
+        "fps": ("FPS", "pillGameActive"),
+        "action": ("ACTION", "pillGameActive"),
+        "desktop": ("Desktop", "pillNeutral"),
+    }
+    label, obj_name = cat_labels.get(cat, (cat.upper() if cat else "Desktop", "pillRecent" if cat else "pillNeutral"))
+    if game and cat != "desktop":
+        short_game = game if len(game) <= 18 else game[:15] + "..."
+        text = f"{label}: {short_game}"
+        tip = f"Detected Game ({label}): {game}"
+    elif game:
+        text = label
+        tip = f"Foreground Window: {game}"
+    else:
+        text = label
+        tip = f"Detected Category: {label}"
+    return (text, obj_name, tip)
+
+
+def save_recent_peer(target: str, label: str = "", host_os: str = "Remote Desk") -> List[dict]:
+    """Save or promote a recently connected target (12/9-digit ID, IP:Port, or https:// URL; max 8)."""
+    clean_target = str(target or "").strip()
+    if not clean_target or clean_target.lower() in ("self", "127.0.0.1", "localhost"):
+        return load_recent_peers()
+    canon_id, formatted_id, default_label, _is_numeric = normalize_peer_target(clean_target)
+    if not canon_id:
+        return load_recent_peers()
+    peers = [
+        p for p in load_recent_peers()
+        if normalize_peer_target(str(p.get("id", "")))[0] != canon_id
+    ]
+    display_name = label or default_label
+    peers.insert(0, {
+        "id": canon_id,
+        "name": display_name,
+        "formatted_id": formatted_id,
+        "host_os": host_os or "Remote Desk",
+        "source": "Recent",
+        "last_connected": int(time.time()),
+    })
+    peers = peers[:8]
+    try:
+        with open(_get_recent_peers_path(), "w", encoding="utf-8") as f:
+            json.dump(peers, f, indent=2)
+    except Exception:
+        pass
+    return peers
+
+
+def clear_recent_peers() -> List[dict]:
+    """Clear persisted recent peers history cleanly."""
+    path = _get_recent_peers_path()
+    try:
+        if os.path.exists(path):
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump([], f)
+    except Exception:
+        pass
+    return []
+
+
+# ============================================================================
+# PROCEDURAL QPAINTER VECTOR ICONS
+# ============================================================================
+def create_anydesk_icon(size: int = 64) -> QIcon:
+    """Generate signature OpenDesk crimson diamond icon via QPainter."""
+    pixmap = QPixmap(size, size)
+    pixmap.fill(Qt.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.Antialiasing, True)
+
+    painter.setBrush(QBrush(QColor("#ef4444")))
+    painter.setPen(Qt.NoPen)
+    radius = size * 0.24
+    painter.drawRoundedRect(0, 0, size, size, radius, radius)
+
+    painter.setBrush(QBrush(QColor("#ffffff")))
+    margin = size * 0.21
+    points = [
+        QPoint(int(size / 2), int(margin)),
+        QPoint(int(size - margin), int(size / 2)),
+        QPoint(int(size / 2), int(size - margin)),
+        QPoint(int(margin), int(size / 2)),
+    ]
+    painter.drawPolygon(*points)
+
+    painter.setBrush(QBrush(QColor("#ef4444")))
+    dot_radius = max(2, int(size * 0.11))
+    painter.drawEllipse(QPoint(int(size / 2), int(size / 2)), dot_radius, dot_radius)
+    painter.end()
+    return QIcon(pixmap)
+
+
+def create_nav_icon(kind: str, color: str = "#94a3b8", size: int = 16) -> QIcon:
+    """Generate crisp 16x16 vector icons for the left navigation rail."""
+    pixmap = QPixmap(size, size)
+    pixmap.fill(Qt.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.Antialiasing, True)
+    pen = QPen(QColor(color), 1.6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+    painter.setPen(pen)
+    painter.setBrush(Qt.NoBrush)
+
+    if kind == "connect":
+        # Two linked nodes / bolt diamond
+        painter.drawRoundedRect(2, 3, 12, 9, 2, 2)
+        painter.drawLine(6, 14, 10, 14)
+        painter.drawLine(8, 12, 8, 14)
+    elif kind == "devices":
+        # Grid of 4 workstations
+        painter.drawRoundedRect(2, 2, 5, 5, 1, 1)
+        painter.drawRoundedRect(9, 2, 5, 5, 1, 1)
+        painter.drawRoundedRect(2, 9, 5, 5, 1, 1)
+        painter.drawRoundedRect(9, 9, 5, 5, 1, 1)
+    elif kind == "mobile":
+        # Smartphone / QR silhouette
+        painter.drawRoundedRect(4, 1, 8, 14, 2, 2)
+        painter.drawLine(7, 12, 9, 12)
+    elif kind == "settings":
+        # Precision sliders / shield gear
+        painter.drawLine(2, 4, 14, 4)
+        painter.drawLine(2, 8, 14, 8)
+        painter.drawLine(2, 12, 14, 12)
+        painter.setBrush(QBrush(QColor(color)))
+        painter.drawEllipse(QPoint(5, 4), 2, 2)
+        painter.drawEllipse(QPoint(11, 8), 2, 2)
+        painter.drawEllipse(QPoint(6, 12), 2, 2)
+
+    painter.end()
+    return QIcon(pixmap)
+
+
+def create_search_icon(color: str = "#64748b", size: int = 15) -> QIcon:
+    """Generate crisp vector magnifying glass icon for search box."""
+    pixmap = QPixmap(size, size)
+    pixmap.fill(Qt.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.Antialiasing, True)
+    painter.setPen(QPen(QColor(color), 1.7, Qt.SolidLine, Qt.RoundCap))
+    painter.setBrush(Qt.NoBrush)
+    painter.drawEllipse(2, 2, 8, 8)
+    painter.drawLine(9, 9, 13, 13)
+    painter.end()
+    return QIcon(pixmap)
+
+
+def create_eye_icon(revealed: bool = False, color: str = "#94a3b8", size: int = 18) -> QIcon:
+    """Generate crisp vector eye / eye-slash icon for PIN visibility toggle."""
+    pixmap = QPixmap(size, size)
+    pixmap.fill(Qt.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.Antialiasing, True)
+    painter.setPen(QPen(QColor(color), 1.6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    painter.setBrush(Qt.NoBrush)
+
+    painter.drawArc(2, 4, 14, 10, 0, 180 * 16)
+    painter.drawArc(2, 4, 14, 10, 180 * 16, 180 * 16)
+    painter.setBrush(QBrush(QColor(color)))
+    painter.drawEllipse(QPoint(9, 9), 2, 2)
+    if not revealed:
+        painter.drawLine(3, 15, 15, 3)
+    painter.end()
+    return QIcon(pixmap)
+
+
+# ============================================================================
+# REAL ISO SCANNABLE QR CODE WIDGET (ZERO PIL IMPORT)
+# ============================================================================
+class IsoQrWidget(QWidget):
+    """
+    Real ISO/IEC 18004 scannable QR code widget using `qrcode.QRCode` with
+    `border=0` and direct QPainter rendering from `qr.modules` (ZERO PIL import).
+    When no valid URL is set, renders a clean 'Waiting for Global URL...' card
+    instead of encoding 127.0.0.1.
+    """
+    clicked = pyqtSignal()
+
+    def __init__(self, url: str = "", size: int = 120, clickable: bool = True, parent=None):
+        super().__init__(parent)
+        self._size = max(84, int(size))
+        self._clickable = clickable
+        self._hovered = False
+        self._url = ""
+        self._modules: Optional[List[List[bool]]] = None
+
+        self.setFixedSize(self._size, self._size)
+        self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        if clickable:
+            self.setCursor(QCursor(Qt.PointingHandCursor))
+        self.setUrl(url)
+
+    @property
+    def qr_url(self) -> str:
+        return self._url
+
+    def setUrl(self, url: str) -> None:
+        clean = (url or "").strip()
+        # Safety guard: never encode loopback 127.0.0.1 or localhost into shareable QR
+        lower = clean.lower()
+        if "127.0.0.1" in lower or "://localhost" in lower or "[::1]" in lower:
+            clean = ""
+        if clean == self._url and (self._modules is not None or not clean):
+            return
+        self._url = clean
+        if not clean:
+            self._modules = None
+        else:
+            qr = qrcode.QRCode(
+                version=None,
+                error_correction=qrcode.constants.ERROR_CORRECT_M,
+                box_size=1,
+                border=0,
+            )
+            qr.add_data(clean)
+            qr.make(fit=True)
+            self._modules = qr.modules
+        self.update()
+
+    # Backwards-compatible alias
+    def setText(self, text: str) -> None:
+        self.setUrl(text)
+
+    def render_pixmap(self, target_size: Optional[int] = None) -> QPixmap:
+        """Render crisp integer-aligned QR pixmap (usable by UI & cv2.QRCodeDetector)."""
+        s = int(target_size or self._size)
+        pixmap = QPixmap(s, s)
+        pixmap.fill(Qt.transparent)
+        painter = QPainter(pixmap)
+        self._draw_into(painter, s)
+        painter.end()
+        return pixmap
+
+    def _draw_into(self, painter: QPainter, s: int) -> None:
+        if not self._modules:
+            # Clean placeholder: Waiting for Global URL...
+            painter.setRenderHint(QPainter.Antialiasing, True)
+            painter.setBrush(QBrush(QColor("#0a0e17")))
+            painter.setPen(QPen(QColor("#1e293b"), 1.5, Qt.DashLine))
+            painter.drawRoundedRect(1, 1, s - 2, s - 2, 10, 10)
+
+            # Subtle finder corner motif
+            painter.setPen(QPen(QColor("#334155"), 1.5))
+            painter.setBrush(Qt.NoBrush)
+            pad = max(12, s // 7)
+            box = max(12, s // 7)
+            painter.drawRoundedRect(pad, pad, box, box, 2, 2)
+            painter.drawRoundedRect(s - pad - box, pad, box, box, 2, 2)
+            painter.drawRoundedRect(pad, s - pad - box, box, box, 2, 2)
+
+            painter.setPen(QColor("#94a3b8"))
+            painter.setFont(QFont("Segoe UI", 9 if s < 150 else 11, QFont.DemiBold))
+            painter.drawText(
+                QRect(8, 8, s - 16, s - 16),
+                Qt.AlignCenter | Qt.TextWordWrap,
+                "Waiting for\nGlobal URL..."
+            )
+            return
+
+        # Crisp ISO QR rendering with >= 4-module white quiet zone
+        painter.setRenderHint(QPainter.Antialiasing, False)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QBrush(QColor("#ffffff")))
+        painter.drawRect(0, 0, s, s)
+
+        n = len(self._modules)
+        quiet = 4
+        cell = max(1, s // (n + quiet * 2))
+        matrix_px = n * cell
+        offset = (s - matrix_px) // 2
+
+        painter.setBrush(QBrush(QColor("#000000")))
+        for r in range(n):
+            row = self._modules[r]
+            py = offset + r * cell
+            for c in range(n):
+                if row[c]:
+                    painter.drawRect(offset + c * cell, py, cell, cell)
+
+        if self._clickable and self._hovered:
+            painter.setRenderHint(QPainter.Antialiasing, True)
+            painter.setBrush(Qt.NoBrush)
+            painter.setPen(QPen(QColor("#ef4444"), 2))
+            painter.drawRect(1, 1, s - 2, s - 2)
+
+    def enterEvent(self, event):
+        if self._clickable:
+            self._hovered = True
+            self.update()
+
+    def leaveEvent(self, event):
+        if self._clickable:
+            self._hovered = False
+            self.update()
+
+    def mousePressEvent(self, event):
+        if self._clickable and event.button() == Qt.LeftButton:
+            self.clicked.emit()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        self._draw_into(painter, min(self.width(), self.height()))
+        painter.end()
+
+
+# ============================================================================
+# CUSTOM COMMAND-CENTER CONTROLS: TOGGLE SWITCH, OS ICON, TOAST, QR DIALOG
+# ============================================================================
+class ToggleSwitch(QWidget):
+    """Sleek modern toggle switch (#334155 off, #22c55e on) with smooth knob."""
+    toggled = pyqtSignal(bool)
+
+    def __init__(self, checked: bool = False, parent=None):
+        super().__init__(parent)
+        self._checked = bool(checked)
+        self.setFixedSize(44, 24)
+        self.setCursor(QCursor(Qt.PointingHandCursor))
+
+    def isChecked(self) -> bool:
+        return self._checked
+
+    def setChecked(self, checked: bool, emit_signal: bool = True) -> None:
+        checked = bool(checked)
+        if self._checked != checked:
+            self._checked = checked
+            self.update()
+            if emit_signal:
+                self.toggled.emit(self._checked)
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            self.setChecked(not self._checked, emit_signal=True)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        track_color = QColor("#22c55e") if self._checked else QColor("#334155")
+        painter.setBrush(QBrush(track_color))
+        painter.setPen(Qt.NoPen)
+        painter.drawRoundedRect(0, 0, self.width(), self.height(), 12, 12)
+
+        painter.setBrush(QBrush(QColor("#ffffff")))
+        knob_x = 22 if self._checked else 2
+        painter.drawEllipse(knob_x, 2, 20, 20)
+        painter.end()
+
+
+class OsIconWidget(QWidget):
+    """Crisp custom QPainter OS icon badge (Windows, macOS, Linux, Generic)."""
+
+    def __init__(self, host_os: str = "Windows", parent=None):
+        super().__init__(parent)
+        self.host_os = (host_os or "desktop").lower()
+        self.setFixedSize(36, 36)
+        self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+
+        if "win" in self.host_os:
+            bg, fg, kind = QColor(56, 189, 248, 26), QColor("#38bdf8"), "win"
+        elif "mac" in self.host_os or "darwin" in self.host_os:
+            bg, fg, kind = QColor(226, 232, 240, 24), QColor("#e2e8f0"), "mac"
+        elif "lin" in self.host_os or "ubuntu" in self.host_os:
+            bg, fg, kind = QColor(251, 191, 36, 26), QColor("#fbbf24"), "lin"
+        else:
+            bg, fg, kind = QColor(239, 68, 68, 26), QColor("#f87171"), "desk"
+
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QBrush(bg))
+        painter.drawRoundedRect(0, 0, 36, 36, 8, 8)
+
+        painter.setBrush(QBrush(fg))
+        if kind == "win":
+            painter.drawRoundedRect(10, 10, 7, 7, 1, 1)
+            painter.drawRoundedRect(19, 10, 7, 7, 1, 1)
+            painter.drawRoundedRect(10, 19, 7, 7, 1, 1)
+            painter.drawRoundedRect(19, 19, 7, 7, 1, 1)
+        elif kind == "mac":
+            painter.setBrush(Qt.NoBrush)
+            painter.setPen(QPen(fg, 1.8))
+            painter.drawRoundedRect(9, 10, 18, 12, 2, 2)
+            painter.drawLine(7, 25, 29, 25)
+        elif kind == "lin":
+            painter.setBrush(Qt.NoBrush)
+            painter.setPen(QPen(fg, 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            painter.drawRoundedRect(8, 10, 20, 16, 3, 3)
+            painter.drawLine(12, 15, 16, 18)
+            painter.drawLine(16, 18, 12, 21)
+            painter.drawLine(18, 21, 23, 21)
+        else:
+            painter.setBrush(Qt.NoBrush)
+            painter.setPen(QPen(fg, 1.8))
+            painter.drawRoundedRect(8, 9, 20, 14, 2, 2)
+            painter.drawLine(15, 23, 15, 26)
+            painter.drawLine(21, 23, 21, 26)
+            painter.drawLine(12, 26, 24, 26)
+        painter.end()
+
+
+class ToastOverlay(QLabel):
+    """Non-blocking floating status pill positioned bottom-center."""
+
+    def __init__(self, parent: QWidget):
+        super().__init__(parent)
+        self.setObjectName("toastBanner")
+        self.setAlignment(Qt.AlignCenter)
+        self.hide()
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.timeout.connect(self.hide)
+
+    def show_message(self, message: str, level: str = "info", duration_ms: int = 2600):
+        styles = {
+            "success": "background-color: rgba(20, 83, 45, 0.96); border: 1px solid #22c55e; color: #f8fafc;",
+            "error": "background-color: rgba(127, 29, 29, 0.96); border: 1px solid #ef4444; color: #f8fafc;",
+            "info": "background-color: rgba(15, 20, 32, 0.96); border: 1px solid #334155; color: #f8fafc;",
+        }
+        base = "border-radius: 16px; padding: 8px 18px; font-size: 12px; font-weight: 700;"
+        self.setStyleSheet(base + styles.get(level, styles["info"]))
+        self.setText(message)
+        self.adjustSize()
+        self.reposition()
+        self.show()
+        self.raise_()
+        self._timer.start(duration_ms)
+
+    def reposition(self):
+        if self.parent():
+            pw = self.parent().width()
+            ph = self.parent().height()
+            w = min(pw - 36, max(200, self.sizeHint().width() + 14))
+            h = self.sizeHint().height()
+            self.setGeometry((pw - w) // 2, ph - h - 22, w, h)
+
+
+class QrCodeDialog(QDialog):
+    """Enlarged ISO QR code dialog + 1-click Copy URL for Mobile/Web access."""
+
+    def __init__(self, target_url: str, parent=None):
+        super().__init__(parent)
+        self.target_url = (target_url or "").strip()
+        self.setWindowTitle("Deskline - Mobile Scan-to-Connect")
+        self.setFixedSize(380, 440)
+        self.setWindowFlags(self.windowFlags() & ~Qt.WindowContextHelpButtonHint)
+        self.setObjectName("qrModalDialog")
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 22, 24, 22)
+        layout.setSpacing(12)
+
+        title = QLabel("Scan with Mobile Camera")
+        title.setFont(QFont("Segoe UI", 14, QFont.Bold))
+        title.setAlignment(Qt.AlignCenter)
+        layout.addWidget(title)
+
+        subtitle = QLabel("Open your phone camera or browser to view & control this PC:")
+        subtitle.setStyleSheet("color: #94a3b8; font-size: 12px;")
+        subtitle.setAlignment(Qt.AlignCenter)
+        subtitle.setWordWrap(True)
+        layout.addWidget(subtitle)
+
+        self.qr_widget = IsoQrWidget(self.target_url, size=220, clickable=False, parent=self)
+        layout.addWidget(self.qr_widget, alignment=Qt.AlignCenter)
+
+        url_row = QHBoxLayout()
+        url_row.setSpacing(8)
+        url_box = QLineEdit(self.target_url or "Waiting for Global URL...")
+        url_box.setReadOnly(True)
+        url_box.setObjectName("monoUrlBox")
+        url_row.addWidget(url_box, stretch=1)
+
+        btn_copy_url = QPushButton("Copy")
+        btn_copy_url.setObjectName("btnSecondary")
+        btn_copy_url.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_copy_url.setEnabled(bool(self.target_url))
+        btn_copy_url.clicked.connect(lambda: self._copy_url(btn_copy_url))
+        url_row.addWidget(btn_copy_url)
+        layout.addLayout(url_row)
+
+        btn_close = QPushButton("Done")
+        btn_close.setObjectName("btnSecondary")
+        btn_close.setFixedHeight(36)
+        btn_close.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_close.clicked.connect(self.accept)
+        layout.addWidget(btn_close)
+
+    def _copy_url(self, btn: QPushButton):
+        if not self.target_url:
+            return
+        QApplication.clipboard().setText(self.target_url)
+        btn.setText("Copied!")
+        QTimer.singleShot(1400, lambda: btn.setText("Copy"))
+
+
+# ============================================================================
+# SCOPED MODERN DARK COMMAND-CENTER QSS (ZERO BARE SELECTOR LEAKAGE)
+# ============================================================================
+ANYDESK_STYLE = """
+QMainWindow#mainWindow, QDialog#qrModalDialog, QMessageBox {
+    background-color: #090b10;
+    color: #f8fafc;
+    font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
+    font-size: 13px;
+    outline: none;
+}
+
+QWidget#centralWidget, QWidget#mainPane, QWidget#scrollContent {
+    background-color: #090b10;
+}
+
+QScrollArea#pageScroll {
+    background-color: #090b10;
+    border: none;
+}
+
+QLabel {
+    color: #f8fafc;
+    background: transparent;
+    border: none;
+}
+
+/* LEFT NAVIGATION RAIL (~176px) */
+QFrame#navRail {
+    background-color: #0f1420;
+    border-right: 1px solid #1e293b;
+}
+
+QLabel#brandWordmark {
+    font-size: 15px;
+    font-weight: 800;
+    color: #f8fafc;
+    letter-spacing: -0.2px;
+}
+
+QLabel#brandSub {
+    font-size: 10px;
+    font-weight: 700;
+    color: #64748b;
+    letter-spacing: 0.6px;
+}
+
+QPushButton#navBtn {
+    background-color: transparent;
+    border: none;
+    border-left: 3px solid transparent;
+    border-radius: 7px;
+    color: #94a3b8;
+    font-size: 13px;
+    font-weight: 600;
+    text-align: left;
+    padding: 9px 12px;
+    min-height: 22px;
+}
+QPushButton#navBtn:hover {
+    background-color: #141b2b;
+    color: #f8fafc;
+}
+QPushButton#navBtn[active="true"] {
+    background-color: #141b2b;
+    border-left: 3px solid #ef4444;
+    color: #f8fafc;
+    font-weight: 700;
+}
+
+QPushButton#railGlobalPill {
+    background-color: #141b2b;
+    border: 1px solid #1e293b;
+    border-radius: 9px;
+    color: #94a3b8;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 8px 10px;
+    text-align: left;
+}
+QPushButton#railGlobalPill[online="true"] {
+    background-color: rgba(34, 197, 94, 0.10);
+    border: 1px solid rgba(34, 197, 94, 0.35);
+    color: #22c55e;
+}
+QPushButton#railGlobalPill[online="false"] {
+    background-color: rgba(245, 158, 11, 0.08);
+    border: 1px solid rgba(245, 158, 11, 0.28);
+    color: #fbbf24;
+}
+
+/* TOP BAR (~52px) */
+QFrame#topBar {
+    background-color: #0f1420;
+    border-bottom: 1px solid #1e293b;
+}
+
+QLabel#pageTitleLabel {
+    font-size: 15px;
+    font-weight: 800;
+    color: #f8fafc;
+}
+
+QPushButton#sessionTabBtn {
+    background-color: #141b2b;
+    border: 1px solid #1e293b;
+    border-bottom: 2px solid #ef4444;
+    border-radius: 7px;
+    color: #f8fafc;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 5px 12px;
+    min-height: 20px;
+}
+QPushButton#sessionTabBtn[active="false"] {
+    border-bottom: 1px solid #1e293b;
+    color: #94a3b8;
+}
+QPushButton#sessionTabBtn:hover {
+    background-color: #1a2338;
+    color: #f8fafc;
+}
+
+QPushButton#sessionTabClose {
+    background-color: #141b2b;
+    border: 1px solid #1e293b;
+    border-radius: 9px;
+    color: #94a3b8;
+    font-size: 11px;
+    font-weight: 700;
+    min-width: 20px;
+    max-width: 20px;
+    min-height: 20px;
+    max-height: 20px;
+    padding: 0px;
+}
+QPushButton#sessionTabClose:hover {
+    background-color: #ef4444;
+    border-color: #ef4444;
+    color: #ffffff;
+}
+
+QLineEdit#headerSearch {
+    background-color: #090b10;
+    border: 1px solid #1e293b;
+    border-radius: 16px;
+    color: #f8fafc;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 0px 10px;
+    min-width: 120px;
+    max-width: 205px;
+    min-height: 32px;
+    max-height: 32px;
+}
+QLineEdit#headerSearch:focus {
+    border-color: #ef4444;
+}
+
+QPushButton#securityChip {
+    background-color: #141b2b;
+    border: 1px solid #1e293b;
+    border-radius: 14px;
+    color: #94a3b8;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 5px 11px;
+    min-height: 18px;
+}
+QPushButton#securityChip[secure="true"] {
+    background-color: rgba(34, 197, 94, 0.12);
+    border: 1px solid rgba(34, 197, 94, 0.36);
+    color: #22c55e;
+}
+QPushButton#securityChip:hover {
+    border-color: #334155;
+}
+
+QPushButton#privilegeChip {
+    background-color: rgba(245, 158, 11, 0.14);
+    border: 1px solid rgba(245, 158, 11, 0.42);
+    border-radius: 14px;
+    color: #fbbf24;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 5px 11px;
+    min-height: 18px;
+}
+QPushButton#privilegeChip[admin="true"] {
+    background-color: rgba(34, 197, 94, 0.12);
+    border: 1px solid rgba(34, 197, 94, 0.36);
+    color: #22c55e;
+}
+QPushButton#privilegeChip:hover {
+    border-color: #64748b;
+}
+
+/* ELEVATED COMMAND CARDS */
+QFrame#commandCard, QFrame#workstationCard {
+    background-color: #141b2b;
+    border: 1px solid #1e293b;
+    border-radius: 12px;
+}
+QFrame#workstationCard:hover {
+    border-color: #334155;
+    background-color: #172033;
+}
+
+QFrame#insetPanel {
+    background-color: #090b10;
+    border: 1px solid #1e293b;
+    border-radius: 9px;
+}
+
+QLabel#cardHeading {
+    font-size: 16px;
+    font-weight: 800;
+    color: #f8fafc;
+}
+
+QLabel#sectionSub {
+    font-size: 11px;
+    font-weight: 700;
+    color: #94a3b8;
+}
+
+QLabel#deskIdValue {
+    font-family: Consolas, "Cascadia Mono", monospace;
+    font-size: 18px;
+    font-weight: 800;
+    color: #f8fafc;
+    letter-spacing: 0.8px;
+}
+
+QLabel#deskIdValueCompact {
+    font-family: Consolas, "Cascadia Mono", monospace;
+    font-size: 15px;
+    font-weight: 800;
+    color: #f8fafc;
+    letter-spacing: 0.7px;
+}
+
+QLabel#pillOnline {
+    background-color: rgba(34, 197, 94, 0.12);
+    border: 1px solid rgba(34, 197, 94, 0.38);
+    color: #22c55e;
+    font-size: 10px;
+    font-weight: 700;
+    border-radius: 10px;
+    padding: 3px 9px;
+}
+
+QLabel#pillConnecting {
+    background-color: rgba(245, 158, 11, 0.12);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    color: #fbbf24;
+    font-size: 10px;
+    font-weight: 700;
+    border-radius: 10px;
+    padding: 3px 9px;
+}
+
+QLabel#pillNeutral {
+    background-color: rgba(148, 163, 184, 0.10);
+    border: 1px solid #1e293b;
+    color: #94a3b8;
+    font-size: 10px;
+    font-weight: 700;
+    border-radius: 10px;
+    padding: 3px 9px;
+}
+
+QLabel#pillRecent {
+    background-color: rgba(56, 189, 248, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.30);
+    color: #38bdf8;
+    font-size: 10px;
+    font-weight: 700;
+    border-radius: 10px;
+    padding: 3px 9px;
+}
+
+QLabel#pillRevoked {
+    background-color: rgba(239, 68, 68, 0.14);
+    border: 1px solid rgba(239, 68, 68, 0.38);
+    color: #f87171;
+    font-size: 10px;
+    font-weight: 700;
+    border-radius: 10px;
+    padding: 3px 9px;
+}
+
+QLabel#pillGameActive {
+    background-color: rgba(168, 85, 247, 0.16);
+    border: 1px solid rgba(168, 85, 247, 0.42);
+    color: #c084fc;
+    font-size: 10px;
+    font-weight: 800;
+    border-radius: 10px;
+    padding: 3px 9px;
+}
+
+QLabel#pillTelemetry {
+    background-color: #090b10;
+    border: 1px solid #1e293b;
+    color: #cbd5e1;
+    font-family: Consolas, "Cascadia Mono", monospace;
+    font-size: 11px;
+    font-weight: 700;
+    border-radius: 9px;
+    padding: 4px 9px;
+}
+
+QLabel#hudChip {
+    background-color: #090b10;
+    border: 1px solid #1e293b;
+    color: #cbd5e1;
+    font-family: Consolas, "Cascadia Mono", monospace;
+    font-size: 10px;
+    font-weight: 700;
+    border-radius: 7px;
+    padding: 2px 7px;
+}
+
+/* INPUTS & MONO URL FIELDS */
+QLineEdit#inputField {
+    background-color: #090b10;
+    border: 1px solid #1e293b;
+    border-radius: 8px;
+    color: #f8fafc;
+    padding: 0px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    min-height: 38px;
+}
+QLineEdit#inputField:focus {
+    border-color: #ef4444;
+}
+
+QLineEdit#inputRemoteId {
+    background-color: #090b10;
+    border: 1px solid #1e293b;
+    border-radius: 8px;
+    color: #f8fafc;
+    padding: 0px 12px;
+    font-family: Consolas, "Cascadia Mono", monospace;
+    font-size: 14px;
+    font-weight: 700;
+    min-height: 40px;
+}
+QLineEdit#inputRemoteId:focus {
+    border-color: #ef4444;
+}
+
+QLineEdit#monoUrlBox {
+    background-color: #090b10;
+    border: 1px solid #1e293b;
+    border-radius: 7px;
+    color: #f8fafc;
+    font-family: Consolas, "Cascadia Mono", monospace;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 4px 9px;
+    min-height: 24px;
+    max-height: 28px;
+}
+
+/* BUTTONS */
+QPushButton#btnPrimary {
+    background-color: #ef4444;
+    border: none;
+    border-radius: 8px;
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 800;
+    min-height: 40px;
+    padding: 8px 16px;
+}
+QPushButton#btnPrimary:hover {
+    background-color: #f87171;
+}
+QPushButton#btnPrimary:pressed {
+    background-color: #dc2626;
+}
+QPushButton#btnPrimary:disabled {
+    background-color: #7f1d1d;
+    color: #cbd5e1;
+}
+
+QPushButton#btnSecondary {
+    background-color: #0f1420;
+    border: 1px solid #1e293b;
+    border-radius: 7px;
+    color: #f8fafc;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 6px 12px;
+    min-height: 24px;
+}
+QPushButton#btnSecondary:hover {
+    background-color: #1e293b;
+    border-color: #334155;
+}
+
+QPushButton#btnPreview {
+    background-color: rgba(34, 197, 94, 0.08);
+    border: 1px solid rgba(34, 197, 94, 0.34);
+    border-radius: 8px;
+    color: #22c55e;
+    font-size: 12px;
+    font-weight: 700;
+    min-height: 36px;
+    padding: 6px 12px;
+}
+QPushButton#btnPreview:hover {
+    background-color: rgba(34, 197, 94, 0.16);
+}
+
+QPushButton#btnFilterTab {
+    background-color: #0f1420;
+    border: 1px solid #1e293b;
+    border-radius: 7px;
+    color: #94a3b8;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 5px 12px;
+}
+QPushButton#btnFilterTab[active="true"] {
+    background-color: #ef4444;
+    border-color: #ef4444;
+    color: #ffffff;
+}
+
+QPushButton#btnPeerConnect {
+    background-color: #0f1420;
+    border: 1px solid #1e293b;
+    border-radius: 7px;
+    color: #f8fafc;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 6px 10px;
+    min-height: 26px;
+}
+QPushButton#btnPeerConnect:hover {
+    background-color: #ef4444;
+    border-color: #ef4444;
+    color: #ffffff;
+}
+
+QPushButton#btnDangerGhost {
+    background-color: rgba(239, 68, 68, 0.10);
+    border: 1px solid rgba(239, 68, 68, 0.34);
+    border-radius: 7px;
+    color: #f87171;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 6px 12px;
+    min-height: 24px;
+}
+QPushButton#btnDangerGhost:hover {
+    background-color: #ef4444;
+    border-color: #ef4444;
+    color: #ffffff;
+}
+QPushButton#btnDangerGhost:disabled {
+    background-color: #0f1420;
+    border-color: #1e293b;
+    color: #475569;
+}
+
+QComboBox#settingsCombo {
+    background-color: #090b10;
+    border: 1px solid #1e293b;
+    border-radius: 7px;
+    color: #f8fafc;
+    padding: 4px 24px 4px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    min-height: 26px;
+}
+QComboBox#qualityCombo {
+    background-color: #090b10;
+    border: 1px solid #1e293b;
+    border-radius: 6px;
+    color: #f8fafc;
+    padding: 3px 18px 3px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    min-height: 22px;
+    min-width: 175px;
+    max-width: 215px;
+}
+QComboBox#settingsCombo::drop-down, QComboBox#qualityCombo::drop-down {
+    border: none;
+    width: 18px;
+}
+QComboBox#settingsCombo QAbstractItemView, QComboBox#qualityCombo QAbstractItemView {
+    background-color: #141b2b;
+    border: 1px solid #1e293b;
+    color: #f8fafc;
+    selection-background-color: #ef4444;
+    selection-color: #ffffff;
+    outline: none;
+}
+
+/* SLIM DARK SCROLLBAR */
+QScrollBar:vertical {
+    border: none;
+    background: #090b10;
+    width: 6px;
+    margin: 0px;
+}
+QScrollBar::handle:vertical {
+    background: #1e293b;
+    min-height: 24px;
+    border-radius: 3px;
+}
+QScrollBar::handle:vertical:hover {
+    background: #334155;
+}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+    height: 0px;
+}
+QScrollBar:horizontal {
+    height: 0px;
+}
+
+/* REMOTE SESSION HUD */
+QFrame#sessionHud {
+    background-color: rgba(15, 20, 32, 0.94);
+    border: 1px solid #1e293b;
+    border-radius: 16px;
+}
+
+QPushButton#hudBtn {
+    background-color: #141b2b;
+    border: 1px solid #1e293b;
+    color: #f8fafc;
+    border-radius: 6px;
+    padding: 4px 7px;
+    font-weight: 700;
+    font-size: 11px;
+}
+QPushButton#hudBtn:hover {
+    background-color: #1e293b;
+}
+QPushButton#hudBtn:checked {
+    background-color: #ef4444;
+    border-color: #ef4444;
+    color: #ffffff;
+}
+
+QPushButton#btnDisconnect {
+    background-color: #ef4444;
+    color: #ffffff;
+    border: none;
+    border-radius: 6px;
+    padding: 4px 12px;
+    font-weight: 800;
+    font-size: 11px;
+}
+QPushButton#btnDisconnect:hover {
+    background-color: #dc2626;
+}
+
+QMessageBox QLabel {
+    color: #f8fafc;
+}
+QMessageBox QPushButton {
+    background-color: #141b2b;
+    border: 1px solid #1e293b;
+    border-radius: 6px;
+    color: #f8fafc;
+    font-weight: 700;
+    padding: 6px 14px;
+    min-width: 72px;
+}
+QMessageBox QPushButton:hover {
+    background-color: #ef4444;
+    border-color: #ef4444;
+}
+"""
+
+COMMAND_CENTER_STYLE = ANYDESK_STYLE
+
+
+# ============================================================================
+# ACTIVE REMOTE SESSION VIEWPORT (EDGE-TO-EDGE CANVAS + INPUT FORWARDING)
+# ============================================================================
+class RemoteSessionWidget(QWidget):
+    """
+    Edge-to-edge remote desktop canvas rendering live QImage frames and
+    forwarding normalized mouse & keyboard events via BRIDGE.sig_input_event.
+    """
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setMouseTracking(True)
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.setAttribute(Qt.WA_OpaquePaintEvent, True)
+
+        self.current_frame: Optional[QImage] = None
+        self.target_rect: QRect = QRect()
+        self.pan_offset: QPoint = QPoint(0, 0)
+        self._pan_drag_active: bool = False
+        self._pan_last_pos: QPoint = QPoint()
+        self.is_control_enabled: bool = True
+        self.view_mode: str = "fit"  # "fit" | "orig"
+        self.fps_counter: int = 0
+        self.last_fps_time: float = time.time()
+        self.current_fps: int = 0
+        self.status_message: str = "Connecting to Remote Host Video Stream..."
+
+    def reset_stream(self, status_msg: str = "Connecting to Remote Host Video Stream...") -> None:
+        self.current_frame = None
+        self.target_rect = QRect()
+        self.pan_offset = QPoint(0, 0)
+        self._pan_drag_active = False
+        self.current_fps = 0
+        self.fps_counter = 0
+        self.last_fps_time = time.time()
+        self.status_message = status_msg
+        self.update()
+
+    def update_frame(self, image: QImage) -> None:
+        self.current_frame = image
+        self.fps_counter += 1
+        now = time.time()
+        if now - self.last_fps_time >= 1.0:
+            self.current_fps = int(self.fps_counter / max(0.1, now - self.last_fps_time))
+            self.fps_counter = 0
+            self.last_fps_time = now
+        self.update()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.fillRect(self.rect(), QColor("#05070c"))
+
+        if not self.current_frame or self.current_frame.isNull():
+            painter.setPen(QColor("#f8fafc"))
+            painter.setFont(QFont("Segoe UI", 14, QFont.Bold))
+            painter.drawText(
+                self.rect().adjusted(0, -16, 0, -16),
+                Qt.AlignCenter,
+                self.status_message,
+            )
+            painter.setPen(QColor("#94a3b8"))
+            painter.setFont(QFont("Segoe UI", 11))
+            painter.drawText(
+                self.rect().adjusted(0, 18, 0, 18),
+                Qt.AlignCenter,
+                "Awaiting video stream (WebSocket / Direct Capture)",
+            )
+            painter.end()
+            return
+
+        fw = self.current_frame.width()
+        fh = self.current_frame.height()
+        ww = self.width()
+        wh = self.height()
+
+        if self.view_mode == "fit":
+            scale = min(ww / max(1, fw), wh / max(1, fh))
+            dw = int(fw * scale)
+            dh = int(fh * scale)
+            dx = (ww - dw) // 2
+            dy = (wh - dh) // 2
+            self.target_rect = QRect(dx, dy, dw, dh)
+            painter.setRenderHint(QPainter.SmoothPixmapTransform, True)
+            painter.drawImage(self.target_rect, self.current_frame)
+        else:
+            max_pan_x = max(0, (fw - ww) // 2 + 24)
+            max_pan_y = max(0, (fh - wh) // 2 + 24)
+            px = max(-max_pan_x, min(max_pan_x, self.pan_offset.x())) if fw > ww else 0
+            py = max(-max_pan_y, min(max_pan_y, self.pan_offset.y())) if fh > wh else 0
+            self.pan_offset = QPoint(px, py)
+            dx = ((ww - fw) // 2) + px
+            dy = ((wh - fh) // 2) + py
+            self.target_rect = QRect(dx, dy, fw, fh)
+            painter.drawImage(self.target_rect, self.current_frame)
+        painter.end()
+
+    def normalize_coords(self, pos: QPoint) -> Optional[tuple]:
+        if self.target_rect.isEmpty():
+            return None
+        rx = pos.x() - self.target_rect.x()
+        ry = pos.y() - self.target_rect.y()
+        rw = self.target_rect.width()
+        rh = self.target_rect.height()
+        if rw <= 0 or rh <= 0:
+            return None
+        return (max(0.0, min(1.0, rx / rw)), max(0.0, min(1.0, ry / rh)))
+
+    def mouseMoveEvent(self, event):
+        if self._pan_drag_active and self.view_mode == "orig":
+            delta = event.pos() - self._pan_last_pos
+            self._pan_last_pos = event.pos()
+            self.pan_offset += delta
+            self.update()
+            return
+        if not self.is_control_enabled:
+            return
+        coords = self.normalize_coords(event.pos())
+        if coords:
+            BRIDGE.sig_input_event.emit({"type": "mouse_move", "x": coords[0], "y": coords[1]})
+
+    def mousePressEvent(self, event):
+        self.setFocus()
+        if self.view_mode == "orig" and (
+            event.button() == Qt.MidButton or (event.button() == Qt.LeftButton and (event.modifiers() & Qt.ShiftModifier))
+        ):
+            self._pan_drag_active = True
+            self._pan_last_pos = event.pos()
+            self.setCursor(QCursor(Qt.ClosedHandCursor))
+            return
+        if not self.is_control_enabled:
+            return
+        coords = self.normalize_coords(event.pos())
+        if coords:
+            btn_map = {Qt.LeftButton: "left", Qt.RightButton: "right", Qt.MidButton: "middle"}
+            BRIDGE.sig_input_event.emit({
+                "type": "mouse_down",
+                "button": btn_map.get(event.button(), "left"),
+                "x": coords[0],
+                "y": coords[1],
+            })
+
+    def mouseReleaseEvent(self, event):
+        if self._pan_drag_active:
+            self._pan_drag_active = False
+            self.unsetCursor()
+            return
+        if not self.is_control_enabled:
+            return
+        coords = self.normalize_coords(event.pos())
+        if coords:
+            btn_map = {Qt.LeftButton: "left", Qt.RightButton: "right", Qt.MidButton: "middle"}
+            BRIDGE.sig_input_event.emit({
+                "type": "mouse_up",
+                "button": btn_map.get(event.button(), "left"),
+                "x": coords[0],
+                "y": coords[1],
+            })
+
+    def wheelEvent(self, event):
+        if not self.is_control_enabled:
+            return
+        delta = event.angleDelta().y()
+        if delta != 0:
+            BRIDGE.sig_input_event.emit({"type": "mouse_scroll", "delta": 1 if delta > 0 else -1})
+
+    def keyPressEvent(self, event):
+        if not self.is_control_enabled or event.isAutoRepeat():
+            return
+        key_name = self.map_qt_key_to_name(event.key(), event.text())
+        if key_name:
+            BRIDGE.sig_input_event.emit({"type": "key_down", "key": key_name, "code": key_name})
+
+    def keyReleaseEvent(self, event):
+        if not self.is_control_enabled or event.isAutoRepeat():
+            return
+        key_name = self.map_qt_key_to_name(event.key(), event.text())
+        if key_name:
+            BRIDGE.sig_input_event.emit({"type": "key_up", "key": key_name, "code": key_name})
+
+    @staticmethod
+    def map_qt_key_to_name(qt_key: int, text: str) -> str:
+        mapping = {
+            Qt.Key_Return: "enter",
+            Qt.Key_Enter: "enter",
+            Qt.Key_Backspace: "backspace",
+            Qt.Key_Tab: "tab",
+            Qt.Key_Escape: "esc",
+            Qt.Key_Control: "ctrl",
+            Qt.Key_Shift: "shift",
+            Qt.Key_Alt: "alt",
+            Qt.Key_Meta: "win",
+            Qt.Key_Up: "up",
+            Qt.Key_Down: "down",
+            Qt.Key_Left: "left",
+            Qt.Key_Right: "right",
+            Qt.Key_Delete: "delete",
+            Qt.Key_Home: "home",
+            Qt.Key_End: "end",
+            Qt.Key_PageUp: "pageup",
+            Qt.Key_PageDown: "pagedown",
+            Qt.Key_CapsLock: "capslock",
+            Qt.Key_Insert: "insert",
+            Qt.Key_Print: "printscreen",
+            Qt.Key_NumLock: "numlock",
+            Qt.Key_Space: "space",
+            Qt.Key_F1: "f1", Qt.Key_F2: "f2", Qt.Key_F3: "f3", Qt.Key_F4: "f4",
+            Qt.Key_F5: "f5", Qt.Key_F6: "f6", Qt.Key_F7: "f7", Qt.Key_F8: "f8",
+            Qt.Key_F9: "f9", Qt.Key_F10: "f10", Qt.Key_F11: "f11", Qt.Key_F12: "f12",
+        }
+        if qt_key in mapping:
+            return mapping[qt_key]
+        if text and len(text) == 1 and text.isprintable():
+            return text.lower()
+        return ""
+
+
+# ============================================================================
+# MAIN COMMAND-CENTER WINDOW
+# ============================================================================
+class DesklineMainWindow(QMainWindow):
+    """
+    Enterprise Dark Command-Center Window for Deskline:
+    - Left Navigation Rail (176px): Brand, Connect, Devices, Mobile & Web, Settings,
+      plus live Always-On Global Status footer pill.
+    - Top Bar (52px): Active page title or active Session Tab + close X,
+      Quick Filter search pill (Ctrl+K), and Security status chip.
+    - 4 Navigation Views + Edge-to-Edge RemoteSessionWidget with Collapsible HUD.
+    """
+
+    PAGE_CONNECT = 0
+    PAGE_DEVICES = 1
+    PAGE_MOBILE = 2
+    PAGE_SETTINGS = 3
+    PAGE_SESSION = 4
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("mainWindow")
+        self.setWindowTitle("Deskline - Enterprise Remote Desktop")
+        self.resize(1140, 740)
+        self.setMinimumSize(900, 600)
+        self.setWindowIcon(create_anydesk_icon(64))
+
+        # Core live state
+        self.raw_id: str = "553164699012"
+        self.current_id: str = format_desk_id(self.raw_id)
+        self.lan_ip: str = ""
+        self.lan_urls: List[str] = []
+        self.port: int = 8088
+        self.host_os: str = "Windows"
+        self.active_wan_url: str = ""
+        self.wan_state: str = "connecting"
+        self.approval_mode: bool = True      # Default ON per specification
+        self.pin_required: bool = False
+        self.firewall_allowed: Optional[bool] = None
+
+        # Private Share Link state
+        self.invite_url: str = ""
+        self.invite_url_wan: str = ""
+        self.invite_url_lan: str = ""
+        self.invite_active: bool = True
+        self.invite_single_use: bool = False
+        self.invite_require_approval: bool = False
+        self.invite_expiry_seconds: int = 0
+        self.invite_expired: bool = False
+        self.invite_expires_at: Optional[float] = None
+        self.invite_status_override: str = ""
+
+        # Live gaming / stream telemetry state
+        self.capture_backend: str = "--"
+        self.video_codec: str = "--"
+        self.server_fps: int = 0
+        self.current_rtt_ms: Optional[int] = None
+        self.foreground_game: str = ""
+        self.foreground_category: str = "desktop"
+        self.stream_mode: str = "gaming"
+        self.stream_resolution: str = "native"
+        self.stream_target_fps: int = 60
+        self.stream_bitrate_mbps: int = 25
+        self.stream_codec: str = "auto"
+        self.output_resolution: str = "--"
+        self.capture_ms: float = 0.0
+        self.encode_ms: float = 0.0
+        self.effective_bitrate_mbps: float = 0.0
+        self.transport_mode: str = "p2p_auto"
+        self.congestion_state: str = "optimal"
+        self.active_bitrate_mbps: int = 25
+        self.is_admin: bool = False
+        self.input_privilege: str = "STANDARD"
+        self.input_blocked: bool = False
+        self.blocked_process: str = ""
+        self.idd_installed: bool = False
+        self.display_mode_overridden: bool = False
+        self.active_display_mode: str = "1920x1080 @ 60Hz"
+        self.audio_muted: bool = False
+        self.audio_available: bool = True
+        self.audio_device: str = ""
+
+        self.is_session_active: bool = False
+        self._active_page: int = self.PAGE_CONNECT
+        self._device_filter: str = "all"     # "all" | "lan" | "recent"
+        self._pin_visible: bool = False
+        self._settings_pin_visible: bool = False
+        self._hud_collapsed: bool = False
+        self._live_peers: List[dict] = []
+        self._recent_peers: List[dict] = load_recent_peers()
+        self._search_query: str = ""
+        self._last_grid_cols: int = 3
+        self._syncing_quality: bool = False
+        self._syncing_stream_config: bool = False
+        self._syncing_invite_config: bool = False
+        self._approval_dialogs: Dict[str, QMessageBox] = {}
+        self._last_rendered_lan_urls: Optional[List[str]] = None
+        self._last_sec_sig: Optional[tuple] = None
+        self._last_conn_sig: Optional[tuple] = None
+        self._last_invite_sig: Optional[tuple] = None
+        self._last_telemetry_sig: Optional[tuple] = None
+        self._last_display_sig: Optional[tuple] = None
+        self._invite_views: List[dict] = []
+        self._active_sessions: List[dict] = []
+        self._last_sessions_sig: Optional[tuple] = None
+        self._session_duration_labels: Dict[str, Tuple[QLabel, float]] = {}
+        self.session_tick_timer = QTimer(self)
+        self.session_tick_timer.setInterval(1000)
+        self.session_tick_timer.timeout.connect(self._tick_active_session_durations)
+
+        self.init_ui()
+        self.init_shortcuts()
+        self.init_tray()
+        self.connect_signals()
+        self._refresh_security_indicators()
+        self._refresh_connectivity_views()
+        self._refresh_invite_views()
+        self._refresh_telemetry_views()
+        self._refresh_display_views()
+        self._refresh_active_sessions_ui([])
+
+    # ------------------------------------------------------------------
+    # UI CONSTRUCTION
+    # ------------------------------------------------------------------
+    def init_ui(self):
+        central = QWidget(self)
+        central.setObjectName("centralWidget")
+        self.setCentralWidget(central)
+        self.setStyleSheet(ANYDESK_STYLE)
+
+        root = QHBoxLayout(central)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
+
+        # 1. Left Navigation Rail (~176px)
+        self.nav_rail = self._build_nav_rail()
+        root.addWidget(self.nav_rail)
+
+        # 2. Right Main Pane (Top Bar + Stacked Pages)
+        self.main_pane = QWidget()
+        self.main_pane.setObjectName("mainPane")
+        main_layout = QVBoxLayout(self.main_pane)
+        main_layout.setContentsMargins(0, 0, 0, 0)
+        main_layout.setSpacing(0)
+
+        self.top_bar = self._build_top_bar()
+        main_layout.addWidget(self.top_bar)
+
+        self.stack = QStackedWidget()
+        self.stack.setObjectName("pageStack")
+        main_layout.addWidget(self.stack, stretch=1)
+
+        self.page_connect = self._build_page_connect()
+        self.page_devices = self._build_page_devices()
+        self.page_mobile = self._build_page_mobile()
+        self.page_settings = self._build_page_settings()
+        self.page_session = self._build_page_session()
+
+        self.stack.addWidget(self.page_connect)
+        self.stack.addWidget(self.page_devices)
+        self.stack.addWidget(self.page_mobile)
+        self.stack.addWidget(self.page_settings)
+        self.stack.addWidget(self.page_session)
+
+        root.addWidget(self.main_pane, stretch=1)
+
+        # Floating Toast Overlay
+        self.toast = ToastOverlay(central)
+
+        self.navigate_to(self.PAGE_CONNECT)
+
+    def _build_nav_rail(self) -> QFrame:
+        rail = QFrame()
+        rail.setObjectName("navRail")
+        rail.setFixedWidth(176)
+
+        layout = QVBoxLayout(rail)
+        layout.setContentsMargins(12, 16, 12, 14)
+        layout.setSpacing(6)
+
+        # Brand Header
+        brand_row = QHBoxLayout()
+        brand_row.setContentsMargins(4, 0, 4, 8)
+        brand_row.setSpacing(9)
+
+        logo = QLabel()
+        logo.setPixmap(create_anydesk_icon(28).pixmap(28, 28))
+        brand_row.addWidget(logo)
+
+        brand_text = QVBoxLayout()
+        brand_text.setSpacing(0)
+        lbl_brand = QLabel("Deskline")
+        lbl_brand.setObjectName("brandWordmark")
+        lbl_sub = QLabel("ENTERPRISE REMOTE")
+        lbl_sub.setObjectName("brandSub")
+        brand_text.addWidget(lbl_brand)
+        brand_text.addWidget(lbl_sub)
+        brand_row.addLayout(brand_text)
+        brand_row.addStretch()
+        layout.addLayout(brand_row)
+
+        # 4 Navigation Items
+        self.nav_buttons: Dict[int, QPushButton] = {}
+        nav_specs = [
+            (self.PAGE_CONNECT, "Connect", "connect"),
+            (self.PAGE_DEVICES, "Devices", "devices"),
+            (self.PAGE_MOBILE, "Mobile && Web", "mobile"),
+            (self.PAGE_SETTINGS, "Settings", "settings"),
+        ]
+        for page_idx, label, icon_kind in nav_specs:
+            btn = QPushButton(f"  {label}")
+            btn.setObjectName("navBtn")
+            btn.setProperty("active", page_idx == self.PAGE_CONNECT)
+            btn.setIcon(create_nav_icon(icon_kind, "#94a3b8", 16))
+            btn.setCursor(QCursor(Qt.PointingHandCursor))
+            btn.clicked.connect(lambda checked, idx=page_idx: self.navigate_to(idx))
+            layout.addWidget(btn)
+            self.nav_buttons[page_idx] = btn
+
+        layout.addStretch()
+
+        # Live Always-On Global Status Footer Pill
+        self.rail_global_pill = QPushButton("⟳ Connecting...")
+        self.rail_global_pill.setObjectName("railGlobalPill")
+        self.rail_global_pill.setProperty("online", False)
+        self.rail_global_pill.setCursor(QCursor(Qt.PointingHandCursor))
+        self.rail_global_pill.setToolTip("Always-On Global Tunnel Status (click to view Settings)")
+        self.rail_global_pill.clicked.connect(lambda: self.navigate_to(self.PAGE_SETTINGS))
+        layout.addWidget(self.rail_global_pill)
+
+        return rail
+
+    def _build_top_bar(self) -> QFrame:
+        bar = QFrame()
+        bar.setObjectName("topBar")
+        bar.setFixedHeight(52)
+
+        layout = QHBoxLayout(bar)
+        layout.setContentsMargins(16, 0, 16, 0)
+        layout.setSpacing(10)
+
+        self.lbl_page_title = QLabel("Connect")
+        self.lbl_page_title.setObjectName("pageTitleLabel")
+        layout.addWidget(self.lbl_page_title)
+
+        # Active Session Tab (shown whenever a session is running)
+        self.session_tab_wrap = QWidget()
+        st_layout = QHBoxLayout(self.session_tab_wrap)
+        st_layout.setContentsMargins(6, 0, 0, 0)
+        st_layout.setSpacing(4)
+
+        self.tab_session = QPushButton("Session: Remote")
+        self.tab_session.setObjectName("sessionTabBtn")
+        self.tab_session.setProperty("active", False)
+        self.tab_session.setCursor(QCursor(Qt.PointingHandCursor))
+        self.tab_session.clicked.connect(lambda: self.navigate_to(self.PAGE_SESSION))
+        st_layout.addWidget(self.tab_session)
+
+        self.tab_session_close = QPushButton("✕")
+        self.tab_session_close.setObjectName("sessionTabClose")
+        self.tab_session_close.setToolTip("Disconnect active session")
+        self.tab_session_close.setCursor(QCursor(Qt.PointingHandCursor))
+        self.tab_session_close.clicked.connect(self.end_session)
+        st_layout.addWidget(self.tab_session_close)
+
+        self.session_tab_wrap.setVisible(False)
+        layout.addWidget(self.session_tab_wrap)
+
+        layout.addStretch()
+
+        # Quick Filter Search Pill (Ctrl+K)
+        self.header_search = QLineEdit()
+        self.header_search.setObjectName("headerSearch")
+        self.header_search.setPlaceholderText("Quick Filter... (Ctrl+K)")
+        self.header_search.setClearButtonEnabled(True)
+        self.header_search.addAction(create_search_icon("#94a3b8", 15), QLineEdit.LeadingPosition)
+        self.header_search.textChanged.connect(self.on_search_changed)
+        self.header_search.returnPressed.connect(self.on_search_submit)
+        layout.addWidget(self.header_search)
+
+        # Privilege / Restricted Spaces Chip
+        self.privilege_chip = QPushButton("Unlock Admin")
+        self.privilege_chip.setObjectName("privilegeChip")
+        self.privilege_chip.setProperty("admin", False)
+        self.privilege_chip.setCursor(QCursor(Qt.PointingHandCursor))
+        self.privilege_chip.setToolTip(
+            "Relaunch as Administrator so mobile touch & scancodes work inside Task Manager, elevated games, and restricted Windows apps"
+        )
+        self.privilege_chip.clicked.connect(self._on_privilege_chip_clicked)
+        layout.addWidget(self.privilege_chip)
+
+        # Security Status Chip
+        self.security_chip = QPushButton("Approval: ON")
+        self.security_chip.setObjectName("securityChip")
+        self.security_chip.setProperty("secure", True)
+        self.security_chip.setCursor(QCursor(Qt.PointingHandCursor))
+        self.security_chip.setToolTip("Click to configure Host Approval & Session PIN")
+        self.security_chip.clicked.connect(lambda: self.navigate_to(self.PAGE_SETTINGS))
+        layout.addWidget(self.security_chip)
+
+        return bar
+
+    def _wrap_scroll(self, content: QWidget) -> QScrollArea:
+        scroll = QScrollArea()
+        scroll.setObjectName("pageScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        scroll.setWidget(content)
+        return scroll
+
+    def _create_private_share_panel(self) -> QFrame:
+        """Build a compact Private Share Link panel with badge, URL box, Copy, Regenerate, and Revoke."""
+        panel = QFrame()
+        panel.setObjectName("insetPanel")
+        panel.setMinimumWidth(0)
+        p_lay = QVBoxLayout(panel)
+        p_lay.setContentsMargins(10, 9, 10, 9)
+        p_lay.setSpacing(7)
+
+        head = QHBoxLayout()
+        head.setSpacing(6)
+        lbl_title = QLabel("PRIVATE SHARE LINK")
+        lbl_title.setObjectName("sectionSub")
+        head.addWidget(lbl_title)
+        head.addStretch()
+
+        badge = QLabel("Active")
+        badge.setObjectName("pillOnline")
+        head.addWidget(badge)
+        p_lay.addLayout(head)
+
+        url_row = QHBoxLayout()
+        url_row.setSpacing(6)
+        url_box = QLineEdit("Waiting for Global URL or LAN IP...")
+        url_box.setObjectName("monoUrlBox")
+        url_box.setReadOnly(True)
+        url_box.setMinimumWidth(0)
+        url_row.addWidget(url_box, stretch=1)
+
+        btn_copy = QPushButton("Copy")
+        btn_copy.setObjectName("btnSecondary")
+        btn_copy.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_copy.clicked.connect(self.copy_invite_url)
+        url_row.addWidget(btn_copy)
+        p_lay.addLayout(url_row)
+
+        act_row = QHBoxLayout()
+        act_row.setSpacing(6)
+        btn_regen = QPushButton("Regenerate")
+        btn_regen.setObjectName("btnSecondary")
+        btn_regen.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_regen.clicked.connect(self._on_invite_regenerate)
+        act_row.addWidget(btn_regen)
+
+        btn_revoke = QPushButton("Revoke")
+        btn_revoke.setObjectName("btnDangerGhost")
+        btn_revoke.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_revoke.clicked.connect(self._on_invite_revoke)
+        act_row.addWidget(btn_revoke)
+        act_row.addStretch()
+        p_lay.addLayout(act_row)
+
+        self._invite_views.append({
+            "badge": badge,
+            "url_box": url_box,
+            "btn_copy": btn_copy,
+            "btn_regen": btn_regen,
+            "btn_revoke": btn_revoke,
+        })
+        return panel
+
+    # ------------------------------------------------------------------
+    # PAGE 1: CONNECT (HERO 2-PANE + TELEMETRY BAR + QUICK-CONNECT STRIP)
+    # ------------------------------------------------------------------
+    def _build_page_connect(self) -> QScrollArea:
+        container = QWidget()
+        container.setObjectName("scrollContent")
+        layout = QVBoxLayout(container)
+        layout.setContentsMargins(18, 16, 18, 18)
+        layout.setSpacing(12)
+
+        hero_grid = QGridLayout()
+        hero_grid.setSpacing(14)
+        hero_grid.setColumnStretch(0, 1)
+        hero_grid.setColumnStretch(1, 1)
+
+        # ---- LEFT PANE: SHARE THIS PC ----
+        card_share = QFrame()
+        card_share.setObjectName("commandCard")
+        card_share.setMinimumWidth(0)
+        card_share.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        share_lay = QVBoxLayout(card_share)
+        share_lay.setContentsMargins(14, 14, 14, 14)
+        share_lay.setSpacing(9)
+
+        share_head = QHBoxLayout()
+        lbl_share = QLabel("Share This PC")
+        lbl_share.setObjectName("cardHeading")
+        lbl_share.setMinimumWidth(0)
+        share_head.addWidget(lbl_share)
+        share_head.addStretch()
+        self.connect_wan_badge = QLabel("⟳ Connecting...")
+        self.connect_wan_badge.setObjectName("pillConnecting")
+        share_head.addWidget(self.connect_wan_badge)
+        share_lay.addLayout(share_head)
+
+        # Huge Copyable 12-digit / 9-digit Deskline ID
+        lbl_id_cap = QLabel("DESKLINE ID")
+        lbl_id_cap.setObjectName("sectionSub")
+        share_lay.addWidget(lbl_id_cap)
+
+        id_row = QHBoxLayout()
+        id_row.setSpacing(8)
+        box_id = QFrame()
+        box_id.setObjectName("insetPanel")
+        box_id.setMinimumHeight(44)
+        box_id.setMinimumWidth(0)
+        box_id_lay = QHBoxLayout(box_id)
+        box_id_lay.setContentsMargins(10, 0, 10, 0)
+        self.lbl_address = QLabel(self.current_id)
+        self.lbl_address.setObjectName("deskIdValue")
+        self.lbl_address.setMinimumWidth(0)
+        self.lbl_address.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        box_id_lay.addWidget(self.lbl_address)
+        box_id_lay.addStretch()
+        id_row.addWidget(box_id, stretch=1)
+
+        self.btn_copy = QPushButton("Copy")
+        self.btn_copy.setObjectName("btnSecondary")
+        self.btn_copy.setMinimumSize(62, 44)
+        self.btn_copy.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_copy.clicked.connect(self.copy_address)
+        id_row.addWidget(self.btn_copy)
+        share_lay.addLayout(id_row)
+
+        # QR + Mobile/Web Summary Row
+        qr_row = QHBoxLayout()
+        qr_row.setSpacing(12)
+        self.connect_qr = IsoQrWidget("", size=112, clickable=True, parent=card_share)
+        self.connect_qr.setToolTip("Scan with mobile camera or click to enlarge")
+        self.connect_qr.clicked.connect(self.show_qr_dialog)
+        qr_row.addWidget(self.connect_qr, alignment=Qt.AlignTop)
+
+        qr_info = QVBoxLayout()
+        qr_info.setSpacing(6)
+        lbl_qr_title = QLabel("Mobile Scan")
+        lbl_qr_title.setStyleSheet("color: #f8fafc; font-size: 13px; font-weight: 700;")
+        qr_info.addWidget(lbl_qr_title)
+
+        self.lbl_connect_qr_hint = QLabel("Waiting for Global Always-On URL or LAN IP...")
+        self.lbl_connect_qr_hint.setStyleSheet("color: #94a3b8; font-size: 11px;")
+        self.lbl_connect_qr_hint.setWordWrap(True)
+        self.lbl_connect_qr_hint.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        qr_info.addWidget(self.lbl_connect_qr_hint)
+
+        btn_open_mobile = QPushButton("Mobile && Web →")
+        btn_open_mobile.setObjectName("btnSecondary")
+        btn_open_mobile.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_open_mobile.clicked.connect(lambda: self.navigate_to(self.PAGE_MOBILE))
+        qr_info.addWidget(btn_open_mobile, alignment=Qt.AlignLeft)
+        qr_info.addStretch()
+        qr_row.addLayout(qr_info, stretch=1)
+        share_lay.addLayout(qr_row)
+
+        # Private Share Link card/row
+        self.connect_invite_panel = self._create_private_share_panel()
+        share_lay.addWidget(self.connect_invite_panel)
+
+        # Global Always-On HTTPS URL (NO Stop Tunnel button!)
+        wan_cap_row = QHBoxLayout()
+        lbl_wan = QLabel("GLOBAL HTTPS URL")
+        lbl_wan.setObjectName("sectionSub")
+        wan_cap_row.addWidget(lbl_wan)
+        wan_cap_row.addStretch()
+        self.lbl_wan_inline_state = QLabel("Connecting...")
+        self.lbl_wan_inline_state.setStyleSheet("color: #fbbf24; font-size: 10px; font-weight: 700;")
+        wan_cap_row.addWidget(self.lbl_wan_inline_state)
+        share_lay.addLayout(wan_cap_row)
+
+        wan_url_row = QHBoxLayout()
+        wan_url_row.setSpacing(6)
+        self.wan_url_display = QLineEdit("Connecting to Cloudflare Tunnel...")
+        self.wan_url_display.setObjectName("monoUrlBox")
+        self.wan_url_display.setReadOnly(True)
+        self.wan_url_display.setMinimumWidth(0)
+        wan_url_row.addWidget(self.wan_url_display, stretch=1)
+
+        self.btn_copy_wan = QPushButton("Copy")
+        self.btn_copy_wan.setObjectName("btnSecondary")
+        self.btn_copy_wan.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_copy_wan.clicked.connect(self.copy_wan_url)
+        wan_url_row.addWidget(self.btn_copy_wan)
+        share_lay.addLayout(wan_url_row)
+
+        # Primary Non-Loopback LAN URL (NEVER 127.0.0.1)
+        lbl_lan = QLabel("PRIMARY LAN URL")
+        lbl_lan.setObjectName("sectionSub")
+        share_lay.addWidget(lbl_lan)
+
+        lan_url_row = QHBoxLayout()
+        lan_url_row.setSpacing(6)
+        self.lan_url_display = QLineEdit("Detecting non-loopback LAN IP...")
+        self.lan_url_display.setObjectName("monoUrlBox")
+        self.lan_url_display.setReadOnly(True)
+        self.lan_url_display.setMinimumWidth(0)
+        lan_url_row.addWidget(self.lan_url_display, stretch=1)
+
+        self.btn_copy_lan = QPushButton("Copy")
+        self.btn_copy_lan.setObjectName("btnSecondary")
+        self.btn_copy_lan.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_copy_lan.clicked.connect(self.copy_lan_url)
+        lan_url_row.addWidget(self.btn_copy_lan)
+        share_lay.addLayout(lan_url_row)
+
+        hero_grid.addWidget(card_share, 0, 0)
+
+        # ---- RIGHT PANE: REMOTE DESK ----
+        card_remote = QFrame()
+        card_remote.setObjectName("commandCard")
+        card_remote.setMinimumWidth(0)
+        card_remote.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        rem_lay = QVBoxLayout(card_remote)
+        rem_lay.setContentsMargins(14, 14, 14, 14)
+        rem_lay.setSpacing(10)
+
+        rem_head = QHBoxLayout()
+        lbl_rem = QLabel("Remote Desk")
+        lbl_rem.setObjectName("cardHeading")
+        rem_head.addWidget(lbl_rem)
+        rem_head.addStretch()
+        hint_pill = QLabel("12/9-ID • IP • URL")
+        hint_pill.setObjectName("pillNeutral")
+        rem_head.addWidget(hint_pill)
+        rem_lay.addLayout(rem_head)
+
+        lbl_target = QLabel("REMOTE ADDRESS")
+        lbl_target.setObjectName("sectionSub")
+        rem_lay.addWidget(lbl_target)
+
+        self.input_remote_id = QLineEdit()
+        self.input_remote_id.setObjectName("inputRemoteId")
+        self.input_remote_id.setPlaceholderText("12-digit / 9-digit ID, IP:Port, or https:// URL")
+        self.input_remote_id.setClearButtonEnabled(True)
+        self.input_remote_id.setMinimumWidth(0)
+        self.input_remote_id.textChanged.connect(self.format_remote_input)
+        self.input_remote_id.returnPressed.connect(self.handle_connect_click)
+        rem_lay.addWidget(self.input_remote_id)
+
+        lbl_pin = QLabel("SESSION PIN (OPTIONAL)")
+        lbl_pin.setObjectName("sectionSub")
+        rem_lay.addWidget(lbl_pin)
+
+        self.input_pin = QLineEdit()
+        self.input_pin.setObjectName("inputField")
+        self.input_pin.setEchoMode(QLineEdit.Password)
+        self.input_pin.setPlaceholderText("Enter host PIN if required")
+        self.input_pin.setMinimumWidth(0)
+        self.act_toggle_pin = QAction(create_eye_icon(False), "Show/Hide PIN", self.input_pin)
+        self.act_toggle_pin.triggered.connect(self.toggle_pin_visibility)
+        self.input_pin.addAction(self.act_toggle_pin, QLineEdit.TrailingPosition)
+        self.input_pin.returnPressed.connect(self.handle_connect_click)
+        rem_lay.addWidget(self.input_pin)
+
+        rem_lay.addSpacing(4)
+
+        self.btn_connect = QPushButton("Connect")
+        self.btn_connect.setObjectName("btnPrimary")
+        self.btn_connect.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_connect.clicked.connect(self.handle_connect_click)
+        rem_lay.addWidget(self.btn_connect)
+
+        self.btn_connect_local = QPushButton("Local Desktop Preview")
+        self.btn_connect_local.setObjectName("btnPreview")
+        self.btn_connect_local.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_connect_local.clicked.connect(lambda: BRIDGE.sig_connect_requested.emit("self", ""))
+        rem_lay.addWidget(self.btn_connect_local)
+
+        rem_lay.addStretch()
+
+        note = QLabel("Tip: Connect globally via 12-digit / 9-digit Desk ID or paste any *.trycloudflare.com HTTPS link.")
+        note.setStyleSheet("color: #64748b; font-size: 11px;")
+        note.setWordWrap(True)
+        note.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        rem_lay.addWidget(note)
+
+        hero_grid.addWidget(card_remote, 0, 1)
+        layout.addLayout(hero_grid)
+
+        # ---- STREAM & GAMING TELEMETRY STRIP ----
+        telem_card = QFrame()
+        telem_card.setObjectName("commandCard")
+        telem_card.setMinimumWidth(0)
+        telem_card.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        telem_outer = QVBoxLayout(telem_card)
+        telem_outer.setContentsMargins(14, 10, 14, 10)
+        telem_outer.setSpacing(6)
+
+        telem_row1 = QHBoxLayout()
+        telem_row1.setSpacing(8)
+        lbl_telem = QLabel("Stream & Gaming Pipeline")
+        lbl_telem.setStyleSheet("color: #f8fafc; font-size: 12px; font-weight: 800;")
+        telem_row1.addWidget(lbl_telem)
+
+        self.cmd_capture_chip = QLabel("Capture: --")
+        self.cmd_capture_chip.setObjectName("pillTelemetry")
+        telem_row1.addWidget(self.cmd_capture_chip)
+
+        self.cmd_codec_chip = QLabel("Codec: --")
+        self.cmd_codec_chip.setObjectName("pillTelemetry")
+        telem_row1.addWidget(self.cmd_codec_chip)
+
+        self.cmd_res_chip = QLabel("Res: --")
+        self.cmd_res_chip.setObjectName("pillTelemetry")
+        telem_row1.addWidget(self.cmd_res_chip)
+
+        telem_row1.addStretch()
+
+        self.cmd_game_badge = QLabel("Desktop")
+        self.cmd_game_badge.setObjectName("pillNeutral")
+        telem_row1.addWidget(self.cmd_game_badge)
+        telem_outer.addLayout(telem_row1)
+
+        telem_row2 = QHBoxLayout()
+        telem_row2.setSpacing(8)
+
+        self.cmd_fps_chip = QLabel("0 FPS")
+        self.cmd_fps_chip.setObjectName("pillTelemetry")
+        telem_row2.addWidget(self.cmd_fps_chip)
+
+        self.cmd_encode_chip = QLabel("Enc: -- ms")
+        self.cmd_encode_chip.setObjectName("pillTelemetry")
+        telem_row2.addWidget(self.cmd_encode_chip)
+
+        self.cmd_bitrate_chip = QLabel("-- Mbps")
+        self.cmd_bitrate_chip.setObjectName("pillTelemetry")
+        telem_row2.addWidget(self.cmd_bitrate_chip)
+
+        self.cmd_rtt_chip = QLabel("-- ms")
+        self.cmd_rtt_chip.setObjectName("pillTelemetry")
+        telem_row2.addWidget(self.cmd_rtt_chip)
+
+        self.cmd_profile_chip = QLabel("Gaming 60Hz")
+        self.cmd_profile_chip.setObjectName("pillTelemetry")
+        telem_row2.addWidget(self.cmd_profile_chip)
+
+        self.btn_host_audio_toggle = QPushButton("🔊 Audio: ON")
+        self.btn_host_audio_toggle.setObjectName("btnSecondary")
+        self.btn_host_audio_toggle.setCheckable(True)
+        self.btn_host_audio_toggle.setChecked(False)
+        self.btn_host_audio_toggle.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_host_audio_toggle.setToolTip("Mute or unmute system audio streamed from this PC")
+        self.btn_host_audio_toggle.clicked.connect(self._on_host_audio_toggle_clicked)
+        telem_row2.addWidget(self.btn_host_audio_toggle)
+
+        telem_row2.addStretch()
+        telem_outer.addLayout(telem_row2)
+
+        layout.addWidget(telem_card)
+
+        # ---- ACTIVE SESSIONS CARD (Host Live Connected Viewers & Controls) ----
+        self.active_sessions_card = QFrame()
+        self.active_sessions_card.setObjectName("commandCard")
+        self.active_sessions_card.setMinimumWidth(0)
+        self.active_sessions_card.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        as_lay = QVBoxLayout(self.active_sessions_card)
+        as_lay.setContentsMargins(14, 12, 14, 14)
+        as_lay.setSpacing(10)
+
+        as_head = QHBoxLayout()
+        as_head.setSpacing(8)
+        lbl_as = QLabel("Active Sessions")
+        lbl_as.setStyleSheet("color: #f8fafc; font-size: 13px; font-weight: 800;")
+        as_head.addWidget(lbl_as)
+
+        self.lbl_active_sessions_pill = QLabel("0 Active")
+        self.lbl_active_sessions_pill.setObjectName("pillNeutral")
+        as_head.addWidget(self.lbl_active_sessions_pill)
+        as_head.addStretch()
+
+        self.btn_disconnect_all = QPushButton("Disconnect All")
+        self.btn_disconnect_all.setObjectName("btnDangerGhost")
+        self.btn_disconnect_all.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_disconnect_all.setVisible(False)
+        self.btn_disconnect_all.clicked.connect(lambda: self._on_disconnect_session("all", disconnect_all=True))
+        as_head.addWidget(self.btn_disconnect_all)
+        as_lay.addLayout(as_head)
+
+        self.active_sessions_host = QWidget()
+        self.active_sessions_body = QVBoxLayout(self.active_sessions_host)
+        self.active_sessions_body.setContentsMargins(0, 0, 0, 0)
+        self.active_sessions_body.setSpacing(8)
+        as_lay.addWidget(self.active_sessions_host)
+
+        layout.addWidget(self.active_sessions_card)
+
+        # ---- COMPACT RECENT / LAN QUICK-CONNECT STRIP ----
+        strip_card = QFrame()
+        strip_card.setObjectName("commandCard")
+        strip_card.setMinimumWidth(0)
+        strip_card.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        strip_lay = QVBoxLayout(strip_card)
+        strip_lay.setContentsMargins(14, 12, 14, 14)
+        strip_lay.setSpacing(10)
+
+        strip_head = QHBoxLayout()
+        lbl_strip = QLabel("Quick Connect")
+        lbl_strip.setStyleSheet("color: #f8fafc; font-size: 13px; font-weight: 800;")
+        strip_head.addWidget(lbl_strip)
+
+        self.lbl_quick_count = QLabel("UDP :8766")
+        self.lbl_quick_count.setObjectName("pillNeutral")
+        strip_head.addWidget(self.lbl_quick_count)
+        strip_head.addStretch()
+
+        btn_all_devices = QPushButton("All Devices →")
+        btn_all_devices.setObjectName("btnSecondary")
+        btn_all_devices.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_all_devices.clicked.connect(lambda: self.navigate_to(self.PAGE_DEVICES))
+        strip_head.addWidget(btn_all_devices)
+        strip_lay.addLayout(strip_head)
+
+        self.quick_strip_host = QWidget()
+        self.quick_strip_grid = QGridLayout(self.quick_strip_host)
+        self.quick_strip_grid.setContentsMargins(0, 0, 0, 0)
+        self.quick_strip_grid.setSpacing(10)
+        strip_lay.addWidget(self.quick_strip_host)
+
+        layout.addWidget(strip_card)
+        layout.addStretch()
+
+        return self._wrap_scroll(container)
+
+    # ------------------------------------------------------------------
+    # PAGE 2: DEVICES (UDP LAN + RECENT PEERS GRID)
+    # ------------------------------------------------------------------
+    def _build_page_devices(self) -> QScrollArea:
+        container = QWidget()
+        container.setObjectName("scrollContent")
+        layout = QVBoxLayout(container)
+        layout.setContentsMargins(18, 16, 18, 18)
+        layout.setSpacing(14)
+
+        # Toolbar Header Card
+        header_card = QFrame()
+        header_card.setObjectName("commandCard")
+        header_card.setMinimumWidth(0)
+        header_card.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        hc_lay = QHBoxLayout(header_card)
+        hc_lay.setContentsMargins(14, 10, 14, 10)
+        hc_lay.setSpacing(6)
+
+        self.btn_filter_all = QPushButton("All")
+        self.btn_filter_lan = QPushButton("LAN")
+        self.btn_filter_recent = QPushButton("Recent")
+        for key, btn in (("all", self.btn_filter_all), ("lan", self.btn_filter_lan), ("recent", self.btn_filter_recent)):
+            btn.setObjectName("btnFilterTab")
+            btn.setProperty("active", key == "all")
+            btn.setCursor(QCursor(Qt.PointingHandCursor))
+            btn.clicked.connect(lambda checked, k=key: self._set_device_filter(k))
+            hc_lay.addWidget(btn)
+
+        self.lbl_peer_count = QLabel("0 Online")
+        self.lbl_peer_count.setObjectName("pillOnline")
+        hc_lay.addWidget(self.lbl_peer_count)
+
+        hc_lay.addStretch()
+
+        lbl_udp = QLabel("● UDP :8766")
+        lbl_udp.setStyleSheet("color: #38bdf8; font-size: 11px; font-weight: 700;")
+        hc_lay.addWidget(lbl_udp)
+
+        self.btn_clear_history = QPushButton("Clear History")
+        self.btn_clear_history.setObjectName("btnSecondary")
+        self.btn_clear_history.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_clear_history.clicked.connect(self._on_clear_history)
+        hc_lay.addWidget(self.btn_clear_history)
+
+        layout.addWidget(header_card)
+
+        self.peers_grid_host = QWidget()
+        self.peers_grid = QGridLayout(self.peers_grid_host)
+        self.peers_grid.setContentsMargins(0, 0, 0, 0)
+        self.peers_grid.setSpacing(12)
+        layout.addWidget(self.peers_grid_host)
+        layout.addStretch()
+
+        self.render_peer_cards()
+        return self._wrap_scroll(container)
+
+    # ------------------------------------------------------------------
+    # PAGE 3: MOBILE & WEB (LARGE ISO QR >= 180px + FIREWALL + LAN LIST)
+    # ------------------------------------------------------------------
+    def _build_page_mobile(self) -> QScrollArea:
+        container = QWidget()
+        container.setObjectName("scrollContent")
+        layout = QVBoxLayout(container)
+        layout.setContentsMargins(18, 16, 18, 18)
+        layout.setSpacing(14)
+
+        top_grid = QGridLayout()
+        top_grid.setSpacing(14)
+        top_grid.setColumnStretch(0, 0)
+        top_grid.setColumnStretch(1, 1)
+
+        # Left Card: Large Crisp ISO QR (>= 180px)
+        qr_card = QFrame()
+        qr_card.setObjectName("commandCard")
+        qr_lay = QVBoxLayout(qr_card)
+        qr_lay.setContentsMargins(20, 18, 20, 18)
+        qr_lay.setSpacing(10)
+
+        lbl_qr_head = QLabel("Scan-to-Connect QR")
+        lbl_qr_head.setObjectName("cardHeading")
+        lbl_qr_head.setAlignment(Qt.AlignCenter)
+        qr_lay.addWidget(lbl_qr_head)
+
+        self.mobile_qr = IsoQrWidget("", size=196, clickable=True, parent=qr_card)
+        self.mobile_qr.setToolTip("Click to enlarge QR dialog")
+        self.mobile_qr.clicked.connect(self.show_qr_dialog)
+        qr_lay.addWidget(self.mobile_qr, alignment=Qt.AlignCenter)
+
+        self.lbl_mobile_qr_source = QLabel("Waiting for Global URL...")
+        self.lbl_mobile_qr_source.setObjectName("pillConnecting")
+        self.lbl_mobile_qr_source.setAlignment(Qt.AlignCenter)
+        qr_lay.addWidget(self.lbl_mobile_qr_source, alignment=Qt.AlignCenter)
+
+        qr_lay.addStretch()
+        top_grid.addWidget(qr_card, 0, 0)
+
+        # Right Card: Desk ID + Private Share Link + Global HTTPS URL + Local Wi-Fi URLs + Windows Firewall
+        links_card = QFrame()
+        links_card.setObjectName("commandCard")
+        links_card.setMinimumWidth(0)
+        links_card.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        links_lay = QVBoxLayout(links_card)
+        links_lay.setContentsMargins(18, 18, 18, 18)
+        links_lay.setSpacing(12)
+
+        # Mobile & Web Deskline ID Display
+        mob_id_box = QFrame()
+        mob_id_box.setObjectName("insetPanel")
+        mob_id_lay = QHBoxLayout(mob_id_box)
+        mob_id_lay.setContentsMargins(12, 8, 12, 8)
+        mob_id_lay.setSpacing(10)
+
+        mob_id_cap = QLabel("DESKLINE ID")
+        mob_id_cap.setObjectName("sectionSub")
+        mob_id_lay.addWidget(mob_id_cap)
+
+        self.lbl_mobile_desk_id = QLabel(self.current_id)
+        self.lbl_mobile_desk_id.setObjectName("deskIdValueCompact")
+        self.lbl_mobile_desk_id.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        mob_id_lay.addWidget(self.lbl_mobile_desk_id)
+        mob_id_lay.addStretch()
+
+        self.btn_mobile_copy_id = QPushButton("Copy ID")
+        self.btn_mobile_copy_id.setObjectName("btnSecondary")
+        self.btn_mobile_copy_id.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_mobile_copy_id.clicked.connect(self.copy_address)
+        mob_id_lay.addWidget(self.btn_mobile_copy_id)
+        links_lay.addWidget(mob_id_box)
+
+        # Private Share Link panel (Copy, Regenerate, Revoke + Active/Expired/Revoked/Single-Use badge)
+        self.mobile_invite_panel = self._create_private_share_panel()
+        links_lay.addWidget(self.mobile_invite_panel)
+
+        # Global HTTPS section
+        gh_row = QHBoxLayout()
+        lbl_gh = QLabel("Global HTTPS URL (Recommended for 4G/5G & Wi-Fi)")
+        lbl_gh.setStyleSheet("color: #f8fafc; font-size: 13px; font-weight: 800;")
+        gh_row.addWidget(lbl_gh)
+        gh_row.addStretch()
+        self.mobile_wan_pill = QLabel("⟳ Connecting...")
+        self.mobile_wan_pill.setObjectName("pillConnecting")
+        gh_row.addWidget(self.mobile_wan_pill)
+        links_lay.addLayout(gh_row)
+
+        g_url_row = QHBoxLayout()
+        g_url_row.setSpacing(8)
+        self.mobile_wan_url_box = QLineEdit("Connecting to Cloudflare Tunnel...")
+        self.mobile_wan_url_box.setObjectName("monoUrlBox")
+        self.mobile_wan_url_box.setReadOnly(True)
+        self.mobile_wan_url_box.setMinimumWidth(0)
+        g_url_row.addWidget(self.mobile_wan_url_box, stretch=1)
+
+        self.btn_mobile_copy_wan = QPushButton("Copy Global HTTPS URL")
+        self.btn_mobile_copy_wan.setObjectName("btnPrimary")
+        self.btn_mobile_copy_wan.setMinimumHeight(32)
+        self.btn_mobile_copy_wan.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_mobile_copy_wan.clicked.connect(self.copy_wan_url)
+        g_url_row.addWidget(self.btn_mobile_copy_wan)
+        links_lay.addLayout(g_url_row)
+
+        # Local Wi-Fi URL List
+        lbl_wifi = QLabel("Local Wi-Fi URLs (Same Network)")
+        lbl_wifi.setStyleSheet("color: #f8fafc; font-size: 13px; font-weight: 800;")
+        links_lay.addWidget(lbl_wifi)
+
+        self.mobile_lan_list_widget = QWidget()
+        self.mobile_lan_list_layout = QVBoxLayout(self.mobile_lan_list_widget)
+        self.mobile_lan_list_layout.setContentsMargins(0, 0, 0, 0)
+        self.mobile_lan_list_layout.setSpacing(6)
+        links_lay.addWidget(self.mobile_lan_list_widget)
+
+        # Windows Firewall Inbound Rule Status + Button
+        fw_box = QFrame()
+        fw_box.setObjectName("insetPanel")
+        fw_lay = QHBoxLayout(fw_box)
+        fw_lay.setContentsMargins(12, 10, 12, 10)
+        fw_lay.setSpacing(10)
+
+        fw_text = QVBoxLayout()
+        fw_text.setSpacing(2)
+        lbl_fw_title = QLabel("Windows Firewall Inbound Rule")
+        lbl_fw_title.setStyleSheet("color: #f8fafc; font-size: 12px; font-weight: 700;")
+        self.lbl_firewall_badge = QLabel("Status: Checking...")
+        self.lbl_firewall_badge.setStyleSheet("color: #94a3b8; font-size: 11px; font-weight: 600;")
+        fw_text.addWidget(lbl_fw_title)
+        fw_text.addWidget(self.lbl_firewall_badge)
+        fw_lay.addLayout(fw_text, stretch=1)
+
+        self.btn_firewall = QPushButton("Allow Port in Windows Firewall")
+        self.btn_firewall.setObjectName("btnSecondary")
+        self.btn_firewall.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_firewall.clicked.connect(self._on_request_firewall)
+        fw_lay.addWidget(self.btn_firewall)
+        links_lay.addWidget(fw_box)
+
+        links_lay.addStretch()
+        top_grid.addWidget(links_card, 0, 1)
+        layout.addLayout(top_grid)
+
+        # Mobile Usage Tips Card
+        tips_card = QFrame()
+        tips_card.setObjectName("commandCard")
+        tips_lay = QVBoxLayout(tips_card)
+        tips_lay.setContentsMargins(18, 14, 18, 14)
+        tips_lay.setSpacing(8)
+
+        lbl_tips_title = QLabel("Mobile & Browser Usage Tips")
+        lbl_tips_title.setStyleSheet("color: #f8fafc; font-size: 14px; font-weight: 800;")
+        tips_lay.addWidget(lbl_tips_title)
+
+        tips = [
+            "1. Use the Global HTTPS URL over 4G/5G cellular or external Wi-Fi — no router port forwarding required.",
+            "2. On phones, Trackpad Mode is enabled by default: 1-finger drag moves cursor, tap left-clicks, 2-finger tap right-clicks, 2-finger drag scrolls.",
+            "3. For fast local Wi-Fi connections, ensure the Windows Firewall inbound rule is allowed above.",
+        ]
+        for tip in tips:
+            lbl_t = QLabel(tip)
+            lbl_t.setStyleSheet("color: #94a3b8; font-size: 12px;")
+            lbl_t.setWordWrap(True)
+            lbl_t.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+            tips_lay.addWidget(lbl_t)
+
+        layout.addWidget(tips_card)
+        layout.addStretch()
+        return self._wrap_scroll(container)
+
+    # ------------------------------------------------------------------
+    # PAGE 4: SETTINGS (APPROVAL, PIN, QUALITY, ALWAYS-ON TUNNEL)
+    # ------------------------------------------------------------------
+    def _build_page_settings(self) -> QScrollArea:
+        container = QWidget()
+        container.setObjectName("scrollContent")
+        layout = QVBoxLayout(container)
+        layout.setContentsMargins(18, 16, 18, 18)
+        layout.setSpacing(14)
+
+        # Card 1: Security & Access Control
+        sec_card = QFrame()
+        sec_card.setObjectName("commandCard")
+        sec_card.setMinimumWidth(0)
+        sec_card.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        sec_lay = QVBoxLayout(sec_card)
+        sec_lay.setContentsMargins(18, 16, 18, 16)
+        sec_lay.setSpacing(14)
+
+        sec_head = QHBoxLayout()
+        lbl_sec = QLabel("Security & Host Approval")
+        lbl_sec.setObjectName("cardHeading")
+        lbl_sec.setMinimumWidth(0)
+        sec_head.addWidget(lbl_sec)
+        sec_head.addStretch()
+        self.settings_sec_badge = QLabel("Approval: ON")
+        self.settings_sec_badge.setObjectName("pillOnline")
+        sec_head.addWidget(self.settings_sec_badge)
+        sec_lay.addLayout(sec_head)
+
+        # Require Host Approval Row (Default ON)
+        app_row = QHBoxLayout()
+        app_row.setSpacing(12)
+        app_txt = QVBoxLayout()
+        app_txt.setSpacing(2)
+        lbl_app_title = QLabel("Require Host Approval")
+        lbl_app_title.setStyleSheet("color: #f8fafc; font-size: 13px; font-weight: 700;")
+        self.lbl_approval_hint = QLabel("Ask confirmation popup before allowing incoming remote control")
+        self.lbl_approval_hint.setStyleSheet("color: #94a3b8; font-size: 11px;")
+        self.lbl_approval_hint.setWordWrap(True)
+        self.lbl_approval_hint.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        app_txt.addWidget(lbl_app_title)
+        app_txt.addWidget(self.lbl_approval_hint)
+        app_row.addLayout(app_txt, stretch=1)
+
+        self.toggle_approval = ToggleSwitch(checked=self.approval_mode)
+        self.toggle_approval.toggled.connect(self._on_approval_toggled)
+        app_row.addWidget(self.toggle_approval, alignment=Qt.AlignVCenter)
+        sec_lay.addLayout(app_row)
+
+        # Session PIN Configuration
+        pin_head = QHBoxLayout()
+        lbl_pin_title = QLabel("Session PIN Protection")
+        lbl_pin_title.setStyleSheet("color: #f8fafc; font-size: 13px; font-weight: 700;")
+        pin_head.addWidget(lbl_pin_title)
+        pin_head.addStretch()
+        self.lbl_pin_status = QLabel("No PIN Set")
+        self.lbl_pin_status.setObjectName("pillNeutral")
+        pin_head.addWidget(self.lbl_pin_status)
+        sec_lay.addLayout(pin_head)
+
+        pin_row = QHBoxLayout()
+        pin_row.setSpacing(8)
+        self.input_settings_pin = QLineEdit()
+        self.input_settings_pin.setObjectName("inputField")
+        self.input_settings_pin.setEchoMode(QLineEdit.Password)
+        self.input_settings_pin.setPlaceholderText("Enter new Session PIN (leave blank to clear)")
+        self.act_settings_pin_eye = QAction(create_eye_icon(False), "Show/Hide PIN", self.input_settings_pin)
+        self.act_settings_pin_eye.triggered.connect(self.toggle_settings_pin_visibility)
+        self.input_settings_pin.addAction(self.act_settings_pin_eye, QLineEdit.TrailingPosition)
+        pin_row.addWidget(self.input_settings_pin, stretch=1)
+
+        self.btn_apply_pin = QPushButton("Apply PIN")
+        self.btn_apply_pin.setObjectName("btnPrimary")
+        self.btn_apply_pin.setMinimumHeight(38)
+        self.btn_apply_pin.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_apply_pin.clicked.connect(self._on_apply_pin)
+        pin_row.addWidget(self.btn_apply_pin)
+
+        self.btn_clear_pin = QPushButton("Clear PIN")
+        self.btn_clear_pin.setObjectName("btnSecondary")
+        self.btn_clear_pin.setMinimumHeight(38)
+        self.btn_clear_pin.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_clear_pin.clicked.connect(self._on_clear_pin)
+        pin_row.addWidget(self.btn_clear_pin)
+        sec_lay.addLayout(pin_row)
+
+        layout.addWidget(sec_card)
+
+        # Card 2: Private Link Security Controls
+        link_sec_card = QFrame()
+        link_sec_card.setObjectName("commandCard")
+        link_sec_card.setMinimumWidth(0)
+        link_sec_card.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        ls_lay = QVBoxLayout(link_sec_card)
+        ls_lay.setContentsMargins(18, 16, 18, 16)
+        ls_lay.setSpacing(12)
+
+        ls_head = QHBoxLayout()
+        lbl_ls = QLabel("Private Link Security")
+        lbl_ls.setObjectName("cardHeading")
+        lbl_ls.setMinimumWidth(0)
+        ls_head.addWidget(lbl_ls)
+        ls_head.addStretch()
+        self.settings_invite_badge = QLabel("Active")
+        self.settings_invite_badge.setObjectName("pillOnline")
+        ls_head.addWidget(self.settings_invite_badge)
+        ls_lay.addLayout(ls_head)
+
+        exp_row = QHBoxLayout()
+        exp_row.setSpacing(12)
+        exp_txt = QVBoxLayout()
+        exp_txt.setSpacing(2)
+        lbl_exp_title = QLabel("Private Link Expiry")
+        lbl_exp_title.setStyleSheet("color: #f8fafc; font-size: 13px; font-weight: 700;")
+        lbl_exp_hint = QLabel("Controls how long newly generated ?invite= share links remain valid.")
+        lbl_exp_hint.setStyleSheet("color: #94a3b8; font-size: 11px;")
+        lbl_exp_hint.setWordWrap(True)
+        lbl_exp_hint.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        exp_txt.addWidget(lbl_exp_title)
+        exp_txt.addWidget(lbl_exp_hint)
+        exp_row.addLayout(exp_txt, stretch=1)
+
+        self.combo_invite_expiry = QComboBox()
+        self.combo_invite_expiry.setObjectName("settingsCombo")
+        self.combo_invite_expiry.setMinimumWidth(165)
+        for label, secs in INVITE_EXPIRY_CHOICES:
+            self.combo_invite_expiry.addItem(label, secs)
+        self.combo_invite_expiry.currentIndexChanged.connect(self._on_invite_config_changed)
+        exp_row.addWidget(self.combo_invite_expiry, alignment=Qt.AlignVCenter)
+        ls_lay.addLayout(exp_row)
+
+        su_row = QHBoxLayout()
+        su_row.setSpacing(12)
+        su_txt = QVBoxLayout()
+        su_txt.setSpacing(2)
+        lbl_su_title = QLabel("Single-Use Link")
+        lbl_su_title.setStyleSheet("color: #f8fafc; font-size: 13px; font-weight: 700;")
+        lbl_su_hint = QLabel("Automatically revoke the invite token immediately after the first guest connects.")
+        lbl_su_hint.setStyleSheet("color: #94a3b8; font-size: 11px;")
+        lbl_su_hint.setWordWrap(True)
+        lbl_su_hint.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        su_txt.addWidget(lbl_su_title)
+        su_txt.addWidget(lbl_su_hint)
+        su_row.addLayout(su_txt, stretch=1)
+
+        self.toggle_invite_single_use = ToggleSwitch(checked=self.invite_single_use)
+        self.toggle_invite_single_use.toggled.connect(self._on_invite_config_changed)
+        su_row.addWidget(self.toggle_invite_single_use, alignment=Qt.AlignVCenter)
+        ls_lay.addLayout(su_row)
+
+        inv_app_row = QHBoxLayout()
+        inv_app_row.setSpacing(12)
+        inv_app_txt = QVBoxLayout()
+        inv_app_txt.setSpacing(2)
+        lbl_inv_app_title = QLabel("Require Host Approval on Invite")
+        lbl_inv_app_title.setStyleSheet("color: #f8fafc; font-size: 13px; font-weight: 700;")
+        lbl_inv_app_hint = QLabel("Show desktop approval popup even when a guest uses a valid Private Share Link.")
+        lbl_inv_app_hint.setStyleSheet("color: #94a3b8; font-size: 11px;")
+        lbl_inv_app_hint.setWordWrap(True)
+        lbl_inv_app_hint.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        inv_app_txt.addWidget(lbl_inv_app_title)
+        inv_app_txt.addWidget(lbl_inv_app_hint)
+        inv_app_row.addLayout(inv_app_txt, stretch=1)
+
+        self.toggle_invite_require_approval = ToggleSwitch(checked=self.invite_require_approval)
+        self.toggle_invite_require_approval.toggled.connect(self._on_invite_config_changed)
+        inv_app_row.addWidget(self.toggle_invite_require_approval, alignment=Qt.AlignVCenter)
+        ls_lay.addLayout(inv_app_row)
+
+        layout.addWidget(link_sec_card)
+
+        # Card 3: Stream Quality & Always-On Global Tunnel
+        bottom_grid = QGridLayout()
+        bottom_grid.setSpacing(14)
+        bottom_grid.setColumnStretch(0, 1)
+        bottom_grid.setColumnStretch(1, 1)
+
+        # Quality Card
+        qual_card = QFrame()
+        qual_card.setObjectName("commandCard")
+        qual_card.setMinimumWidth(0)
+        qual_card.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        qual_lay = QVBoxLayout(qual_card)
+        qual_lay.setContentsMargins(18, 16, 18, 16)
+        qual_lay.setSpacing(10)
+
+        lbl_qual = QLabel("Default Stream Quality & High-FPS Engine")
+        lbl_qual.setObjectName("cardHeading")
+        qual_lay.addWidget(lbl_qual)
+
+        lbl_qual_desc = QLabel("Preset quality plus target resolution, 60-240 FPS pacing, bitrate cap, and Work/Gaming mode.")
+        lbl_qual_desc.setStyleSheet("color: #94a3b8; font-size: 12px;")
+        lbl_qual_desc.setWordWrap(True)
+        lbl_qual_desc.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        qual_lay.addWidget(lbl_qual_desc)
+
+        self.combo_default_quality = QComboBox()
+        self.combo_default_quality.setObjectName("settingsCombo")
+        for key, _hud_label, settings_label in QUALITY_PRESET_SPECS:
+            self.combo_default_quality.addItem(settings_label, key)
+        self.combo_default_quality.setCurrentIndex(1)
+        self.combo_default_quality.currentIndexChanged.connect(self._on_settings_quality_changed)
+        qual_lay.addWidget(self.combo_default_quality)
+
+        stream_grid = QGridLayout()
+        stream_grid.setSpacing(8)
+        stream_grid.setColumnStretch(0, 1)
+        stream_grid.setColumnStretch(1, 1)
+
+        lbl_smode = QLabel("MODE")
+        lbl_smode.setObjectName("sectionSub")
+        self.combo_stream_mode = QComboBox()
+        self.combo_stream_mode.setObjectName("settingsCombo")
+        self.combo_stream_mode.addItem("Gaming (Continuous)", "gaming")
+        self.combo_stream_mode.addItem("Work (Adaptive Idle)", "work")
+        self.combo_stream_mode.currentIndexChanged.connect(self._on_stream_config_changed)
+
+        lbl_sres = QLabel("RESOLUTION")
+        lbl_sres.setObjectName("sectionSub")
+        self.combo_stream_res = QComboBox()
+        self.combo_stream_res.setObjectName("settingsCombo")
+        for r_label, r_val in [
+            ("Native", "native"),
+            ("720p", "720p"),
+            ("1080p", "1080p"),
+            ("1440p", "1440p"),
+            ("4K (2160p)", "4k"),
+            ("Match Client", "match_client"),
+        ]:
+            self.combo_stream_res.addItem(r_label, r_val)
+        self.combo_stream_res.currentIndexChanged.connect(self._on_stream_config_changed)
+
+        lbl_sfps = QLabel("TARGET FPS")
+        lbl_sfps.setObjectName("sectionSub")
+        self.combo_stream_fps = QComboBox()
+        self.combo_stream_fps.setObjectName("settingsCombo")
+        for fps_val in (60, 90, 120, 144, 165, 240):
+            self.combo_stream_fps.addItem(f"{fps_val} FPS", fps_val)
+        self.combo_stream_fps.currentIndexChanged.connect(self._on_stream_config_changed)
+
+        lbl_sbit = QLabel("MAX BITRATE")
+        lbl_sbit.setObjectName("sectionSub")
+        self.combo_stream_bitrate = QComboBox()
+        self.combo_stream_bitrate.setObjectName("settingsCombo")
+        for br_val in (10, 25, 45, 60, 100):
+            self.combo_stream_bitrate.addItem(f"{br_val} Mbps", br_val)
+        self.combo_stream_bitrate.setCurrentIndex(1)
+        self.combo_stream_bitrate.currentIndexChanged.connect(self._on_stream_config_changed)
+
+        stream_grid.addWidget(lbl_smode, 0, 0)
+        stream_grid.addWidget(lbl_sres, 0, 1)
+        stream_grid.addWidget(self.combo_stream_mode, 1, 0)
+        stream_grid.addWidget(self.combo_stream_res, 1, 1)
+        stream_grid.addWidget(lbl_sfps, 2, 0)
+        stream_grid.addWidget(lbl_sbit, 2, 1)
+        stream_grid.addWidget(self.combo_stream_fps, 3, 0)
+        stream_grid.addWidget(self.combo_stream_bitrate, 3, 1)
+        qual_lay.addLayout(stream_grid)
+
+        qual_lay.addStretch()
+        bottom_grid.addWidget(qual_card, 0, 0)
+
+        # Always-On Global Tunnel Card (Reconnect ONLY, NEVER Stop)
+        tun_card = QFrame()
+        tun_card.setObjectName("commandCard")
+        tun_card.setMinimumWidth(0)
+        tun_card.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        tun_lay = QVBoxLayout(tun_card)
+        tun_lay.setContentsMargins(18, 16, 18, 16)
+        tun_lay.setSpacing(10)
+
+        tun_head = QHBoxLayout()
+        lbl_tun = QLabel("Global Tunnel")
+        lbl_tun.setObjectName("cardHeading")
+        lbl_tun.setMinimumWidth(0)
+        tun_head.addWidget(lbl_tun)
+        tun_head.addStretch()
+        self.settings_wan_pill = QLabel("⟳ Connecting...")
+        self.settings_wan_pill.setObjectName("pillConnecting")
+        self.settings_wan_pill.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        tun_head.addWidget(self.settings_wan_pill, alignment=Qt.AlignVCenter)
+        tun_lay.addLayout(tun_head)
+
+        self.settings_wan_url = QLineEdit("Connecting to Cloudflare Tunnel...")
+        self.settings_wan_url.setObjectName("monoUrlBox")
+        self.settings_wan_url.setReadOnly(True)
+        self.settings_wan_url.setMinimumWidth(0)
+        tun_lay.addWidget(self.settings_wan_url)
+
+        self.btn_reconnect_tunnel = QPushButton("Reconnect Tunnel")
+        self.btn_reconnect_tunnel.setObjectName("btnSecondary")
+        self.btn_reconnect_tunnel.setMinimumHeight(36)
+        self.btn_reconnect_tunnel.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_reconnect_tunnel.clicked.connect(self._on_reconnect_tunnel)
+        tun_lay.addWidget(self.btn_reconnect_tunnel)
+        tun_lay.addStretch()
+
+        bottom_grid.addWidget(tun_card, 0, 1)
+        layout.addLayout(bottom_grid)
+
+        # Card 4: Virtual Display (IDD) & Mode Switch
+        vdd_card = QFrame()
+        vdd_card.setObjectName("commandCard")
+        vdd_card.setMinimumWidth(0)
+        vdd_card.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        vdd_lay = QVBoxLayout(vdd_card)
+        vdd_lay.setContentsMargins(18, 16, 18, 16)
+        vdd_lay.setSpacing(10)
+
+        vdd_head = QHBoxLayout()
+        vdd_head.setSpacing(8)
+        lbl_vdd = QLabel("Virtual Display (IDD) & Mode Switch")
+        lbl_vdd.setObjectName("cardHeading")
+        lbl_vdd.setMinimumWidth(0)
+        vdd_head.addWidget(lbl_vdd)
+        vdd_head.addStretch()
+        self.lbl_idd_badge = QLabel("IDD Optional (Stream Scale)")
+        self.lbl_idd_badge.setObjectName("pillNeutral")
+        self.lbl_idd_badge.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        vdd_head.addWidget(self.lbl_idd_badge, alignment=Qt.AlignVCenter)
+        vdd_lay.addLayout(vdd_head)
+
+        lbl_vdd_hint = QLabel(
+            "Switch virtual/host display resolution and refresh rate for mobile or high-FPS play, or safely scale the stream when no IDD is installed."
+        )
+        lbl_vdd_hint.setStyleSheet("color: #94a3b8; font-size: 11px;")
+        lbl_vdd_hint.setWordWrap(True)
+        lbl_vdd_hint.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        vdd_lay.addWidget(lbl_vdd_hint)
+
+        vdd_panel = QFrame()
+        vdd_panel.setObjectName("insetPanel")
+        vdd_panel.setMinimumWidth(0)
+        vdd_panel_lay = QHBoxLayout(vdd_panel)
+        vdd_panel_lay.setContentsMargins(12, 9, 12, 9)
+        vdd_panel_lay.setSpacing(10)
+
+        lbl_mode_key = QLabel("ACTIVE MODE")
+        lbl_mode_key.setObjectName("sectionSub")
+        vdd_panel_lay.addWidget(lbl_mode_key)
+
+        self.lbl_display_mode = QLabel(self.active_display_mode or "1920x1080 @ 60Hz")
+        self.lbl_display_mode.setStyleSheet(
+            'color: #f8fafc; font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; font-weight: 700;'
+        )
+        self.lbl_display_mode.setMinimumWidth(0)
+        vdd_panel_lay.addWidget(self.lbl_display_mode)
+        vdd_panel_lay.addStretch()
+
+        self.lbl_display_override_pill = QLabel("Native")
+        self.lbl_display_override_pill.setObjectName("pillNeutral")
+        self.lbl_display_override_pill.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        vdd_panel_lay.addWidget(self.lbl_display_override_pill, alignment=Qt.AlignVCenter)
+        vdd_lay.addWidget(vdd_panel)
+
+        vdd_btn_row = QHBoxLayout()
+        vdd_btn_row.setSpacing(8)
+        self.display_mode_buttons: Dict[str, QPushButton] = {}
+        for btn_label, preset_id, btn_obj in (
+            ("1080p 144Hz", "1080p144", "btnSecondary"),
+            ("4K 120Hz", "4k120", "btnSecondary"),
+            ("Match Phone", "match_client", "btnSecondary"),
+            ("Restore", "restore", "btnDangerGhost"),
+        ):
+            btn = QPushButton(btn_label)
+            btn.setObjectName(btn_obj)
+            btn.setMinimumWidth(0)
+            btn.setMinimumHeight(34)
+            btn.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+            btn.setCursor(QCursor(Qt.PointingHandCursor))
+            btn.clicked.connect(lambda _checked=False, p=preset_id: self._on_display_mode_preset(p))
+            vdd_btn_row.addWidget(btn)
+            self.display_mode_buttons[preset_id] = btn
+        vdd_lay.addLayout(vdd_btn_row)
+
+        layout.addWidget(vdd_card)
+        layout.addStretch()
+
+        return self._wrap_scroll(container)
+
+    # ------------------------------------------------------------------
+    # PAGE 5: REMOTE SESSION VIEWPORT + TOP COLLAPSIBLE HUD
+    # ------------------------------------------------------------------
+    def _build_page_session(self) -> QWidget:
+        container = QWidget()
+        layout = QVBoxLayout(container)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+
+        self.session_widget = RemoteSessionWidget(container)
+        layout.addWidget(self.session_widget)
+
+        self.toolbar = QFrame(self.session_widget)
+        self.toolbar.setObjectName("sessionHud")
+        hud_root = QVBoxLayout(self.toolbar)
+        hud_root.setContentsMargins(10, 6, 10, 6)
+        hud_root.setSpacing(5)
+
+        # Row 1 (Always Visible): Collapse toggle + Live Gaming Telemetry + Disconnect
+        tb_top = QHBoxLayout()
+        tb_top.setContentsMargins(0, 0, 0, 0)
+        tb_top.setSpacing(6)
+
+        self.btn_hud_collapse = QPushButton("▲")
+        self.btn_hud_collapse.setObjectName("hudBtn")
+        self.btn_hud_collapse.setToolTip("Collapse / Expand HUD")
+        self.btn_hud_collapse.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_hud_collapse.clicked.connect(self.toggle_hud_collapse)
+        tb_top.addWidget(self.btn_hud_collapse)
+
+        self.stat_fps_label = QLabel("0 FPS")
+        self.stat_fps_label.setStyleSheet("color: #22c55e; font-weight: 800; font-size: 11px; font-family: Consolas, monospace;")
+        tb_top.addWidget(self.stat_fps_label)
+
+        self.stat_rtt_label = QLabel("-- ms")
+        self.stat_rtt_label.setStyleSheet("color: #38bdf8; font-weight: 800; font-size: 11px; font-family: Consolas, monospace;")
+        tb_top.addWidget(self.stat_rtt_label)
+
+        self.stat_capture_label = QLabel("Capture: --")
+        self.stat_capture_label.setObjectName("hudChip")
+        tb_top.addWidget(self.stat_capture_label)
+
+        self.stat_codec_label = QLabel("Codec: --")
+        self.stat_codec_label.setObjectName("hudChip")
+        tb_top.addWidget(self.stat_codec_label)
+
+        self.stat_res_label = QLabel("--")
+        self.stat_res_label.setObjectName("hudChip")
+        tb_top.addWidget(self.stat_res_label)
+
+        self.stat_encode_label = QLabel("Enc: -- ms")
+        self.stat_encode_label.setObjectName("hudChip")
+        tb_top.addWidget(self.stat_encode_label)
+
+        self.stat_bitrate_label = QLabel("-- Mbps")
+        self.stat_bitrate_label.setObjectName("hudChip")
+        tb_top.addWidget(self.stat_bitrate_label)
+
+        self.stat_game_badge = QLabel("Desktop")
+        self.stat_game_badge.setObjectName("pillNeutral")
+        tb_top.addWidget(self.stat_game_badge)
+
+        tb_top.addStretch()
+
+        self.btn_disconnect = QPushButton("Disconnect")
+        self.btn_disconnect.setObjectName("btnDisconnect")
+        self.btn_disconnect.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_disconnect.clicked.connect(self.end_session)
+        tb_top.addWidget(self.btn_disconnect)
+        hud_root.addLayout(tb_top)
+
+        # Row 2 (Collapsible): Quality selector (incl. Game 60 FPS) + View/Input/Clipboard/OS Keys
+        self.hud_controls_wrap = QWidget()
+        hc = QHBoxLayout(self.hud_controls_wrap)
+        hc.setContentsMargins(0, 0, 0, 0)
+        hc.setSpacing(5)
+
+        self.combo_quality = QComboBox()
+        self.combo_quality.setObjectName("qualityCombo")
+        for key, hud_label, _settings_label in QUALITY_PRESET_SPECS:
+            self.combo_quality.addItem(hud_label, key)
+        self.combo_quality.setCurrentIndex(1)
+        self.combo_quality.currentIndexChanged.connect(self.change_quality)
+        hc.addWidget(self.combo_quality)
+
+        self.btn_fit = QPushButton("Fit")
+        self.btn_fit.setObjectName("hudBtn")
+        self.btn_fit.setCheckable(True)
+        self.btn_fit.setChecked(True)
+        self.btn_fit.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_fit.clicked.connect(lambda: self.set_view_mode("fit"))
+        hc.addWidget(self.btn_fit)
+
+        self.btn_orig = QPushButton("1:1")
+        self.btn_orig.setObjectName("hudBtn")
+        self.btn_orig.setCheckable(True)
+        self.btn_orig.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_orig.clicked.connect(lambda: self.set_view_mode("orig"))
+        hc.addWidget(self.btn_orig)
+
+        self.btn_fs = QPushButton("Full")
+        self.btn_fs.setObjectName("hudBtn")
+        self.btn_fs.setToolTip("Toggle Fullscreen")
+        self.btn_fs.setCheckable(True)
+        self.btn_fs.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_fs.clicked.connect(self.toggle_fullscreen)
+        hc.addWidget(self.btn_fs)
+
+        self.btn_input_toggle = QPushButton("Input: ON")
+        self.btn_input_toggle.setObjectName("hudBtn")
+        self.btn_input_toggle.setCursor(QCursor(Qt.PointingHandCursor))
+        self._apply_input_btn_style(True)
+        self.btn_input_toggle.clicked.connect(self.toggle_input_control)
+        hc.addWidget(self.btn_input_toggle)
+
+        self.btn_clipboard_sync = QPushButton("Clipboard")
+        self.btn_clipboard_sync.setObjectName("hudBtn")
+        self.btn_clipboard_sync.setToolTip("Push local clipboard text to remote host")
+        self.btn_clipboard_sync.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_clipboard_sync.clicked.connect(self.push_clipboard_sync)
+        hc.addWidget(self.btn_clipboard_sync)
+
+        self.btn_special_keys = QPushButton("OS Keys")
+        self.btn_special_keys.setObjectName("hudBtn")
+        self.btn_special_keys.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_special_keys.clicked.connect(self.show_special_keys_menu)
+        hc.addWidget(self.btn_special_keys)
+
+        hud_root.addWidget(self.hud_controls_wrap)
+
+        self._reposition_hud()
+        return container
+
+    def _reposition_hud(self):
+        if hasattr(self, "toolbar") and self.toolbar and hasattr(self, "session_widget"):
+            self.toolbar.adjustSize()
+            sw = max(self.session_widget.width(), self.toolbar.width() + 16)
+            x = max(8, (sw - self.toolbar.width()) // 2)
+            self.toolbar.move(x, 12)
+
+    # ------------------------------------------------------------------
+    # SHORTCUTS & SYSTEM TRAY
+    # ------------------------------------------------------------------
+    def init_shortcuts(self):
+        QShortcut(QKeySequence("Ctrl+K"), self, activated=self._focus_search)
+        QShortcut(QKeySequence("Escape"), self, activated=self._handle_escape)
+
+    def _focus_search(self):
+        if self._active_page == self.PAGE_SESSION and hasattr(self, "session_widget") and self.session_widget.hasFocus():
+            return
+        if self.isFullScreen():
+            self.toggle_fullscreen()
+        self.header_search.setFocus()
+        self.header_search.selectAll()
+
+    def _handle_escape(self):
+        if self.isFullScreen():
+            self.toggle_fullscreen()
+        elif self._active_page == self.PAGE_SESSION and self.is_session_active:
+            if self.session_widget.is_control_enabled:
+                BRIDGE.sig_input_event.emit({"type": "special_key", "action": "escape"})
+        elif self.header_search.hasFocus() and self.header_search.text():
+            self.header_search.clear()
+
+    def init_tray(self):
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            return
+        self.tray = QSystemTrayIcon(create_anydesk_icon(32), self)
+        self.tray.setToolTip("Deskline - Enterprise Remote Desktop")
+
+        tray_menu = QMenu()
+        tray_menu.setStyleSheet("""
+            QMenu { background-color: #141b2b; border: 1px solid #1e293b; color: #f8fafc; padding: 6px; }
+            QMenu::item { padding: 6px 14px; border-radius: 4px; }
+            QMenu::item:selected { background-color: #ef4444; }
+        """)
+        act_open = tray_menu.addAction("Open Deskline")
+        act_open.triggered.connect(self.showNormal)
+        act_copy = tray_menu.addAction("Copy Deskline ID")
+        act_copy.triggered.connect(self.copy_address)
+        tray_menu.addSeparator()
+        act_exit = tray_menu.addAction("Exit")
+        act_exit.triggered.connect(self.close)
+
+        self.tray.setContextMenu(tray_menu)
+        self.tray.activated.connect(self.on_tray_activated)
+        self.tray.show()
+
+    def on_tray_activated(self, reason):
+        if reason == QSystemTrayIcon.DoubleClick:
+            self.showNormal()
+            self.activateWindow()
+
+    # ------------------------------------------------------------------
+    # SIGNALS & BACKEND STATE SYNC
+    # ------------------------------------------------------------------
+    def connect_signals(self):
+        BRIDGE.sig_status_updated.connect(self.on_status_updated)
+        BRIDGE.sig_peers_updated.connect(self.on_peers_updated)
+        BRIDGE.sig_frame_ready.connect(self.on_frame_received)
+        BRIDGE.sig_telemetry_update.connect(self.on_telemetry_update)
+        BRIDGE.sig_session_started.connect(self.on_session_started)
+        BRIDGE.sig_session_ended.connect(self.on_session_ended)
+        BRIDGE.sig_approval_requested.connect(self.on_approval_requested)
+        BRIDGE.sig_toast.connect(self.on_toast)
+
+    @pyqtSlot(str, str)
+    def on_toast(self, message: str, level: str):
+        self.toast.show_message(message, level)
+
+    @pyqtSlot(int)
+    def on_telemetry_update(self, rtt_ms: int):
+        self.current_rtt_ms = max(0, int(rtt_ms))
+        self._refresh_telemetry_views()
+
+    @pyqtSlot(QImage)
+    def on_frame_received(self, image: QImage):
+        if hasattr(self, "session_widget"):
+            self.session_widget.update_frame(image)
+            self._refresh_telemetry_views()
+
+    @pyqtSlot(dict)
+    def on_status_updated(self, data: dict):
+        """Sync ID, non-loopback LAN URLs, Always-On WAN state, Private Share Link, Telemetry, Firewall, PIN, and Approval."""
+        self.update_status(data)
+
+    @pyqtSlot(dict)
+    def update_status(self, state: dict):
+        """Read SERVER_STATE fields cleanly and update cached GUI views."""
+        if not isinstance(state, dict):
+            return
+        data = state
+
+        if data.get("raw_id") or data.get("numeric_id"):
+            self.raw_id = str(data.get("raw_id") or data.get("numeric_id"))
+        if data.get("formatted_id"):
+            self.current_id = format_desk_id(str(data["formatted_id"]))
+        elif self.raw_id:
+            self.current_id = format_desk_id(self.raw_id)
+        self.lbl_address.setText(self.current_id)
+        if hasattr(self, "lbl_mobile_desk_id"):
+            self.lbl_mobile_desk_id.setText(self.current_id)
+
+        if data.get("port"):
+            try:
+                self.port = int(data["port"])
+            except Exception:
+                pass
+        if data.get("host_os"):
+            self.host_os = str(data["host_os"])
+
+        # Non-loopback LAN URLs only (NEVER 127.0.0.1)
+        if any(k in data for k in ("lan_ips", "lan_ip", "lan")):
+            self.lan_urls = extract_shareable_lan_urls(data)
+            if self.lan_urls:
+                self.lan_ip = self.lan_urls[0].replace("http://", "")
+            else:
+                self.lan_ip = ""
+
+        # WAN tunnel status & state
+        if any(k in data for k in ("wan_url", "wan_active", "wan_state")):
+            wan_url = str(data.get("wan_url") or "").strip()
+            wan_active = bool(data.get("wan_active", False) or wan_url)
+            raw_wan_state = str(data.get("wan_state") or "").strip().lower()
+            if wan_active and wan_url:
+                self.active_wan_url = wan_url
+                self.wan_state = "online"
+            else:
+                self.active_wan_url = ""
+                self.wan_state = raw_wan_state if raw_wan_state in ("connecting", "reconnecting", "retrying", "error") else "connecting"
+
+        # Approval, PIN & quality preset status
+        if "approval_mode" in data:
+            self.approval_mode = bool(data["approval_mode"])
+        elif "require_approval" in data:
+            self.approval_mode = bool(data["require_approval"])
+        self.toggle_approval.setChecked(self.approval_mode, emit_signal=False)
+
+        if "pin_required" in data:
+            self.pin_required = bool(data["pin_required"])
+        elif "pin" in data:
+            self.pin_required = bool(data["pin"])
+
+        if "firewall_allowed" in data:
+            fw = data["firewall_allowed"]
+            self.firewall_allowed = None if fw is None else bool(fw)
+
+        if "quality_preset" in data and data["quality_preset"]:
+            preset_map = {key: idx for idx, (key, _hud, _settings) in enumerate(QUALITY_PRESET_SPECS)}
+            q_idx = preset_map.get(str(data["quality_preset"]).strip().lower())
+            if q_idx is not None and not self._syncing_quality:
+                self._syncing_quality = True
+                try:
+                    if self.combo_default_quality.currentIndex() != q_idx:
+                        self.combo_default_quality.setCurrentIndex(q_idx)
+                    if self.combo_quality.currentIndex() != q_idx:
+                        self.combo_quality.setCurrentIndex(q_idx)
+                finally:
+                    self._syncing_quality = False
+
+        # Private Share Link fields
+        if "invite_url" in data:
+            self.invite_url = str(data.get("invite_url") or "").strip()
+        if "invite_url_wan" in data:
+            self.invite_url_wan = str(data.get("invite_url_wan") or "").strip()
+        if "invite_url_lan" in data:
+            self.invite_url_lan = str(data.get("invite_url_lan") or "").strip()
+        if "invite_active" in data:
+            self.invite_active = bool(data["invite_active"])
+        if "invite_single_use" in data:
+            self.invite_single_use = bool(data["invite_single_use"])
+        if "invite_require_approval" in data:
+            self.invite_require_approval = bool(data["invite_require_approval"])
+        if "invite_expiry_seconds" in data:
+            try:
+                self.invite_expiry_seconds = max(0, int(data.get("invite_expiry_seconds") or 0))
+            except Exception:
+                self.invite_expiry_seconds = 0
+        if "invite_expires_at" in data:
+            exp_at = data.get("invite_expires_at")
+            try:
+                self.invite_expires_at = float(exp_at) if exp_at is not None else None
+            except Exception:
+                self.invite_expires_at = None
+        if "invite_expired" in data:
+            self.invite_expired = bool(data["invite_expired"])
+        elif self.invite_expires_at is not None and not self.invite_active and time.time() >= self.invite_expires_at:
+            self.invite_expired = True
+        elif self.invite_active:
+            self.invite_expired = False
+        if "invite_status" in data:
+            self.invite_status_override = str(data.get("invite_status") or "").strip().lower()
+            if self.invite_status_override == "expired":
+                self.invite_expired = True
+            elif self.invite_status_override == "active":
+                self.invite_expired = False
+
+        # Sync Settings Private Link Security controls without re-emitting
+        if any(k in data for k in ("invite_single_use", "invite_require_approval", "invite_expiry_seconds")):
+            self._sync_invite_security_controls()
+
+        # Live Gaming / Capture / Codec Telemetry fields
+        if "capture_backend" in data:
+            cb = str(data.get("capture_backend") or "").strip()
+            self.capture_backend = cb.upper() if cb else "--"
+        if "video_codec" in data:
+            self.video_codec = format_codec_label(str(data.get("video_codec") or ""))
+        if "current_fps" in data:
+            try:
+                self.server_fps = max(0, int(round(float(data.get("current_fps") or 0))))
+            except Exception:
+                pass
+        raw_rtt = data.get("current_rtt_ms", data.get("rtt_ms"))
+        if raw_rtt is not None:
+            try:
+                self.current_rtt_ms = max(0, int(raw_rtt))
+            except Exception:
+                pass
+        if "foreground_game" in data:
+            self.foreground_game = str(data.get("foreground_game") or "").strip()
+        if "foreground_category" in data:
+            cat = str(data.get("foreground_category") or "").strip().lower()
+            self.foreground_category = cat or "desktop"
+        if "stream_mode" in data:
+            self.stream_mode = str(data.get("stream_mode") or "gaming").strip().lower()
+        if "stream_resolution" in data:
+            self.stream_resolution = str(data.get("stream_resolution") or "native").strip().lower()
+        if "stream_target_fps" in data:
+            try:
+                self.stream_target_fps = max(1, int(data.get("stream_target_fps") or 60))
+            except Exception:
+                pass
+        if "stream_bitrate_mbps" in data:
+            try:
+                self.stream_bitrate_mbps = max(1, int(data.get("stream_bitrate_mbps") or 25))
+            except Exception:
+                pass
+        if "stream_codec" in data:
+            self.stream_codec = str(data.get("stream_codec") or "auto").strip().lower()
+        if "output_resolution" in data:
+            self.output_resolution = str(data.get("output_resolution") or "--").strip()
+        if "capture_ms" in data:
+            try:
+                self.capture_ms = max(0.0, float(data.get("capture_ms") or 0.0))
+            except Exception:
+                pass
+        if "encode_ms" in data:
+            try:
+                self.encode_ms = max(0.0, float(data.get("encode_ms") or 0.0))
+            except Exception:
+                pass
+        if "effective_bitrate_mbps" in data:
+            try:
+                self.effective_bitrate_mbps = max(0.0, float(data.get("effective_bitrate_mbps") or 0.0))
+            except Exception:
+                pass
+        if "transport_mode" in data:
+            self.transport_mode = str(data.get("transport_mode") or "p2p_auto").strip().lower()
+        if "congestion_state" in data:
+            self.congestion_state = str(data.get("congestion_state") or "optimal").strip().lower()
+        if "active_bitrate_mbps" in data:
+            try:
+                self.active_bitrate_mbps = max(4, int(data.get("active_bitrate_mbps") or self.stream_bitrate_mbps))
+            except Exception:
+                pass
+        if any(
+            k in data
+            for k in ("stream_mode", "stream_resolution", "stream_target_fps", "stream_bitrate_mbps")
+        ):
+            self._sync_stream_config_controls()
+        if "is_admin" in data:
+            self.is_admin = bool(data["is_admin"])
+        if "input_privilege" in data:
+            self.input_privilege = str(data.get("input_privilege") or "STANDARD").upper()
+        if "input_blocked" in data:
+            self.input_blocked = bool(data["input_blocked"])
+        if "blocked_process" in data:
+            self.blocked_process = str(data.get("blocked_process") or "")
+        if "idd_installed" in data:
+            self.idd_installed = bool(data["idd_installed"])
+        if "display_mode_overridden" in data:
+            self.display_mode_overridden = bool(data["display_mode_overridden"])
+        if "active_display_mode" in data:
+            mode_val = str(data.get("active_display_mode") or "").strip()
+            self.active_display_mode = mode_val or "1920x1080 @ 60Hz"
+        if "audio_muted" in data:
+            self.audio_muted = bool(data["audio_muted"])
+        if "audio_available" in data:
+            self.audio_available = bool(data["audio_available"])
+        if "audio_device" in data:
+            self.audio_device = str(data.get("audio_device") or "").strip()
+        if "active_sessions" in data:
+            raw_sessions = data.get("active_sessions")
+            self._refresh_active_sessions_ui(raw_sessions if isinstance(raw_sessions, list) else [])
+
+        self._refresh_security_indicators()
+        self._refresh_invite_views()
+        self._refresh_connectivity_views()
+        self._refresh_telemetry_views()
+        self._refresh_display_views()
+
+    @staticmethod
+    def _format_session_duration(seconds: int) -> str:
+        secs = max(0, int(seconds))
+        hours, rem = divmod(secs, 3600)
+        mins, s = divmod(rem, 60)
+        if hours > 0:
+            return f"{hours:02d}:{mins:02d}:{s:02d}"
+        return f"{mins:02d}:{s:02d}"
+
+    def _clear_vbox(self, box: QVBoxLayout) -> None:
+        while box.count():
+            item = box.takeAt(0)
+            w = item.widget()
+            if w is not None:
+                w.deleteLater()
+            elif item.layout() is not None:
+                while item.layout().count():
+                    sub = item.layout().takeAt(0)
+                    if sub.widget() is not None:
+                        sub.widget().deleteLater()
+
+    def _tick_active_session_durations(self) -> None:
+        if not self._active_sessions or not self._session_duration_labels:
+            self.session_tick_timer.stop()
+            return
+        now = time.monotonic()
+        for sid, (lbl, started_mono) in list(self._session_duration_labels.items()):
+            try:
+                lbl.setText(self._format_session_duration(int(max(0.0, now - started_mono))))
+            except Exception:
+                pass
+
+    def _refresh_active_sessions_ui(self, sessions: List[dict]) -> None:
+        if not hasattr(self, "active_sessions_body"):
+            return
+        norm_list = [dict(s) for s in (sessions or []) if isinstance(s, dict) and s.get("session_id")]
+        self._active_sessions = norm_list
+        count = len(norm_list)
+
+        sig = tuple(
+            (
+                str(s.get("session_id", "")),
+                str(s.get("peer_ip", "")),
+                str(s.get("device_label", "")),
+                str(s.get("transport", "")),
+                str(s.get("mode", "")),
+                bool(s.get("input_locked", False)),
+                bool(s.get("audio_muted", False)),
+            )
+            for s in norm_list
+        )
+        if sig == self._last_sessions_sig:
+            return
+        self._last_sessions_sig = sig
+
+        self.lbl_active_sessions_pill.setText(f"{count} Active")
+        self.lbl_active_sessions_pill.setObjectName("pillOnline" if count > 0 else "pillNeutral")
+        self.lbl_active_sessions_pill.style().unpolish(self.lbl_active_sessions_pill)
+        self.lbl_active_sessions_pill.style().polish(self.lbl_active_sessions_pill)
+        self.btn_disconnect_all.setVisible(count > 0)
+
+        self._session_duration_labels.clear()
+        self._clear_vbox(self.active_sessions_body)
+
+        if count == 0:
+            self.session_tick_timer.stop()
+            empty_box = QFrame()
+            empty_box.setObjectName("insetPanel")
+            empty_lay = QHBoxLayout(empty_box)
+            empty_lay.setContentsMargins(12, 10, 12, 10)
+            lbl_empty = QLabel("No remote devices connected")
+            lbl_empty.setStyleSheet("color: #94a3b8; font-size: 12px; font-weight: 600;")
+            empty_lay.addWidget(lbl_empty)
+            empty_lay.addStretch()
+            self.active_sessions_body.addWidget(empty_box)
+            return
+
+        now_mono = time.monotonic()
+        for s in norm_list:
+            sid = str(s.get("session_id", ""))
+            dev_label = str(s.get("device_label") or "Deskline Viewer")
+            peer_ip = str(s.get("peer_ip") or "")
+            transport = str(s.get("transport") or "WebSocket")
+            mode = str(s.get("mode") or "gaming").title()
+            dur_sec = max(0, int(s.get("duration_sec") or 0))
+            input_locked = bool(s.get("input_locked", False))
+            audio_muted = bool(s.get("audio_muted", False))
+
+            row_frame = QFrame()
+            row_frame.setObjectName("insetPanel")
+            row_lay = QHBoxLayout(row_frame)
+            row_lay.setContentsMargins(12, 10, 12, 10)
+            row_lay.setSpacing(10)
+
+            info_col = QVBoxLayout()
+            info_col.setSpacing(2)
+            lbl_dev = QLabel(f"{dev_label}")
+            lbl_dev.setStyleSheet("color: #f8fafc; font-size: 13px; font-weight: 700;")
+            info_col.addWidget(lbl_dev)
+
+            meta_text = f"{peer_ip}  •  {transport}  •  {mode}"
+            lbl_meta = QLabel(meta_text)
+            lbl_meta.setStyleSheet("color: #94a3b8; font-size: 11px; font-weight: 600;")
+            info_col.addWidget(lbl_meta)
+            row_lay.addLayout(info_col, stretch=1)
+
+            lbl_dur = QLabel(self._format_session_duration(dur_sec))
+            lbl_dur.setObjectName("pillTelemetry")
+            lbl_dur.setToolTip("Connected duration")
+            row_lay.addWidget(lbl_dur)
+            self._session_duration_labels[sid] = (lbl_dur, now_mono - dur_sec)
+
+            btn_view = QPushButton("View-Only: ON" if input_locked else "View-Only")
+            btn_view.setObjectName("btnSecondary")
+            btn_view.setCursor(QCursor(Qt.PointingHandCursor))
+            btn_view.setToolTip("Block or allow remote mouse, touch, and keyboard input for this viewer")
+            if input_locked:
+                btn_view.setStyleSheet(
+                    "background-color: #451a03; border: 1px solid #f59e0b; color: #fde68a; "
+                    "border-radius: 7px; padding: 6px 10px; font-weight: 700;"
+                )
+            btn_view.clicked.connect(
+                lambda checked=False, s_id=sid, lock_val=(not input_locked): self._on_session_option_toggled(
+                    s_id, input_locked=lock_val
+                )
+            )
+            row_lay.addWidget(btn_view)
+
+            btn_mute = QPushButton("Muted" if audio_muted else "Mute")
+            btn_mute.setObjectName("btnSecondary")
+            btn_mute.setCursor(QCursor(Qt.PointingHandCursor))
+            btn_mute.setToolTip("Mute or unmute system audio streamed to this viewer")
+            if audio_muted:
+                btn_mute.setStyleSheet(
+                    "background-color: #450a0a; border: 1px solid #ef4444; color: #fecaca; "
+                    "border-radius: 7px; padding: 6px 10px; font-weight: 700;"
+                )
+            btn_mute.clicked.connect(
+                lambda checked=False, s_id=sid, mute_val=(not audio_muted): self._on_session_option_toggled(
+                    s_id, audio_muted=mute_val
+                )
+            )
+            row_lay.addWidget(btn_mute)
+
+            btn_disc = QPushButton("Disconnect")
+            btn_disc.setObjectName("btnDangerGhost")
+            btn_disc.setCursor(QCursor(Qt.PointingHandCursor))
+            btn_disc.setToolTip("Terminate this remote session immediately")
+            btn_disc.clicked.connect(
+                lambda checked=False, s_id=sid: self._on_disconnect_session(s_id, disconnect_all=False)
+            )
+            row_lay.addWidget(btn_disc)
+
+            self.active_sessions_body.addWidget(row_frame)
+
+        if not self.session_tick_timer.isActive():
+            self.session_tick_timer.start()
+
+    def _post_session_api(self, endpoint: str, payload: dict, success_toast: str) -> None:
+        port = int(self.port or 8088)
+
+        def _worker() -> None:
+            try:
+                opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}{endpoint}",
+                    data=json.dumps(payload).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with opener.open(req, timeout=3.0) as resp:
+                    raw = resp.read().decode("utf-8", errors="ignore")
+                try:
+                    resp_obj = json.loads(raw) if raw else {}
+                except Exception:
+                    resp_obj = {}
+                if isinstance(resp_obj, dict) and isinstance(resp_obj.get("sessions"), list):
+                    BRIDGE.sig_status_updated.emit({"active_sessions": resp_obj["sessions"]})
+                if success_toast:
+                    BRIDGE.sig_toast.emit(success_toast, "info")
+            except Exception as exc:
+                BRIDGE.sig_toast.emit(f"Session action failed: {exc}", "error")
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _on_disconnect_session(self, session_id: str, disconnect_all: bool = False) -> None:
+        payload = {"all": True} if disconnect_all else {"session_id": str(session_id)}
+        msg = "Disconnecting all active viewers..." if disconnect_all else "Disconnecting viewer session..."
+        self._post_session_api("/api/sessions/disconnect", payload, msg)
+
+    def _on_session_option_toggled(
+        self,
+        session_id: str,
+        input_locked: Optional[bool] = None,
+        audio_muted: Optional[bool] = None,
+    ) -> None:
+        payload: Dict[str, object] = {"session_id": str(session_id)}
+        toast_msg = "Updated session policy"
+        if input_locked is not None:
+            payload["input_locked"] = bool(input_locked)
+            toast_msg = "Session set to View-Only" if input_locked else "Remote input enabled for session"
+        if audio_muted is not None:
+            payload["audio_muted"] = bool(audio_muted)
+            toast_msg = "Muted audio for session" if audio_muted else "Unmuted audio for session"
+        self._post_session_api("/api/sessions/options", payload, toast_msg)
+
+    def _sync_invite_security_controls(self) -> None:
+        """Sync Private Link Security Settings controls without emitting user-change signals."""
+        if not hasattr(self, "combo_invite_expiry"):
+            return
+        self._syncing_invite_config = True
+        try:
+            self.toggle_invite_single_use.setChecked(self.invite_single_use, emit_signal=False)
+            self.toggle_invite_require_approval.setChecked(self.invite_require_approval, emit_signal=False)
+            target_secs = int(self.invite_expiry_seconds or 0)
+            best_idx = 0
+            best_diff = None
+            for idx in range(self.combo_invite_expiry.count()):
+                val = int(self.combo_invite_expiry.itemData(idx) or 0)
+                if val == target_secs:
+                    best_idx = idx
+                    break
+                diff = abs(val - target_secs)
+                if best_diff is None or diff < best_diff:
+                    best_diff = diff
+                    best_idx = idx
+            if self.combo_invite_expiry.currentIndex() != best_idx:
+                self.combo_invite_expiry.setCurrentIndex(best_idx)
+        finally:
+            self._syncing_invite_config = False
+
+    def _sync_stream_config_controls(self) -> None:
+        """Sync High-FPS stream mode/res/fps/bitrate combos without re-emitting."""
+        if not hasattr(self, "combo_stream_mode"):
+            return
+        self._syncing_stream_config = True
+        try:
+            idx_m = self.combo_stream_mode.findData(self.stream_mode)
+            if idx_m >= 0:
+                self.combo_stream_mode.setCurrentIndex(idx_m)
+            idx_r = self.combo_stream_res.findData(self.stream_resolution)
+            if idx_r >= 0:
+                self.combo_stream_res.setCurrentIndex(idx_r)
+            idx_f = self.combo_stream_fps.findData(int(self.stream_target_fps))
+            if idx_f >= 0:
+                self.combo_stream_fps.setCurrentIndex(idx_f)
+            idx_b = self.combo_stream_bitrate.findData(int(self.stream_bitrate_mbps))
+            if idx_b >= 0:
+                self.combo_stream_bitrate.setCurrentIndex(idx_b)
+        finally:
+            self._syncing_stream_config = False
+
+    def _on_stream_config_changed(self, _index: int = 0) -> None:
+        if self._syncing_stream_config or not hasattr(self, "combo_stream_mode"):
+            return
+        mode = str(self.combo_stream_mode.currentData() or "gaming")
+        resolution = str(self.combo_stream_res.currentData() or "native")
+        target_fps = int(self.combo_stream_fps.currentData() or 60)
+        bitrate = int(self.combo_stream_bitrate.currentData() or 25)
+        self.stream_mode = mode
+        self.stream_resolution = resolution
+        self.stream_target_fps = target_fps
+        self.stream_bitrate_mbps = bitrate
+        BRIDGE.sig_input_event.emit({
+            "type": "set_stream_config",
+            "mode": mode,
+            "resolution": resolution,
+            "target_fps": target_fps,
+            "max_bitrate_mbps": bitrate,
+        })
+        self._refresh_telemetry_views()
+        self.toast.show_message(
+            f"Stream: {mode.title()} {resolution.upper()} @ {target_fps} FPS ({bitrate} Mbps)",
+            "info",
+        )
+
+    def _is_shareable_url(self, url: str) -> bool:
+        clean = str(url or "").strip()
+        if not clean:
+            return False
+        low = clean.lower()
+        if "127.0.0.1" in low or "://localhost" in low or "[::1]" in low:
+            return False
+        return True
+
+    def _resolve_active_invite_url(self) -> str:
+        """Return active invite URL (WAN preferred, LAN fallback), rejecting loopback URLs."""
+        if not self.invite_active:
+            return ""
+        for candidate in (self.invite_url_wan, self.invite_url, self.invite_url_lan):
+            if self._is_shareable_url(candidate):
+                return candidate.strip()
+        return ""
+
+    def _get_invite_badge_info(self) -> Tuple[str, str]:
+        """Return (label_text, objectName) for Private Share Link badge."""
+        if not self.invite_active:
+            if self.invite_expired or self.invite_status_override == "expired":
+                return ("Expired", "pillConnecting")
+            return ("Revoked", "pillRevoked")
+        if self.invite_single_use:
+            return ("Single-Use", "pillRecent")
+        return ("Active", "pillOnline")
+
+    def _refresh_invite_views(self) -> None:
+        active_invite = self._resolve_active_invite_url()
+        badge_text, badge_obj = self._get_invite_badge_info()
+        sig = (
+            bool(self.invite_active),
+            bool(self.invite_single_use),
+            bool(self.invite_expired),
+            self.invite_status_override,
+            active_invite,
+            badge_text,
+            badge_obj,
+        )
+        if sig == self._last_invite_sig:
+            return
+        self._last_invite_sig = sig
+
+        if not self.invite_active:
+            box_text = "Link expired — click Regenerate" if badge_text == "Expired" else "Link revoked — click Regenerate"
+        elif active_invite:
+            box_text = active_invite
+        else:
+            box_text = "Waiting for Global URL or LAN IP..."
+
+        for view in self._invite_views:
+            badge = view["badge"]
+            badge.setText(badge_text)
+            badge.setObjectName(badge_obj)
+            badge.style().unpolish(badge)
+            badge.style().polish(badge)
+
+            url_box = view["url_box"]
+            url_box.setText(box_text)
+            url_box.setCursorPosition(0)
+            view["btn_copy"].setEnabled(bool(active_invite))
+            view["btn_revoke"].setEnabled(bool(self.invite_active))
+
+        if hasattr(self, "settings_invite_badge"):
+            self.settings_invite_badge.setText(badge_text)
+            self.settings_invite_badge.setObjectName(badge_obj)
+            self.settings_invite_badge.style().unpolish(self.settings_invite_badge)
+            self.settings_invite_badge.style().polish(self.settings_invite_badge)
+
+    def _refresh_telemetry_views(self) -> None:
+        fps_cmd = self.server_fps if self.server_fps > 0 else (
+            self.session_widget.current_fps if hasattr(self, "session_widget") else 0
+        )
+        fps_hud = (
+            self.session_widget.current_fps
+            if hasattr(self, "session_widget") and self.session_widget.current_fps > 0
+            else self.server_fps
+        )
+        rtt_text = f"{self.current_rtt_ms} ms" if self.current_rtt_ms is not None else "-- ms"
+        cap_text = f"Capture: {self.capture_backend or '--'}"
+        codec_text = f"Codec: {self.video_codec or '--'}"
+        res_text = self.output_resolution or "--"
+        if res_text == "--":
+            res_text = self.stream_resolution.upper()
+        enc_val = self.encode_ms if self.encode_ms > 0 else self.capture_ms
+        enc_label_prefix = "Enc" if self.encode_ms > 0 else "Cap"
+        enc_text = f"{enc_label_prefix}: {enc_val:.1f} ms" if enc_val > 0 else "Enc: -- ms"
+        br_val = self.effective_bitrate_mbps if self.effective_bitrate_mbps > 0 else float(self.active_bitrate_mbps or self.stream_bitrate_mbps)
+        cong_suffix = " (AIMD)" if self.congestion_state in ("congested", "recovering") else ""
+        br_text = f"{br_val:.1f} Mbps{cong_suffix}"
+        prof_label = {
+            "p2p_lan": "P2P",
+            "p2p_wan": "P2P",
+            "turn_relay": "RELAY",
+            "ws_tunnel": "TUNNEL",
+            "ws_lan": "WS",
+        }.get(self.transport_mode, "")
+        prof_text = f"{self.stream_mode.title()} {self.stream_target_fps}Hz" + (f" · {prof_label}" if prof_label else "")
+        game_text, game_obj, game_tip = format_game_category_badge(
+            self.foreground_category, self.foreground_game
+        )
+
+        sig = (
+            cap_text,
+            codec_text,
+            res_text,
+            enc_text,
+            br_text,
+            prof_text,
+            fps_cmd,
+            fps_hud,
+            rtt_text,
+            game_text,
+            game_obj,
+            game_tip,
+            bool(self.audio_muted),
+            bool(self.audio_available),
+            self.audio_device,
+        )
+        if sig == self._last_telemetry_sig:
+            return
+        self._last_telemetry_sig = sig
+
+        if hasattr(self, "btn_host_audio_toggle"):
+            if self.audio_muted:
+                self.btn_host_audio_toggle.setText("🔇 Audio: Muted")
+            elif self.audio_available:
+                self.btn_host_audio_toggle.setText("🔊 Audio: ON")
+            else:
+                self.btn_host_audio_toggle.setText("🔇 Audio: N/A")
+            self.btn_host_audio_toggle.setChecked(bool(self.audio_muted))
+            if self.audio_device:
+                self.btn_host_audio_toggle.setToolTip(f"System Audio Device: {self.audio_device}")
+
+        if hasattr(self, "cmd_capture_chip"):
+            self.cmd_capture_chip.setText(cap_text)
+            self.cmd_codec_chip.setText(codec_text)
+            if hasattr(self, "cmd_res_chip"):
+                self.cmd_res_chip.setText(f"Res: {res_text}")
+            self.cmd_fps_chip.setText(f"{fps_cmd} FPS")
+            if hasattr(self, "cmd_encode_chip"):
+                self.cmd_encode_chip.setText(enc_text)
+            if hasattr(self, "cmd_bitrate_chip"):
+                self.cmd_bitrate_chip.setText(br_text)
+            self.cmd_rtt_chip.setText(rtt_text)
+            if hasattr(self, "cmd_profile_chip"):
+                self.cmd_profile_chip.setText(prof_text)
+            self.cmd_game_badge.setText(game_text)
+            self.cmd_game_badge.setObjectName(game_obj)
+            self.cmd_game_badge.setToolTip(game_tip)
+            self.cmd_game_badge.style().unpolish(self.cmd_game_badge)
+            self.cmd_game_badge.style().polish(self.cmd_game_badge)
+
+        if hasattr(self, "stat_fps_label"):
+            self.stat_fps_label.setText(f"{fps_hud} FPS")
+            self.stat_rtt_label.setText(rtt_text)
+            self.stat_capture_label.setText(cap_text)
+            self.stat_codec_label.setText(codec_text)
+            if hasattr(self, "stat_res_label"):
+                self.stat_res_label.setText(res_text)
+            if hasattr(self, "stat_encode_label"):
+                self.stat_encode_label.setText(enc_text)
+            if hasattr(self, "stat_bitrate_label"):
+                self.stat_bitrate_label.setText(br_text)
+            self.stat_game_badge.setText(game_text)
+            self.stat_game_badge.setObjectName(game_obj)
+            self.stat_game_badge.setToolTip(game_tip)
+            self.stat_game_badge.style().unpolish(self.stat_game_badge)
+            self.stat_game_badge.style().polish(self.stat_game_badge)
+            self._reposition_hud()
+
+    def _on_privilege_chip_clicked(self):
+        if self.is_admin:
+            self.toast.show_message("Running as Administrator (unrestricted UIPI touch/scancode input active).", "success")
+            return
+        BRIDGE.sig_request_admin_elevation.emit()
+
+    def _refresh_security_indicators(self):
+        sec_sig = (
+            bool(self.approval_mode),
+            bool(self.pin_required),
+            bool(self.is_admin),
+            bool(self.input_blocked),
+            self.blocked_process,
+        )
+        if sec_sig == self._last_sec_sig:
+            return
+        self._last_sec_sig = sec_sig
+
+        if hasattr(self, "privilege_chip"):
+            if self.is_admin:
+                self.privilege_chip.setText("Admin")
+                self.privilege_chip.setToolTip("Running as Administrator — touch & game input unlocked across restricted Windows apps.")
+            elif self.input_blocked:
+                proc = self.blocked_process or "Elevated App"
+                self.privilege_chip.setText(f"Unlock ({proc[:12]})")
+                self.privilege_chip.setToolTip(f"Input blocked by {proc}. Click to relaunch Deskline as Administrator.")
+            else:
+                self.privilege_chip.setText("Unlock Admin")
+                self.privilege_chip.setToolTip("Click to relaunch as Administrator for Task Manager & elevated/restricted Windows apps.")
+            self.privilege_chip.setProperty("admin", self.is_admin)
+            self.privilege_chip.style().unpolish(self.privilege_chip)
+            self.privilege_chip.style().polish(self.privilege_chip)
+
+        app_text = "Approval: ON" if self.approval_mode else "Approval: OFF"
+        pin_text = "PIN Set" if self.pin_required else "No PIN"
+        chip_text = f"{app_text}  •  {pin_text}" if self.pin_required else app_text
+        is_secure = self.approval_mode or self.pin_required
+
+        self.security_chip.setText(chip_text)
+        self.security_chip.setProperty("secure", is_secure)
+        self.security_chip.style().unpolish(self.security_chip)
+        self.security_chip.style().polish(self.security_chip)
+
+        self.settings_sec_badge.setText(chip_text)
+        self.settings_sec_badge.setObjectName("pillOnline" if is_secure else "pillConnecting")
+        self.settings_sec_badge.style().unpolish(self.settings_sec_badge)
+        self.settings_sec_badge.style().polish(self.settings_sec_badge)
+
+        self.lbl_approval_hint.setText(
+            "Ask confirmation popup before allowing incoming remote control"
+            if self.approval_mode else
+            "Incoming connections are accepted automatically unless PIN is required"
+        )
+        self.lbl_pin_status.setText("PIN Active" if self.pin_required else "No PIN Set")
+        self.lbl_pin_status.setObjectName("pillOnline" if self.pin_required else "pillNeutral")
+        self.lbl_pin_status.style().unpolish(self.lbl_pin_status)
+        self.lbl_pin_status.style().polish(self.lbl_pin_status)
+
+    def _refresh_connectivity_views(self):
+        active_invite = self._resolve_active_invite_url()
+        conn_sig = (
+            self.active_wan_url,
+            self.wan_state,
+            tuple(self.lan_urls),
+            self.firewall_allowed,
+            self.port,
+            active_invite,
+            bool(self.invite_active),
+        )
+        if conn_sig == self._last_conn_sig:
+            return
+        self._last_conn_sig = conn_sig
+
+        wan_online = bool(self.active_wan_url)
+        state_label = "● Global Online" if wan_online else (
+            "⟳ Reconnecting..." if self.wan_state in ("reconnecting", "retrying") else "⟳ Connecting..."
+        )
+
+        # Left Rail Footer Pill
+        self.rail_global_pill.setText(state_label)
+        self.rail_global_pill.setProperty("online", wan_online)
+        self.rail_global_pill.style().unpolish(self.rail_global_pill)
+        self.rail_global_pill.style().polish(self.rail_global_pill)
+        self.rail_global_pill.setToolTip(
+            self.active_wan_url if wan_online else "Always-On Global Tunnel connecting..."
+        )
+
+        # Connect Page WAN Badges & URL
+        for badge in (self.connect_wan_badge, self.mobile_wan_pill, self.settings_wan_pill):
+            badge.setText("● Online" if wan_online else "⟳ Connecting...")
+            badge.setObjectName("pillOnline" if wan_online else "pillConnecting")
+            badge.style().unpolish(badge)
+            badge.style().polish(badge)
+
+        if wan_online:
+            self.lbl_wan_inline_state.setText("● Online")
+            self.lbl_wan_inline_state.setStyleSheet("color: #22c55e; font-size: 10px; font-weight: 700;")
+            for box in (self.wan_url_display, self.mobile_wan_url_box, self.settings_wan_url):
+                box.setText(self.active_wan_url)
+                box.setCursorPosition(0)
+            self.btn_copy_wan.setEnabled(True)
+            self.btn_mobile_copy_wan.setEnabled(True)
+        else:
+            self.lbl_wan_inline_state.setText("⟳ Connecting...")
+            self.lbl_wan_inline_state.setStyleSheet("color: #fbbf24; font-size: 10px; font-weight: 700;")
+            wait_msg = "Connecting to Cloudflare Global Tunnel..."
+            for box in (self.wan_url_display, self.mobile_wan_url_box, self.settings_wan_url):
+                box.setText(wait_msg)
+                box.setCursorPosition(0)
+            self.btn_copy_wan.setEnabled(False)
+            self.btn_mobile_copy_wan.setEnabled(False)
+
+        # Primary Non-Loopback LAN URL on Connect page
+        if self.lan_urls:
+            self.lan_url_display.setText(self.lan_urls[0])
+            self.lan_url_display.setCursorPosition(0)
+            self.btn_copy_lan.setEnabled(True)
+        else:
+            self.lan_url_display.setText("No non-loopback LAN interface detected")
+            self.btn_copy_lan.setEnabled(False)
+
+        # QR target: Active Private Share Link (WAN preferred, LAN fallback) -> Global HTTPS -> LAN -> ""
+        qr_target = active_invite or self.active_wan_url or (self.lan_urls[0] if self.lan_urls else "")
+        self.connect_qr.setUrl(qr_target)
+        self.mobile_qr.setUrl(qr_target)
+
+        if active_invite:
+            self.lbl_connect_qr_hint.setText("Encodes your active Private Share Link (1-tap phone connect).")
+            self.lbl_mobile_qr_source.setText("Private Share QR Ready")
+            self.lbl_mobile_qr_source.setObjectName("pillOnline")
+        elif self.active_wan_url:
+            self.lbl_connect_qr_hint.setText("Encodes your Global Always-On HTTPS URL (works on 4G/5G & Wi-Fi).")
+            self.lbl_mobile_qr_source.setText("Global HTTPS QR Ready")
+            self.lbl_mobile_qr_source.setObjectName("pillOnline")
+        elif self.lan_urls:
+            self.lbl_connect_qr_hint.setText(f"Global tunnel connecting. QR currently encodes LAN ({self.lan_urls[0]}).")
+            self.lbl_mobile_qr_source.setText("Local Wi-Fi QR Ready")
+            self.lbl_mobile_qr_source.setObjectName("pillRecent")
+        else:
+            self.lbl_connect_qr_hint.setText("Waiting for Global Always-On URL (never encodes 127.0.0.1).")
+            self.lbl_mobile_qr_source.setText("Waiting for Global URL...")
+            self.lbl_mobile_qr_source.setObjectName("pillConnecting")
+        self.lbl_mobile_qr_source.style().unpolish(self.lbl_mobile_qr_source)
+        self.lbl_mobile_qr_source.style().polish(self.lbl_mobile_qr_source)
+
+        # Populate Local Wi-Fi URL list on Mobile & Web page
+        self._render_mobile_lan_list()
+
+        # Windows Firewall Badge
+        if self.firewall_allowed is True:
+            self.lbl_firewall_badge.setText(f"Status: Allowed (TCP :{self.port} Inbound Open)")
+            self.lbl_firewall_badge.setStyleSheet("color: #22c55e; font-size: 11px; font-weight: 700;")
+        elif self.firewall_allowed is False:
+            self.lbl_firewall_badge.setText(f"Status: Blocked / Rule Missing for TCP :{self.port}")
+            self.lbl_firewall_badge.setStyleSheet("color: #fbbf24; font-size: 11px; font-weight: 700;")
+        else:
+            self.lbl_firewall_badge.setText(f"Status: Click to ensure TCP :{self.port} is allowed")
+            self.lbl_firewall_badge.setStyleSheet("color: #94a3b8; font-size: 11px; font-weight: 600;")
+
+    def _render_mobile_lan_list(self):
+        current_urls = list(self.lan_urls)
+        if current_urls == self._last_rendered_lan_urls:
+            return
+        self._last_rendered_lan_urls = current_urls
+
+        while self.mobile_lan_list_layout.count():
+            item = self.mobile_lan_list_layout.takeAt(0)
+            w = item.widget()
+            if w is not None:
+                w.hide()
+                w.setParent(None)
+                w.deleteLater()
+
+        if not current_urls:
+            empty_lbl = QLabel("No non-loopback LAN IP detected (127.0.0.1 is hidden).")
+            empty_lbl.setStyleSheet("color: #64748b; font-size: 12px;")
+            self.mobile_lan_list_layout.addWidget(empty_lbl)
+            return
+
+        for url in current_urls:
+            row_w = QWidget()
+            row_l = QHBoxLayout(row_w)
+            row_l.setContentsMargins(0, 0, 0, 0)
+            row_l.setSpacing(8)
+            box = QLineEdit(url)
+            box.setObjectName("monoUrlBox")
+            box.setReadOnly(True)
+            box.setMinimumWidth(0)
+            row_l.addWidget(box, stretch=1)
+
+            btn = QPushButton("Copy")
+            btn.setObjectName("btnSecondary")
+            btn.setCursor(QCursor(Qt.PointingHandCursor))
+            btn.clicked.connect(lambda checked, u=url: self._copy_text(u, f"Copied LAN URL: {u}"))
+            row_l.addWidget(btn)
+            self.mobile_lan_list_layout.addWidget(row_w)
+
+    @pyqtSlot(list)
+    def on_peers_updated(self, peers: list):
+        formatted: List[dict] = []
+        for peer in peers or []:
+            pid = str(peer.get("id", "")).strip()
+            if not pid or pid == self.raw_id:
+                continue
+            fmt_id = str(peer.get("formatted_id") or format_desk_id(pid))
+            ip_val = str(peer.get("ip", "")).strip()
+            port_val = peer.get("port", 8088)
+            host_os = str(peer.get("host_os") or "Desktop")
+            addr_str = f"{ip_val}:{port_val}" if is_non_loopback_ip(ip_val) else fmt_id
+            default_desk_name = f"Desk {fmt_id}" if len(re.sub(r"\D", "", pid)) in (9, 12) else pid
+            formatted.append({
+                "id": pid,
+                "formatted_id": fmt_id,
+                "name": peer.get("name") or default_desk_name,
+                "host_os": host_os,
+                "ip": addr_str,
+                "source": "LAN",
+            })
+
+        new_sig = [(p["id"], p["ip"], p["host_os"], p["name"]) for p in formatted]
+        old_sig = [(p["id"], p["ip"], p["host_os"], p["name"]) for p in self._live_peers]
+        if new_sig != old_sig:
+            self._live_peers = formatted
+            self.render_peer_cards()
+            self.render_quick_connect_strip()
+
+    @pyqtSlot(str, str, str)
+    def on_approval_requested(self, req_id: str, client_ip: str, req_time: str):
+        if req_id in self._approval_dialogs:
+            return
+        self.showNormal()
+        self.activateWindow()
+        box = QMessageBox(self)
+        box.setWindowTitle("Deskline - Incoming Connection Authorization")
+        box.setIcon(QMessageBox.Question)
+        box.setText(f"Remote device ({client_ip}) is requesting desktop control.")
+        box.setInformativeText(f"Requested at {req_time}. Accept this session? (Auto-expires in 44s)")
+        btn_accept = box.addButton("Accept", QMessageBox.AcceptRole)
+        box.addButton("Reject", QMessageBox.RejectRole)
+        box.setDefaultButton(btn_accept)
+        box.setModal(False)
+        box.setAttribute(Qt.WA_DeleteOnClose, True)
+
+        resolved = [False]
+        self._approval_dialogs[req_id] = box
+
+        def _finalize(accepted: bool):
+            if resolved[0]:
+                return
+            resolved[0] = True
+            self._approval_dialogs.pop(req_id, None)
+            BRIDGE.sig_approval_response.emit(req_id, accepted)
+
+        box.finished.connect(lambda _res: _finalize(box.clickedButton() == btn_accept))
+
+        def _auto_timeout():
+            if not resolved[0] and req_id in self._approval_dialogs:
+                _finalize(False)
+                try:
+                    box.close()
+                except Exception:
+                    pass
+
+        QTimer.singleShot(44000, _auto_timeout)
+        box.show()
+        box.raise_()
+
+    @pyqtSlot(str)
+    def on_session_started(self, label: str):
+        self.toast.hide()
+        self.is_session_active = True
+        self.btn_connect.setEnabled(True)
+        self.btn_connect.setText("Connect")
+        self.session_widget.reset_stream(f"Connecting to {label}...")
+        short_label = label if len(label) <= 15 else label[:12] + "..."
+        self.tab_session.setText(f"Session: {short_label}")
+        self.tab_session.setToolTip(f"Active Session: {label}")
+        self.session_tab_wrap.setVisible(True)
+        self.navigate_to(self.PAGE_SESSION)
+        self._reposition_hud()
+
+    @pyqtSlot(str)
+    def on_session_ended(self, reason: str):
+        self.is_session_active = False
+        self.btn_connect.setEnabled(True)
+        self.btn_connect.setText("Connect")
+        if self.isFullScreen():
+            self.showNormal()
+            self.btn_fs.setChecked(False)
+            self.nav_rail.setVisible(True)
+            self.top_bar.setVisible(True)
+        self.session_tab_wrap.setVisible(False)
+        self.navigate_to(self.PAGE_CONNECT)
+        if reason and reason != "user_exit":
+            self.toast.show_message(f"Session ended: {reason}", "error", 3600)
+
+    # ------------------------------------------------------------------
+    # NAVIGATION & SEARCH FILTERING
+    # ------------------------------------------------------------------
+    def navigate_to(self, page_idx: int):
+        self.toast.hide()
+        self._active_page = page_idx
+        self.stack.setCurrentIndex(page_idx)
+
+        titles = {
+            self.PAGE_CONNECT: "Connect",
+            self.PAGE_DEVICES: "Devices",
+            self.PAGE_MOBILE: "Mobile & Web",
+            self.PAGE_SETTINGS: "Settings",
+            self.PAGE_SESSION: "Session",
+        }
+        self.lbl_page_title.setText(titles.get(page_idx, "Deskline"))
+
+        for idx, btn in self.nav_buttons.items():
+            is_act = (idx == page_idx)
+            btn.setProperty("active", is_act)
+            icon_kind = {
+                self.PAGE_CONNECT: "connect",
+                self.PAGE_DEVICES: "devices",
+                self.PAGE_MOBILE: "mobile",
+                self.PAGE_SETTINGS: "settings",
+            }[idx]
+            btn.setIcon(create_nav_icon(icon_kind, "#f8fafc" if is_act else "#94a3b8", 16))
+            btn.style().unpolish(btn)
+            btn.style().polish(btn)
+
+        self.tab_session.setProperty("active", page_idx == self.PAGE_SESSION)
+        self.tab_session.style().unpolish(self.tab_session)
+        self.tab_session.style().polish(self.tab_session)
+
+        if page_idx == self.PAGE_SESSION:
+            self._reposition_hud()
+            self.session_widget.setFocus()
+
+    def _set_device_filter(self, key: str):
+        self._device_filter = key
+        for k, btn in (("all", self.btn_filter_all), ("lan", self.btn_filter_lan), ("recent", self.btn_filter_recent)):
+            btn.setProperty("active", k == key)
+            btn.style().unpolish(btn)
+            btn.style().polish(btn)
+        self.render_peer_cards()
+
+    def _on_clear_history(self):
+        self._recent_peers = clear_recent_peers()
+        self.render_peer_cards()
+        self.render_quick_connect_strip()
+        self.toast.show_message("Recent peer history cleared", "info")
+
+    def on_search_changed(self, text: str):
+        self._search_query = text.strip().lower()
+        self.render_peer_cards()
+        self.render_quick_connect_strip()
+
+    def on_search_submit(self):
+        q = self.header_search.text().strip()
+        if not q:
+            return
+        filtered = self._get_filtered_peers("all")
+        if len(filtered) == 1:
+            self._connect_to_target(filtered[0]["id"], self.input_pin.text().strip())
+            return
+        clean_digits = re.sub(r"\D", "", q)
+        if len(clean_digits) in (9, 12) or "http" in q.lower() or ":" in q or "." in q:
+            self.navigate_to(self.PAGE_CONNECT)
+            self.input_remote_id.setText(q)
+            self.handle_connect_click()
+        else:
+            self.navigate_to(self.PAGE_DEVICES)
+
+    def _get_filtered_peers(self, mode: Optional[str] = None) -> List[dict]:
+        mode = mode or self._device_filter
+        combined: List[dict] = []
+        seen_ids = set()
+
+        if mode in ("all", "lan"):
+            for p in self._live_peers:
+                pid = str(p.get("id", "")).strip()
+                if not pid or pid == self.raw_id:
+                    continue
+                seen_ids.add(pid)
+                combined.append(p)
+
+        if mode in ("all", "recent"):
+            for rp in self._recent_peers:
+                pid = str(rp.get("id", "")).strip()
+                if not pid or pid in seen_ids or pid == self.raw_id:
+                    continue
+                seen_ids.add(pid)
+                combined.append(rp)
+
+        if not self._search_query:
+            return combined
+
+        q = self._search_query
+        q_digits = re.sub(r"\D", "", q)
+        out = []
+        for item in combined:
+            hay = f"{item.get('name', '')} {item.get('formatted_id', '')} {item.get('ip', '')} {item.get('host_os', '')}".lower()
+            if q in hay or (q_digits and q_digits in str(item.get("id", ""))):
+                out.append(item)
+        return out
+
+    def _clear_grid(self, grid: QGridLayout):
+        while grid.count():
+            item = grid.takeAt(0)
+            old_w = item.widget()
+            if old_w is not None:
+                old_w.hide()
+                old_w.setParent(None)
+                old_w.deleteLater()
+
+    def render_quick_connect_strip(self):
+        if not hasattr(self, "quick_strip_grid"):
+            return
+        self._clear_grid(self.quick_strip_grid)
+
+        cols = 2 if self.width() < 1060 else 3
+        for c in range(3):
+            self.quick_strip_grid.setColumnStretch(c, 1 if c < cols else 0)
+
+        peers = self._get_filtered_peers("all")
+        live_count = len([p for p in peers if p.get("source") != "Recent"])
+        self.lbl_quick_count.setText(f"{live_count} LAN • {len(peers)} Total" if peers else "Scanning UDP :8766")
+
+        if not peers:
+            empty_card = self._create_utility_card(
+                title="Listening for LAN Workstations (UDP :8766)",
+                subtitle="Other Deskline PCs on your Wi-Fi/LAN or recent connections appear here for 1-click connect.",
+                btn_text="Open Devices",
+                callback=lambda: self.navigate_to(self.PAGE_DEVICES),
+                os_hint="desk",
+                badge="Live Scan",
+            )
+            self.quick_strip_grid.addWidget(empty_card, 0, 0, 1, cols)
+            empty_card.show()
+            return
+
+        for idx, dev in enumerate(peers[:cols]):
+            card = self.create_workstation_card(dev)
+            self.quick_strip_grid.addWidget(card, 0, idx)
+            card.show()
+
+    def render_peer_cards(self):
+        """Render responsive grid of discovered LAN + recent peers (never fake peers)."""
+        if not hasattr(self, "peers_grid"):
+            return
+        self._clear_grid(self.peers_grid)
+
+        cols = 2 if self.width() < 1060 else 3
+        self._last_grid_cols = cols
+        for c in range(3):
+            self.peers_grid.setColumnStretch(c, 1 if c < cols else 0)
+
+        peers = self._get_filtered_peers()
+        live_count = len([p for p in peers if p.get("source") != "Recent"])
+        self.lbl_peer_count.setText(f"{live_count} Online" if not self._search_query else f"{len(peers)} Match")
+
+        if peers:
+            for idx, dev in enumerate(peers):
+                card = self.create_workstation_card(dev)
+                self.peers_grid.addWidget(card, idx // cols, idx % cols)
+                card.show()
+            self.peers_grid_host.updateGeometry()
+            return
+
+        if self._search_query:
+            empty_card = self._create_utility_card(
+                title=f"No devices match '{self.header_search.text().strip()}'",
+                subtitle="Press Enter if you typed a 12-digit / 9-digit Desk ID, IP:Port, or Cloudflare URL to connect directly.",
+                btn_text="Clear Filter",
+                callback=self.header_search.clear,
+                os_hint="desk",
+                badge="Search",
+            )
+            self.peers_grid.addWidget(empty_card, 0, 0, 1, cols)
+            empty_card.show()
+        else:
+            scan_card = self._create_utility_card(
+                title="Scanning Local Network (UDP :8766)",
+                subtitle="No remote workstations discovered yet. Start Deskline on another PC on this LAN, or connect by 12-digit / 9-digit ID or HTTPS URL.",
+                btn_text="Enter Remote ID",
+                callback=self.focus_new_connection,
+                os_hint="lin",
+                badge="UDP Live",
+            )
+            mobile_card = self._create_utility_card(
+                title="Mobile & Browser Access",
+                subtitle="Scan the ISO QR code on Mobile & Web to control this desktop from your phone over 4G/5G or Wi-Fi.",
+                btn_text="Open Mobile & Web",
+                callback=lambda: self.navigate_to(self.PAGE_MOBILE),
+                os_hint="mac",
+                badge="Web Ready",
+            )
+            self.peers_grid.addWidget(scan_card, 0, 0)
+            self.peers_grid.addWidget(mobile_card, 0, 1)
+            scan_card.show()
+            mobile_card.show()
+        self.peers_grid_host.updateGeometry()
+
+    def _create_utility_card(self, title: str, subtitle: str, btn_text: str, callback, os_hint: str, badge: str) -> QWidget:
+        card = QFrame()
+        card.setObjectName("workstationCard")
+        card.setMinimumWidth(0)
+        card.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        c_lay = QVBoxLayout(card)
+        c_lay.setContentsMargins(14, 12, 14, 12)
+        c_lay.setSpacing(10)
+
+        top = QHBoxLayout()
+        top.setSpacing(10)
+        top.addWidget(OsIconWidget(os_hint, card), alignment=Qt.AlignVCenter)
+
+        col = QVBoxLayout()
+        col.setSpacing(2)
+        lbl_t = QLabel(title)
+        lbl_t.setStyleSheet("color: #f8fafc; font-size: 13px; font-weight: 700;")
+        lbl_t.setWordWrap(True)
+        lbl_t.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        lbl_s = QLabel(subtitle)
+        lbl_s.setStyleSheet("color: #94a3b8; font-size: 11px;")
+        lbl_s.setWordWrap(True)
+        lbl_s.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        col.addWidget(lbl_t)
+        col.addWidget(lbl_s)
+        top.addLayout(col, stretch=1)
+
+        pill = QLabel(badge)
+        pill.setObjectName("pillRecent")
+        top.addWidget(pill, alignment=Qt.AlignTop)
+        c_lay.addLayout(top)
+
+        btn = QPushButton(btn_text)
+        btn.setObjectName("btnPeerConnect")
+        btn.setCursor(QCursor(Qt.PointingHandCursor))
+        btn.clicked.connect(callback)
+        c_lay.addWidget(btn)
+        return card
+
+    def create_workstation_card(self, dev: dict) -> QWidget:
+        card = QFrame()
+        card.setObjectName("workstationCard")
+        card.setMinimumWidth(0)
+        card.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        c_lay = QVBoxLayout(card)
+        c_lay.setContentsMargins(14, 12, 14, 12)
+        c_lay.setSpacing(10)
+
+        top_row = QHBoxLayout()
+        top_row.setSpacing(10)
+
+        host_os = str(dev.get("host_os") or "Desktop")
+        top_row.addWidget(OsIconWidget(host_os, card), alignment=Qt.AlignVCenter)
+
+        info_col = QVBoxLayout()
+        info_col.setSpacing(2)
+        lbl_name = QLabel(str(dev.get("name") or "Remote Desk"))
+        lbl_name.setStyleSheet("color: #f8fafc; font-size: 13px; font-weight: 700;")
+        info_col.addWidget(lbl_name)
+
+        sub_addr = str(dev.get("ip") or dev.get("formatted_id") or dev.get("id", ""))
+        lbl_ip = QLabel(sub_addr)
+        lbl_ip.setStyleSheet("color: #94a3b8; font-size: 11px; font-family: Consolas, monospace;")
+        info_col.addWidget(lbl_ip)
+        top_row.addLayout(info_col, stretch=1)
+
+        is_recent = dev.get("source") == "Recent"
+        badge = QLabel("Recent" if is_recent else host_os)
+        badge.setObjectName("pillRecent" if is_recent else "pillOnline")
+        top_row.addWidget(badge, alignment=Qt.AlignTop)
+        c_lay.addLayout(top_row)
+
+        btn_connect = QPushButton("Connect")
+        btn_connect.setObjectName("btnPeerConnect")
+        btn_connect.setCursor(QCursor(Qt.PointingHandCursor))
+        target_id = str(dev.get("id", dev.get("ip", "")))
+        btn_connect.clicked.connect(lambda checked, tid=target_id: self._connect_to_target(tid, ""))
+        c_lay.addWidget(btn_connect)
+
+        return card
+
+    # ------------------------------------------------------------------
+    # USER ACTIONS: CONNECT, COPY, PIN, APPROVAL, FIREWALL, TUNNEL
+    # ------------------------------------------------------------------
+    def focus_new_connection(self):
+        self.navigate_to(self.PAGE_CONNECT)
+        self.input_remote_id.setFocus()
+        self.input_remote_id.selectAll()
+
+    def format_remote_input(self, text: str):
+        stripped = text.strip()
+        if any(c.isalpha() for c in stripped) or ":" in stripped or "." in stripped or "/" in stripped:
+            return
+        clean = re.sub(r"\D", "", stripped)[:12]
+        if len(clean) > 3:
+            formatted = " ".join(clean[i:i + 3] for i in range(0, len(clean), 3))
+            if formatted != text:
+                self.input_remote_id.blockSignals(True)
+                self.input_remote_id.setText(formatted)
+                self.input_remote_id.setCursorPosition(len(formatted))
+                self.input_remote_id.blockSignals(False)
+
+    def toggle_pin_visibility(self):
+        self._pin_visible = not self._pin_visible
+        self.input_pin.setEchoMode(QLineEdit.Normal if self._pin_visible else QLineEdit.Password)
+        self.act_toggle_pin.setIcon(create_eye_icon(self._pin_visible))
+
+    def toggle_settings_pin_visibility(self):
+        self._settings_pin_visible = not self._settings_pin_visible
+        self.input_settings_pin.setEchoMode(QLineEdit.Normal if self._settings_pin_visible else QLineEdit.Password)
+        self.act_settings_pin_eye.setIcon(create_eye_icon(self._settings_pin_visible))
+
+    def handle_connect_click(self):
+        target = self.input_remote_id.text().strip()
+        pin = self.input_pin.text().strip()
+        if not target:
+            self.input_remote_id.setFocus()
+            self.toast.show_message("Enter a 12-digit / 9-digit Deskline ID, IP:Port, or Tunnel URL", "error")
+            return
+        self._connect_to_target(target, pin)
+
+    def _connect_to_target(self, target: str, pin: str):
+        self._recent_peers = save_recent_peer(target)
+        self.render_peer_cards()
+        self.render_quick_connect_strip()
+        self.btn_connect.setEnabled(False)
+        self.btn_connect.setText("Connecting...")
+        BRIDGE.sig_connect_requested.emit(target, pin)
+
+    def _copy_text(self, value: str, toast_msg: str):
+        if not value:
+            self.toast.show_message("Nothing available to copy yet", "info")
+            return
+        QApplication.clipboard().setText(value)
+        self.toast.show_message(toast_msg, "success")
+
+    def copy_address(self):
+        clean_id = self.lbl_address.text().replace(" ", "")
+        QApplication.clipboard().setText(clean_id)
+        self.btn_copy.setText("Copied")
+        self.btn_copy.setStyleSheet(
+            "background-color: #14532d; border: 1px solid #22c55e; color: #f8fafc; "
+            "font-weight: 700; border-radius: 7px;"
+        )
+        self.toast.show_message(f"Copied Deskline ID: {self.lbl_address.text()}", "success")
+        QTimer.singleShot(1500, self.reset_copy_btn)
+
+    def reset_copy_btn(self):
+        self.btn_copy.setText("Copy")
+        self.btn_copy.setStyleSheet("")
+
+    def copy_wan_url(self):
+        if not self.active_wan_url:
+            self.toast.show_message("Global Always-On HTTPS URL is still connecting...", "info")
+            return
+        self._copy_text(self.active_wan_url, f"Copied Global HTTPS URL: {self.active_wan_url}")
+
+    def copy_lan_url(self):
+        if not self.lan_urls:
+            self.toast.show_message("No non-loopback LAN URL available yet", "info")
+            return
+        self._copy_text(self.lan_urls[0], f"Copied LAN URL: {self.lan_urls[0]}")
+
+    def copy_invite_url(self):
+        active_invite = self._resolve_active_invite_url()
+        if not active_invite:
+            self.toast.show_message("No active Private Share Link available yet", "info")
+            return
+        self._copy_text(active_invite, "Copied Private Share Link")
+
+    def _on_invite_regenerate(self):
+        BRIDGE.sig_invite_regenerate.emit()
+        self.toast.show_message("Regenerating Private Share Link...", "info")
+
+    def _on_invite_revoke(self):
+        self.invite_active = False
+        self.invite_expired = False
+        self.invite_status_override = "revoked"
+        self.invite_url = ""
+        self.invite_url_wan = ""
+        self.invite_url_lan = ""
+        self._refresh_invite_views()
+        self._refresh_connectivity_views()
+        BRIDGE.sig_invite_revoke.emit()
+        self.toast.show_message("Private Share Link revoked", "info")
+
+    def _on_invite_config_changed(self, *_args):
+        if self._syncing_invite_config:
+            return
+        self.invite_single_use = bool(self.toggle_invite_single_use.isChecked())
+        self.invite_require_approval = bool(self.toggle_invite_require_approval.isChecked())
+        self.invite_expiry_seconds = int(self.combo_invite_expiry.currentData() or 0)
+        self._refresh_invite_views()
+        BRIDGE.sig_invite_config_updated.emit({
+            "single_use": self.invite_single_use,
+            "require_approval": self.invite_require_approval,
+            "expiry_seconds": self.invite_expiry_seconds,
+        })
+        self.toast.show_message("Private Link Security settings updated", "success")
+
+    def show_qr_dialog(self):
+        target_url = self._resolve_active_invite_url() or self.active_wan_url or (self.lan_urls[0] if self.lan_urls else "")
+        dlg = QrCodeDialog(target_url, self)
+        dlg.exec_()
+
+    def _on_request_firewall(self):
+        BRIDGE.sig_request_firewall.emit()
+        self.toast.show_message(f"Requested Windows Firewall rule for TCP :{self.port}", "info")
+
+    def _on_approval_toggled(self, checked: bool):
+        self.approval_mode = bool(checked)
+        self._refresh_security_indicators()
+        BRIDGE.sig_toggle_approval_mode.emit(self.approval_mode)
+        self.toast.show_message(
+            "Host Approval required for incoming sessions" if checked else "Host Approval turned OFF",
+            "info",
+        )
+
+    def _on_apply_pin(self):
+        pin = self.input_settings_pin.text().strip()
+        self.pin_required = bool(pin)
+        self._refresh_security_indicators()
+        BRIDGE.sig_settings_updated.emit(pin, self.approval_mode)
+        self.toast.show_message(
+            "Session PIN updated" if pin else "Session PIN cleared",
+            "success" if pin else "info",
+        )
+
+    def _on_clear_pin(self):
+        self.input_settings_pin.clear()
+        self.pin_required = False
+        self._refresh_security_indicators()
+        BRIDGE.sig_settings_updated.emit("", self.approval_mode)
+        self.toast.show_message("Session PIN cleared", "info")
+
+    def _on_settings_quality_changed(self, index: int):
+        if self._syncing_quality:
+            return
+        self._syncing_quality = True
+        try:
+            if self.combo_quality.currentIndex() != index:
+                self.combo_quality.setCurrentIndex(index)
+        finally:
+            self._syncing_quality = False
+        preset = str(
+            self.combo_default_quality.itemData(index)
+            or QUALITY_PRESET_SPECS[max(0, min(len(QUALITY_PRESET_SPECS) - 1, index))][0]
+        )
+        BRIDGE.sig_input_event.emit({"type": "set_quality", "preset": preset})
+        self.toast.show_message(f"Default stream quality set to {preset.title()}", "info")
+
+    def _on_reconnect_tunnel(self):
+        self.wan_state = "reconnecting"
+        self.active_wan_url = ""
+        self._refresh_connectivity_views()
+        BRIDGE.sig_reconnect_tunnel.emit()
+        self.toast.show_message("Reconnecting Always-On Global Tunnel...", "info")
+
+    def _refresh_display_views(self) -> None:
+        if not hasattr(self, "lbl_idd_badge"):
+            return
+        badge_text = "IDD Active" if self.idd_installed else "IDD Optional (Stream Scale)"
+        badge_obj = "pillOnline" if self.idd_installed else "pillNeutral"
+        mode_text = self.active_display_mode or "1920x1080 @ 60Hz"
+        ovr_text = "Override Active" if self.display_mode_overridden else "Native"
+        ovr_obj = "pillRecent" if self.display_mode_overridden else "pillNeutral"
+        sig = (badge_text, badge_obj, mode_text, ovr_text, ovr_obj)
+        if sig == self._last_display_sig:
+            return
+        self._last_display_sig = sig
+
+        self.lbl_idd_badge.setText(badge_text)
+        self.lbl_idd_badge.setObjectName(badge_obj)
+        self.lbl_idd_badge.style().unpolish(self.lbl_idd_badge)
+        self.lbl_idd_badge.style().polish(self.lbl_idd_badge)
+
+        self.lbl_display_mode.setText(mode_text)
+        if hasattr(self, "lbl_display_override_pill"):
+            self.lbl_display_override_pill.setText(ovr_text)
+            self.lbl_display_override_pill.setObjectName(ovr_obj)
+            self.lbl_display_override_pill.style().unpolish(self.lbl_display_override_pill)
+            self.lbl_display_override_pill.style().polish(self.lbl_display_override_pill)
+
+    def _on_host_audio_toggle_clicked(self) -> None:
+        target_muted = not bool(self.audio_muted)
+        self.audio_muted = target_muted
+        self._last_telemetry_sig = None
+        self._refresh_telemetry_views()
+        port = int(self.port or 8088)
+
+        def _post_audio() -> None:
+            try:
+                opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/audio/config",
+                    data=json.dumps({"audio_muted": target_muted}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with opener.open(req, timeout=2.5):
+                    pass
+            except Exception as exc:
+                logger.debug("Host audio toggle request note: %s", exc)
+
+        threading.Thread(target=_post_audio, name="HostAudioToggle", daemon=True).start()
+        self.toast.show_message(
+            "Host system audio muted for all viewers" if target_muted else "Host system audio unmuted",
+            "info",
+        )
+
+    def _on_display_mode_preset(self, preset: str) -> None:
+        clean_preset = str(preset or "restore").strip().lower()
+        BRIDGE.sig_display_mode_requested.emit({"preset": clean_preset})
+        label_map = {
+            "1080p144": "Switching display mode to 1080p @ 144Hz...",
+            "4k120": "Switching display mode to 4K @ 120Hz...",
+            "match_client": "Matching display/stream resolution to client...",
+            "restore": "Restoring original display mode...",
+        }
+        self.toast.show_message(
+            label_map.get(clean_preset, f"Requested display preset: {clean_preset}"),
+            "info",
+        )
+
+    # ------------------------------------------------------------------
+    # REMOTE SESSION HUD CONTROLS
+    # ------------------------------------------------------------------
+    def toggle_hud_collapse(self):
+        self._hud_collapsed = not self._hud_collapsed
+        self.hud_controls_wrap.setVisible(not self._hud_collapsed)
+        self.btn_hud_collapse.setText("▼" if self._hud_collapsed else "▲")
+        self._reposition_hud()
+
+    def set_view_mode(self, mode: str):
+        self.session_widget.view_mode = mode
+        if mode == "fit":
+            self.session_widget.pan_offset = QPoint(0, 0)
+        self.btn_fit.setChecked(mode == "fit")
+        self.btn_orig.setChecked(mode == "orig")
+        self.session_widget.update()
+
+    def toggle_fullscreen(self):
+        if self.isFullScreen():
+            self.nav_rail.setVisible(True)
+            self.top_bar.setVisible(True)
+            self.showNormal()
+            self.btn_fs.setChecked(False)
+        else:
+            self.nav_rail.setVisible(False)
+            self.top_bar.setVisible(False)
+            self.showFullScreen()
+            self.btn_fs.setChecked(True)
+        QTimer.singleShot(20, self._reposition_hud)
+
+    def _apply_input_btn_style(self, enabled: bool):
+        if enabled:
+            self.btn_input_toggle.setStyleSheet(
+                "background-color: rgba(34, 197, 94, 0.16); border: 1px solid rgba(34, 197, 94, 0.45); "
+                "color: #22c55e; border-radius: 6px; padding: 4px 9px; font-weight: 700; font-size: 11px;"
+            )
+        else:
+            self.btn_input_toggle.setStyleSheet(
+                "background-color: rgba(245, 158, 11, 0.16); border: 1px solid rgba(245, 158, 11, 0.45); "
+                "color: #fbbf24; border-radius: 6px; padding: 4px 9px; font-weight: 700; font-size: 11px;"
+            )
+
+    def toggle_input_control(self):
+        self.session_widget.is_control_enabled = not self.session_widget.is_control_enabled
+        enabled = self.session_widget.is_control_enabled
+        self.btn_input_toggle.setText("Input: ON" if enabled else "Input: Locked")
+        self._apply_input_btn_style(enabled)
+
+    def change_quality(self, index: int):
+        if self._syncing_quality:
+            return
+        self._syncing_quality = True
+        try:
+            if self.combo_default_quality.currentIndex() != index:
+                self.combo_default_quality.setCurrentIndex(index)
+        finally:
+            self._syncing_quality = False
+        preset = str(
+            self.combo_quality.itemData(index)
+            or QUALITY_PRESET_SPECS[max(0, min(len(QUALITY_PRESET_SPECS) - 1, index))][0]
+        )
+        BRIDGE.sig_input_event.emit({"type": "set_quality", "preset": preset})
+
+    def push_clipboard_sync(self):
+        text = QApplication.clipboard().text()
+        if not text:
+            text, ok = QInputDialog.getText(self, "Clipboard Sync", "Enter text to send to remote clipboard:")
+            if not ok or not text:
+                return
+        BRIDGE.sig_input_event.emit({"type": "clipboard_sync", "text": text})
+        self.toast.show_message(f"Synced {len(text)} chars to remote clipboard", "success")
+
+    def show_special_keys_menu(self):
+        menu = QMenu(self)
+        menu.setStyleSheet("""
+            QMenu {
+                background-color: #141b2b;
+                border: 1px solid #1e293b;
+                border-radius: 8px;
+                color: #f8fafc;
+                padding: 6px;
+            }
+            QMenu::item {
+                padding: 6px 14px;
+                border-radius: 4px;
+            }
+            QMenu::item:selected {
+                background-color: #ef4444;
+                color: #ffffff;
+            }
+        """)
+        keys = [
+            ("Ctrl + Alt + Del", "ctrl_alt_del"),
+            ("Task Manager (Ctrl+Shift+Esc)", "ctrl_shift_esc"),
+            ("Switch App (Alt+Tab)", "alttab"),
+            ("Windows / Super Key (Win)", "win"),
+            ("Show Desktop (Win+D)", "win_d"),
+            ("Run Dialog (Win+R)", "win_r"),
+            ("File Explorer (Win+E)", "win_e"),
+            ("Close Window (Alt+F4)", "alt_f4"),
+        ]
+        for label, action in keys:
+            act = menu.addAction(label)
+            act.triggered.connect(lambda checked, a=action: BRIDGE.sig_input_event.emit({
+                "type": "special_key",
+                "action": a,
+            }))
+        menu.exec_(QCursor.pos())
+
+    def end_session(self):
+        BRIDGE.sig_session_ended.emit("user_exit")
+
+    # ------------------------------------------------------------------
+    # WINDOW LIFECYCLE & RESIZE
+    # ------------------------------------------------------------------
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._reposition_hud()
+        if hasattr(self, "toast") and self.toast and self.toast.isVisible():
+            self.toast.reposition()
+        target_cols = 2 if self.width() < 1060 else 3
+        if target_cols != self._last_grid_cols:
+            self.render_peer_cards()
+            self.render_quick_connect_strip()
+
+    def closeEvent(self, event):
+        logger.info("DesklineMainWindow closeEvent: initiating graceful teardown.")
+        try:
+            BRIDGE.sig_app_closing.emit()
+        except Exception:
+            pass
+        if hasattr(self, "session_tick_timer") and self.session_tick_timer:
+            try:
+                self.session_tick_timer.stop()
+            except Exception:
+                pass
+        if hasattr(self, "sync_timer") and self.sync_timer:
+            try:
+                self.sync_timer.stop()
+            except Exception:
+                pass
+        if hasattr(self, "tray") and self.tray:
+            try:
+                self.tray.hide()
+            except Exception:
+                pass
+        event.accept()
+
+
+# ============================================================================
+# RUNTIME ENTRYPOINTS
+# ============================================================================
+def run_native_gui(server_state: dict = None, peer_registry: dict = None) -> int:
+    """Launch Deskline Qt GUI integrated with live backend server and background tasks."""
+    QApplication.setAttribute(Qt.AA_EnableHighDpiScaling, True)
+    QApplication.setAttribute(Qt.AA_UseHighDpiPixmaps, True)
+
+    app = QApplication(sys.argv)
+    app.setStyleSheet(ANYDESK_STYLE)
+    app.aboutToQuit.connect(BRIDGE.sig_app_closing.emit)
+
+    window = DesklineMainWindow()
+
+    def sync_state():
+        if server_state:
+            raw_id = str(server_state.get("numeric_id", "553164699012"))
+            fmt_id = (
+                format_desk_id(str(server_state.get("formatted_id")))
+                if server_state.get("formatted_id")
+                else format_desk_id(raw_id)
+            )
+            lan = server_state.get("lan_ip", "")
+            lan_ips = server_state.get("lan_ips", [])
+            port = server_state.get("port", 8088)
+            host_os = server_state.get("host_os") or (
+                "Windows" if sys.platform == "win32" else ("macOS" if sys.platform == "darwin" else "Linux")
+            )
+            wan_url = server_state.get("wan_url", "") or ""
+            approval_val = server_state.get("approval_mode", server_state.get("require_approval", True))
+            pin_req = server_state.get("pin_required", bool(server_state.get("pin")))
+
+            payload = {
+                "formatted_id": fmt_id,
+                "raw_id": raw_id,
+                "lan_ip": lan,
+                "lan_ips": lan_ips,
+                "port": port,
+                "host_os": host_os,
+                "wan_url": wan_url,
+                "wan_active": bool(server_state.get("wan_active") or wan_url),
+                "wan_state": server_state.get("wan_state", "online" if wan_url else "connecting"),
+                "firewall_allowed": server_state.get("firewall_allowed"),
+                "pin_required": bool(pin_req),
+                "approval_mode": bool(approval_val),
+                "quality_preset": server_state.get("quality_preset", ""),
+            }
+            for opt_key in (
+                "invite_url",
+                "invite_url_wan",
+                "invite_url_lan",
+                "invite_active",
+                "invite_single_use",
+                "invite_require_approval",
+                "invite_expiry_seconds",
+                "invite_expires_at",
+                "invite_expired",
+                "invite_status",
+                "capture_backend",
+                "video_codec",
+                "current_fps",
+                "current_rtt_ms",
+                "rtt_ms",
+                "foreground_game",
+                "foreground_category",
+                "is_admin",
+                "input_privilege",
+                "input_blocked",
+                "blocked_process",
+                "transport_mode",
+                "congestion_state",
+                "active_bitrate_mbps",
+                "client_renderer",
+                "effective_bitrate_mbps",
+                "output_resolution",
+                "capture_ms",
+                "encode_ms",
+                "stream_resolution",
+                "idd_installed",
+                "display_mode_overridden",
+                "active_display_mode",
+            ):
+                if opt_key in server_state:
+                    payload[opt_key] = server_state[opt_key]
+            window.update_status(payload)
+
+        if peer_registry is not None:
+            self_id = str(server_state.get("numeric_id", "")) if server_state else ""
+            peers_list = []
+            for pid, pdata in list(peer_registry.items()):
+                if str(pid) == self_id:
+                    continue
+                fmt_pid = format_desk_id(str(pid))
+                peers_list.append({
+                    "id": str(pid),
+                    "formatted_id": fmt_pid,
+                    "name": pdata.get("name", ""),
+                    "ip": pdata.get("ip", ""),
+                    "port": pdata.get("port", 8088),
+                    "host_os": pdata.get("os", pdata.get("host_os", "Desktop")),
+                })
+            window.on_peers_updated(peers_list)
+
+    sync_state()
+
+    sync_timer = QTimer(window)
+    sync_timer.timeout.connect(sync_state)
+    sync_timer.start(1000)
+    window.sync_timer = sync_timer
+
+    window.show()
+    return app.exec_()
+
+
+def run_standalone_gui():
+    """Launch Deskline Qt GUI in standalone / preview mode."""
+    QApplication.setAttribute(Qt.AA_EnableHighDpiScaling, True)
+    QApplication.setAttribute(Qt.AA_UseHighDpiPixmaps, True)
+    app = QApplication(sys.argv)
+    app.setStyleSheet(ANYDESK_STYLE)
+    window = DesklineMainWindow()
+    window.show()
+    sys.exit(app.exec_())
+
+
+# Backward-compatibility alias for external imports / older tests
+OpenDeskMainWindow = DesklineMainWindow
+
+
+if __name__ == "__main__":
+    run_standalone_gui()

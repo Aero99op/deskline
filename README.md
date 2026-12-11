@@ -1,0 +1,94 @@
+# Deskline
+
+Enterprise-grade, ultra-low-latency remote desktop, system audio streaming, and mobile touch/game-control platform built with Python, PyQt5, WebRTC, WebCodecs + WebGL2, and an optional Windows Direct3D 11 / NVENC / AMF / QuickSync C++20 sidecar.
+
+## Key Capabilities
+
+- **Persistent 12-Digit Pairing & Private Share Links**
+  - Persistent 12-digit host ID (`XXX XXX XXX XXX`) with UDP LAN discovery (`:8766`) and global rendezvous lookup.
+  - One-click revocable, single-use, or time-expiring invite links (`/?invite=<token>`) with native zero-PIL ISO QR code generation.
+  - Always-on Cloudflare Quick Tunnel management (`pycloudflared`) with proxy caching outside temporary bundle extraction folders.
+- **High-Refresh Streaming Pipeline (Up to 144+ FPS / 4K)**
+  - Python capture engine (`game_capture.py`) via DXGI Desktop Duplication (`dxcam`) with automatic `mss` fallback, 1ms `timeBeginPeriod(1)` pacing, and adaptive idle throttling in Work mode.
+  - Hardware-accelerated WebRTC (`webrtc_gaming.py`) and WebCodecs `VideoDecoder` + WebGL2 renderer (`web/index.html`) with AIMD congestion control (`fast`, `balanced`, `crisp`, `game` presets, `720p`–`4K`, `Match Screen`, `60`–`240 FPS`).
+  - Optional native C++20 Windows sidecar (`media_engine/src/main.cpp`) for zero-copy D3D11 + NVENC/AMF/QSV hardware H.264/HEVC encoding.
+- **Real-Time WASAPI System Audio**
+  - Host WASAPI loopback capture (`wasapi_audio.py`) streamed over WebRTC Opus (48 kHz stereo) or low-latency WebSocket PCM with synchronized host, per-session, and viewer mute controls.
+- **Active Sessions Management (Windows Host, Web Portal & Mobile)**
+  - Live **Active Sessions** view in the Windows PyQt5 UI (`native_gui.py`), Local Host Web Portal, and in-session **Active Session Options Sheet** (`#session-menu-sheet` on Desktop & Mobile).
+  - Host can inspect connected device labels, IPs, transport, and live duration (`mm:ss`), enforce per-session **View-Only** (`input_locked`, immediately releasing all held keys) or **Mute**, and terminate single or all sessions (`session_terminated` without auto-reconnect loops).
+  - Strictly localhost-guarded (`HTTP 403` for remote/tunnel origins) admin endpoints (`/api/sessions*`, `/api/invite/*`, `/api/settings`, `/api/display/*`, `/api/audio/config`).
+- **Windows Input & Mobile Touch / Game Controls**
+  - Win32 `SendInput` driver (`game_input.py`) with DirectInput ScanCodes (`KEYEVENTF_SCANCODE`), relative 3D camera mouse deltas, stuck-key failsafe (`release_all()`), text-field auto-detection, and foreground game classification.
+  - Multi-touch mobile UI (`web/index.html`) with touch/trackpad modes, 1:1 virtual laptop keyboard, auto soft-keyboard trigger, and customizable game presets (GTA On-Foot/Driving, Racing, FPS, Action D-Pad).
+
+## Architecture Overview
+
+```text
+open_desk.py          aiohttp server, WebRTC/WS transport, ACTIVE_SESSIONS, tunnel & rendezvous
+native_gui.py         PyQt5 Windows Command Center (Home, Devices, Mobile & Web, Settings, Active Sessions)
+web/index.html        Browser & Mobile client (WebCodecs GL2, WebRTC, audio player, touch overlays, session sheet)
+game_capture.py       DXGI Desktop Duplication / MSS screen capture + adaptive idle pacing
+game_input.py         Win32 SendInput ScanCode driver, relative mouse, UAC/text-field probes, stuck-key failsafe
+webrtc_gaming.py      Hardware encoder configuration (NVENC/QSV/AMF) & high-bitrate WebRTC tuning
+media_sidecar.py      IPC watchdog manager for opendesk-media.exe GPU sidecar
+wasapi_audio.py       WASAPI loopback capture & per-subscriber ring buffer
+virtual_display.py    Windows IDD / display preset switcher with crash-safe state restoration
+media_engine/         C++20 D3D11 + NVENC/MFT native sidecar source and MSVC build script
+```
+
+## Quick Start
+
+### 1. Install Python Dependencies
+
+```bash
+pip install -r requirements.txt
+```
+
+### 2. Run Deskline
+
+```bash
+# Launch with native PyQt5 Desktop Command Center + Web/Mobile Portal
+python open_desk.py
+
+# Or run headless (server + web portal only)
+python open_desk.py --no-gui --port 8088
+```
+
+Local admin portal opens on `http://127.0.0.1:8088`. Only requests arriving from loopback are permitted to modify security settings, invites, audio state, display modes, or active sessions.
+
+### 3. Build Optional C++20 Native GPU Sidecar (Windows MSVC x64)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File media_engine\build_sidecar.ps1
+```
+
+This compiles `media_engine\build\opendesk-media.exe` using Visual Studio Build Tools (`vcvars64.bat`).
+
+### 4. Build Standalone Windows Executable (`Deskline.exe`)
+
+```bash
+pip install pyinstaller
+python build_exe.py
+```
+
+Outputs `dist/Deskline.exe` (and syncs to `dist/Deskline/Deskline.exe`).
+
+## Verification
+
+```bash
+python test_deskline_sessions.py
+python test_open_desk.py
+python test_audio_and_pacing.py
+python test_game_platform.py
+python test_phase3_renderer_p2p.py
+python test_phase4_virtual_display.py
+python test_anydesk_ui_and_input.py
+```
+
+Desktop browser E2E checks use Microsoft Edge via Playwright (`playwright>=1.45` with `channel="msedge"`).
+
+## Security Notes
+
+- Host approval mode is enabled by default (`--approval`), and optional session PIN authentication uses constant-time comparison with per-IP rate limiting (5 attempts/minute).
+- Administrative APIs (`/api/sessions*`, `/api/settings`, `/api/security/mode`, `/api/invite/*`, `/api/firewall/allow`, `/api/system/elevate`, `/api/display/*`, `/api/media/probe`) enforce `is_local_host_request` (`HTTP 403` for non-loopback or proxied tunnel headers) and sanitize remote `/api/status` & `/api/info` payloads.

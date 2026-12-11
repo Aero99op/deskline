@@ -1,0 +1,22 @@
+# Runtime dependencies (AST-verified from Deskline Python sources)
+aiohttp>=3.9
+aiortc>=1.6
+aioice>=0.9
+av>=12.0
+opencv-python>=4.8
+mss>=9.0
+numpy>=1.26
+psutil>=5.9
+pyautogui>=0.9.54
+pycloudflared>=0.2
+pyperclip>=1.8
+PyQt5>=5.15
+qrcode>=7.4
+
+# Windows capture & window/privilege integration
+pywin32>=306; sys_platform == "win32"
+dxcam>=0.0.5; sys_platform == "win32"
+
+# Optional packaging & automated E2E testing
+# pyinstaller>=6.0
+# playwright>=1.45

@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# Build & Packaging Artifacts
+build/
+dist/
+media_engine/build/
+*.exe
+*.dll
+*.obj
+*.pdb
+*.lib
+*.exp
+*.spec
+
+# Logs, Captures & Runtime State
+*.log
+*.png
+*.jpg
+*.jpeg
+*.mp4
+*.wav
+deskline_id.txt
+opendesk_id.txt
+display_restore.json
+recent_peers.json
+
+# Secrets & Environment
+.env
+.env.*
+*.pem
+*.key
+
+# IDE & Agent State
+.vscode/
+.idea/
+.agent/
+.agents/
+.claude/

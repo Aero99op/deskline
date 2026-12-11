@@ -2,6 +2,13 @@
 
 Enterprise-grade, ultra-low-latency remote desktop, system audio streaming, and mobile touch/game-control platform built with Python, PyQt5, WebRTC, WebCodecs + WebGL2, and an optional Windows Direct3D 11 / NVENC / AMF / QuickSync C++20 sidecar.
 
+## Download (Windows x64 — Zero Setup / No Commands Required)
+
+- **1-Click Portable Download:** [`Deskline.exe` (147.69 MB)](https://github.com/Aero99op/deskline/releases/latest/download/Deskline.exe)
+- **Release Page & Checksums:** [Deskline v1.0.0 Release](https://github.com/Aero99op/deskline/releases/tag/v1.0.0)
+- **Just double-click `Deskline.exe`** — no Python install or terminal commands required (bundles the PyQt5 Command Center, Web/Mobile UI, Cloudflare Tunnel, and zero-copy GPU sidecar).
+- **SHA-256 (`Deskline.exe`):** `055D3A5926E576BADCAABC95A7CC6C82567E7FDD77B4AC0C93D7D66EECD0A7B6`
+
 ## Key Capabilities
 
 - **Persistent 12-Digit Pairing & Private Share Links**

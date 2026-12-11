@@ -4,9 +4,10 @@ Enterprise-grade, ultra-low-latency remote desktop, system audio streaming, and 
 
 ## Download (Windows x64 — Zero Setup / No Commands Required)
 
-- **1-Click Portable Download:** [`Deskline.exe` (147.69 MB)](https://github.com/Aero99op/deskline/releases/latest/download/Deskline.exe)
+- **Windows Installer (Recommended):** [`Deskline-Setup.exe` (105.33 MB)](https://github.com/Aero99op/deskline/releases/latest/download/Deskline-Setup.exe) — Double-click to install with zero Python, runtime downloads, or terminal commands required. Creates Desktop & Start Menu shortcuts and launches Deskline automatically.
+- **Portable Standalone EXE:** [`Deskline.exe` (147.69 MB)](https://github.com/Aero99op/deskline/releases/latest/download/Deskline.exe) — Run directly with zero installation.
 - **Release Page & Checksums:** [Deskline v1.0.0 Release](https://github.com/Aero99op/deskline/releases/tag/v1.0.0)
-- **Just double-click `Deskline.exe`** — no Python install or terminal commands required (bundles the PyQt5 Command Center, Web/Mobile UI, Cloudflare Tunnel, and zero-copy GPU sidecar).
+- **SHA-256 (`Deskline-Setup.exe`):** `D3CAFA2C05D85692E42C2CF74B39888715298CB1FB0F0DDF19BF66DD2BB62530`
 - **SHA-256 (`Deskline.exe`):** `055D3A5926E576BADCAABC95A7CC6C82567E7FDD77B4AC0C93D7D66EECD0A7B6`
 
 ## Key Capabilities

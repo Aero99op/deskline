@@ -1287,6 +1287,17 @@
             border-color: rgba(167, 139, 250, 0.28);
         }
 
+        .hud-chip.hz-cap {
+            display: none;
+            color: #fde68a;
+            background: rgba(245, 158, 11, 0.16);
+            border-color: rgba(245, 158, 11, 0.42);
+        }
+
+        .hud-chip.hz-cap.visible {
+            display: inline-block;
+        }
+
         #stat-sparkline {
             width: 38px;
             height: 14px;
@@ -1404,6 +1415,17 @@
             background: rgba(9, 11, 16, 0.28);
         }
 
+        #game-controls-layer {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            transition: opacity 0.35s ease;
+        }
+
+        #game-controls-layer.ghost-idle {
+            opacity: 0.20;
+        }
+
         /* Look / Left Touch Zones (PointerEvent capture surfaces) */
         .game-touch-zone {
             position: absolute;
@@ -1482,6 +1504,11 @@
             box-shadow: 0 0 22px rgba(245, 158, 11, 0.42);
         }
 
+        .vstick-base.sprint-locked {
+            border-color: #34d399;
+            box-shadow: 0 0 24px rgba(16, 185, 129, 0.52);
+        }
+
         .vstick-knob {
             width: 50px;
             height: 50px;
@@ -1556,6 +1583,131 @@
             background: rgba(239, 68, 68, 0.58);
             border-color: #ffffff;
             box-shadow: 0 0 20px rgba(239, 68, 68, 0.75);
+        }
+
+        .vbtn.toggled {
+            background: rgba(16, 185, 129, 0.42);
+            border-color: #34d399;
+            box-shadow: 0 0 18px rgba(16, 185, 129, 0.55);
+            color: #ecfdf5;
+        }
+
+        .vwheel-trigger {
+            min-width: 66px;
+            min-height: 66px;
+            padding: 8px 10px;
+            border-radius: 50%;
+            background: rgba(15, 19, 30, 0.76);
+            border: 2px solid rgba(167, 139, 250, 0.65);
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.48);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 2px;
+            color: #f5f3ff;
+        }
+
+        .vwheel-trigger.pill {
+            border-radius: 16px;
+            min-width: 78px;
+            min-height: 50px;
+        }
+
+        .vwheel-trigger.pressed {
+            transform: translate(-50%, -50%) scale(calc(var(--ctrl-scale, 1) * 0.92));
+            background: rgba(139, 92, 246, 0.52);
+            border-color: #ffffff;
+            box-shadow: 0 0 20px rgba(167, 139, 250, 0.75);
+        }
+
+        #radial-wheel-overlay {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            width: 248px;
+            height: 248px;
+            transform: translate(-50%, -50%);
+            z-index: 90;
+            display: none;
+            pointer-events: auto;
+            touch-action: none;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(12, 16, 28, 0.92) 0%, rgba(12, 16, 28, 0.84) 70%, rgba(12, 16, 28, 0.0) 100%);
+        }
+
+        #radial-wheel-overlay.open {
+            display: block;
+        }
+
+        .radial-wheel-center {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            width: 56px;
+            height: 56px;
+            transform: translate(-50%, -50%);
+            border-radius: 50%;
+            background: rgba(15, 23, 42, 0.95);
+            border: 2px solid rgba(255, 255, 255, 0.25);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.64rem;
+            font-weight: 800;
+            color: #cbd5e1;
+            text-align: center;
+            pointer-events: none;
+        }
+
+        .radial-wheel-center.cancel-active {
+            border-color: rgba(245, 158, 11, 0.85);
+            color: #fde68a;
+        }
+
+        .radial-slice-chip {
+            position: absolute;
+            min-width: 64px;
+            max-width: 84px;
+            padding: 6px 8px;
+            transform: translate(-50%, -50%);
+            border-radius: 12px;
+            background: rgba(18, 24, 40, 0.94);
+            border: 1.5px solid rgba(255, 255, 255, 0.22);
+            color: #f8fafc;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 1px;
+            text-align: center;
+            pointer-events: none;
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55);
+            transition: transform 0.08s ease, background 0.08s ease, border-color 0.08s ease;
+        }
+
+        .radial-slice-chip.active {
+            transform: translate(-50%, -50%) scale(1.12);
+            background: rgba(56, 189, 248, 0.42);
+            border-color: #ffffff;
+            color: #ffffff;
+            box-shadow: 0 0 18px rgba(56, 189, 248, 0.65);
+        }
+
+        .radial-slice-label {
+            font-size: 0.72rem;
+            font-weight: 800;
+            line-height: 1.05;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 72px;
+        }
+
+        .radial-slice-bind {
+            font-family: var(--font-mono);
+            font-size: 0.58rem;
+            color: #bae6fd;
         }
 
         .vbtn-label {
@@ -1652,15 +1804,29 @@
 
         #gyro-status-pill {
             top: calc(46px + var(--safe-top));
-            left: calc(14px + var(--safe-right));
+            left: calc(14px + var(--safe-left));
             border-color: rgba(16, 185, 129, 0.45);
             color: #a7f3d0;
+        }
+
+        #btn-camera-mode-toggle {
+            top: calc(46px + var(--safe-top));
+            left: calc(14px + var(--safe-left));
+            cursor: pointer;
+            border-color: rgba(56, 189, 248, 0.48);
+            color: #bae6fd;
+        }
+
+        #btn-camera-mode-toggle.hold-rmb {
+            border-color: rgba(167, 139, 250, 0.65);
+            background: rgba(76, 29, 149, 0.52);
+            color: #ede9fe;
         }
 
         /* Interactive Overlay Customizer Toolbar */
         #customizer-toolbar {
             position: absolute;
-            bottom: calc(14px + var(--safe-bottom));
+            bottom: calc(10px + var(--safe-bottom));
             left: 50%;
             transform: translateX(-50%);
             z-index: 82;
@@ -1668,11 +1834,16 @@
             flex-wrap: wrap;
             align-items: center;
             justify-content: center;
-            gap: 10px;
-            max-width: calc(100vw - 24px);
-            padding: 10px 14px;
+            gap: 7px 9px;
+            width: max-content;
+            max-width: calc(100vw - 20px);
+            max-height: 48dvh;
+            overflow-y: auto;
+            overflow-x: hidden;
+            box-sizing: border-box;
+            padding: 8px 12px;
             border-radius: 16px;
-            background: rgba(12, 16, 26, 0.94);
+            background: rgba(12, 16, 26, 0.95);
             backdrop-filter: blur(16px);
             -webkit-backdrop-filter: blur(16px);
             border: 1px solid rgba(56, 189, 248, 0.42);
@@ -1684,18 +1855,45 @@
             display: flex;
         }
 
+        .customizer-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+            gap: 6px 8px;
+            width: 100%;
+            max-width: 100%;
+        }
+
         .customizer-field {
             display: inline-flex;
             align-items: center;
-            gap: 6px;
-            font-size: 0.74rem;
+            gap: 5px;
+            font-size: 0.72rem;
             font-weight: 600;
             color: var(--text-secondary);
         }
 
         .customizer-field input[type="range"] {
-            width: 82px;
+            width: 72px;
             accent-color: var(--sky);
+        }
+
+        .customizer-text-input {
+            height: 26px;
+            width: 96px;
+            padding: 0 8px;
+            border-radius: 8px;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            color: var(--text-primary);
+            font-size: 0.72rem;
+            font-weight: 600;
+            outline: none;
+        }
+
+        .customizer-text-input:focus {
+            border-color: var(--sky);
         }
 
         .rebind-grid {
@@ -2053,6 +2251,12 @@
             border-color: rgba(239, 68, 68, 0.45);
             color: #fecaca;
             background: rgba(127, 29, 29, 0.42);
+        }
+
+        .hud-mini-kbd-btn.active {
+            border-color: rgba(56, 189, 248, 0.65);
+            color: #bae6fd;
+            background: rgba(56, 189, 248, 0.24);
         }
 
         .fab-kbd-btn {
@@ -2491,6 +2695,28 @@
             border-color: rgba(239, 68, 68, 0.7);
             background: rgba(127, 29, 29, 0.45);
             color: #fecaca;
+        }
+
+        .sheet-toggle-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 8px 12px;
+            border-radius: 10px;
+            border: 1px solid var(--border-subtle);
+            background: rgba(20, 27, 43, 0.92);
+            font-size: 0.78rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            cursor: pointer;
+        }
+
+        .sheet-toggle-row input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            accent-color: var(--sky);
+            cursor: pointer;
         }
 
         .policy-banner {
@@ -2977,6 +3203,7 @@
                     <span class="pulse-dot" id="session-live-dot" style="color: var(--emerald);"></span>
                     <span class="hud-target-label" id="session-target-label">Remote PC</span>
                     <span class="hud-metric" id="stat-fps">-- FPS</span>
+                    <span class="hud-chip hz-cap" id="stat-hz-cap" title="Display refresh rate caps browser paint FPS while WebCodecs decodes at full stream FPS">60Hz cap</span>
                     <span class="hud-metric rtt" id="stat-rtt">-- ms</span>
                     <svg id="stat-sparkline" viewBox="0 0 44 16" preserveAspectRatio="none" aria-hidden="true">
                         <polyline id="sparkline-path" fill="none" stroke="#38bdf8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" points="0,8 44,8"/>
@@ -2995,10 +3222,13 @@
 
                     <!-- Active Preset Selector -->
                     <select id="opt-preset" class="hud-select" aria-label="Control Preset">
-                        <option value="gta">GTA</option>
-                        <option value="racing">Racing</option>
+                        <option value="blank">Blank (Custom)</option>
+                        <option value="roblox">Roblox</option>
+                        <option value="battleroyale">Battle Royale</option>
                         <option value="fps">FPS</option>
-                        <option value="action">Action</option>
+                        <option value="gta">GTA / Open-World</option>
+                        <option value="racing">Racing</option>
+                        <option value="action">Action / RPG</option>
                         <option value="desktop">Desktop</option>
                     </select>
 
@@ -3079,6 +3309,7 @@
                 <button type="button" class="hud-mini-kbd-btn" id="btn-hud-mini-audio" aria-pressed="false" title="Mute or unmute remote audio">🔊</button>
                 <button type="button" class="hud-mini-kbd-btn" id="btn-hud-mini-kbd" title="Open mobile keyboard">⌨</button>
                 <button type="button" class="hud-mini-kbd-btn" id="btn-hud-mini-options" title="Session options &amp; disconnect">⚙</button>
+                <button type="button" class="hud-mini-kbd-btn" id="btn-hud-mini-game" title="Toggle Game Touch Overlay">🎮</button>
             </div>
 
             <!-- Interactive Zoom/Pan Stage (1:1 Aspect-Safe in Game Presets; 1x-4x Zoom in Desktop) -->
@@ -3104,9 +3335,12 @@
                 <div class="game-touch-zone" id="zone-left-stick"></div>
                 <div class="game-touch-zone" id="zone-right-look"></div>
                 <div id="game-controls-layer"></div>
+                <div id="radial-wheel-overlay" role="menu" aria-label="Radial Action Wheel"></div>
             </div>
 
-            <!-- Floating FPS Sensitivity Slider & Gyro Indicator -->
+            <!-- Floating Camera Mode Toggle, FPS Sensitivity Slider & Gyro Indicator -->
+            <button type="button" class="game-float-widget" id="btn-camera-mode-toggle" title="Toggle Direct Look vs Hold-RMB Drag Look">Look: Direct</button>
+
             <div class="game-float-widget" id="fps-sens-panel">
                 <span>Aim Sens</span>
                 <input type="range" id="fps-sens-slider" min="0.4" max="3.0" step="0.1" value="1.2" style="width:84px; accent-color:var(--crimson);">
@@ -3120,22 +3354,65 @@
 
             <!-- Interactive Overlay Customizer Toolbar -->
             <div id="customizer-toolbar" role="region" aria-label="Layout Customizer">
-                <span style="font-size:0.75rem; font-weight:800; color:#7dd3fc;" id="customizer-selected-name">Tap a button/stick</span>
-                <label class="customizer-field">
-                    Scale
-                    <input type="range" id="customizer-scale-slider" min="0.6" max="1.8" step="0.05" value="1.0">
-                </label>
-                <label class="customizer-field">
-                    Opacity
-                    <input type="range" id="customizer-opacity-slider" min="0.2" max="1.0" step="0.05" value="0.8">
-                </label>
-                <button type="button" class="hud-btn active" id="btn-customizer-rebind">Rebind Key</button>
-                <label class="customizer-field" id="customizer-auto-drive-wrap" style="display:none;">
-                    <input type="checkbox" id="toggle-auto-drive-f">
-                    Auto Driving on F
-                </label>
-                <button type="button" class="hud-btn danger" id="btn-customizer-reset">Reset Defaults</button>
-                <button type="button" class="hud-btn emerald" id="btn-customizer-done">Done</button>
+                <div class="customizer-row">
+                    <span style="font-size:0.74rem; font-weight:800; color:#7dd3fc;" id="customizer-selected-name">Tap a button/stick</span>
+                    <select id="sel-subprofile" class="hud-select" aria-label="Layout Sub-Profile"></select>
+                    <button type="button" class="hud-btn" id="btn-new-subprofile" title="New Sub-Profile">+ Sub</button>
+                    <button type="button" class="hud-btn" id="btn-rename-subprofile" title="Rename Sub-Profile">Rename</button>
+                    <button type="button" class="hud-btn danger" id="btn-del-subprofile" title="Delete Sub-Profile">Del Sub</button>
+                    <button type="button" class="hud-btn" id="btn-export-profile" title="Export Layout JSON">Export</button>
+                    <button type="button" class="hud-btn" id="btn-import-profile" title="Import Layout JSON">Import</button>
+                </div>
+                <div class="customizer-row">
+                    <button type="button" class="hud-btn" id="btn-add-btn">+ Add Button</button>
+                    <button type="button" class="hud-btn" id="btn-add-stick">+ Joystick</button>
+                    <button type="button" class="hud-btn" id="btn-add-dpad">+ D-Pad</button>
+                    <button type="button" class="hud-btn" id="btn-add-wheel">+ Radial Wheel</button>
+                    <button type="button" class="hud-btn danger" id="btn-delete-control">✕ Delete</button>
+                    <label class="customizer-field">
+                        Label
+                        <input type="text" id="customizer-label-input" class="customizer-text-input" maxlength="20" placeholder="Label">
+                    </label>
+                    <button type="button" class="hud-btn active" id="btn-customizer-rebind">Rebind Key</button>
+                    <select id="sel-ctrl-trigger" class="hud-select" aria-label="Control Trigger Mode">
+                        <option value="hold">Hold</option>
+                        <option value="toggle">Toggle</option>
+                        <option value="tap">Tap</option>
+                    </select>
+                    <button type="button" class="hud-btn" id="btn-ctrl-shape" title="Toggle Circle / Pill shape">Shape: Circle</button>
+                </div>
+                <div class="customizer-row">
+                    <label class="customizer-field">
+                        Scale
+                        <input type="range" id="customizer-scale-slider" min="0.6" max="1.8" step="0.05" value="1.0">
+                    </label>
+                    <label class="customizer-field">
+                        Opacity
+                        <input type="range" id="customizer-opacity-slider" min="0.15" max="1.0" step="0.05" value="0.8">
+                    </label>
+                    <select id="sel-camera-mode" class="hud-select" aria-label="Right Camera Mode">
+                        <option value="direct">Look: Direct</option>
+                        <option value="hold_rmb">Look: Hold-RMB</option>
+                    </select>
+                    <label class="customizer-field">
+                        Sens X <span id="customizer-sens-x-val" style="font-family:var(--font-mono);">1.2x</span>
+                        <input type="range" id="customizer-sens-x" min="0.4" max="3.5" step="0.1" value="1.2">
+                    </label>
+                    <label class="customizer-field">
+                        Sens Y <span id="customizer-sens-y-val" style="font-family:var(--font-mono);">1.2x</span>
+                        <input type="range" id="customizer-sens-y" min="0.4" max="3.5" step="0.1" value="1.2">
+                    </label>
+                    <label class="customizer-field">
+                        <input type="checkbox" id="toggle-ghost-idle" checked>
+                        Ghost Idle
+                    </label>
+                    <label class="customizer-field" id="customizer-auto-drive-wrap" style="display:none;">
+                        <input type="checkbox" id="toggle-auto-drive-f">
+                        Auto Driving on F
+                    </label>
+                    <button type="button" class="hud-btn danger" id="btn-customizer-reset">Reset Defaults</button>
+                    <button type="button" class="hud-btn emerald" id="btn-customizer-done">Done</button>
+                </div>
             </div>
 
             <div id="touch-ripple" aria-hidden="true"></div>
@@ -3310,6 +3587,11 @@
                         <button type="button" class="sheet-action-btn" id="btn-sheet-ctrl-alt-del">Ctrl+Alt+Del</button>
                     </div>
 
+                    <label class="sheet-toggle-row" for="toggle-auto-scale-res">
+                        <span>Auto-Scale Resolution on Congestion</span>
+                        <input type="checkbox" id="toggle-auto-scale-res">
+                    </label>
+
                     <button type="button" class="btn-primary-crimson" id="btn-sheet-disconnect" style="min-height:44px; width:100%; font-weight:700;">Disconnect Session</button>
                 </div>
             </div>
@@ -3354,7 +3636,41 @@
                 <button type="button" class="btn-ghost-sm" id="btn-close-rebind-modal">Cancel</button>
             </div>
             <p class="card-caption" id="rebind-target-desc">Press any keyboard key now, or tap a binding below:</p>
+            <div style="display:flex; gap:8px; align-items:center;">
+                <input type="text" id="rebind-custom-input" class="input-field" style="height:36px; font-size:0.82rem; font-family:var(--font-mono);" placeholder="Custom combo e.g. Shift+W or Ctrl+C">
+                <button type="button" class="btn-ghost-sm" id="btn-rebind-custom-apply">Apply</button>
+            </div>
             <div class="rebind-grid" id="rebind-quick-grid"></div>
+        </div>
+    </div>
+
+    <!-- SUB-PROFILE NAME MODAL -->
+    <div class="modal-backdrop" id="subprofile-modal" role="dialog" aria-modal="true" aria-labelledby="subprofile-modal-title">
+        <div class="modal-box">
+            <div class="modal-head">
+                <h3 class="modal-title" id="subprofile-modal-title">Sub-Profile Name</h3>
+                <button type="button" class="btn-ghost-sm" id="btn-close-subprofile-modal">Cancel</button>
+            </div>
+            <input type="text" id="subprofile-name-input" class="input-field" maxlength="28" placeholder="e.g. Obby, PvP, Sniping">
+            <div style="display:flex; gap:10px; justify-content:flex-end;">
+                <button type="button" class="btn-primary-crimson" id="btn-confirm-subprofile" style="min-height:38px; padding:0 18px;">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- EXPORT / IMPORT LAYOUT JSON MODAL -->
+    <div class="modal-backdrop" id="profile-json-modal" role="dialog" aria-modal="true" aria-labelledby="profile-json-modal-title">
+        <div class="modal-box">
+            <div class="modal-head">
+                <h3 class="modal-title" id="profile-json-modal-title">Layout Profile JSON</h3>
+                <button type="button" class="btn-ghost-sm" id="btn-close-profile-json-modal">Close</button>
+            </div>
+            <p class="card-caption" id="profile-json-modal-desc">Copy exported JSON or paste a Deskline layout profile JSON to import:</p>
+            <textarea id="profile-json-textarea" class="modal-textarea" placeholder='{"schemaVersion":2,"controls":[...]}'></textarea>
+            <div style="display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap;">
+                <button type="button" class="btn-ghost-sm" id="btn-copy-profile-json">Copy JSON</button>
+                <button type="button" class="btn-primary-crimson" id="btn-apply-import-json" style="min-height:38px; padding:0 18px;">Import JSON</button>
+            </div>
         </div>
     </div>
 
@@ -3386,6 +3702,8 @@
 
             const RECENT_STORAGE_KEY = 'opendesk_recent_hosts_v1';
             const LAYOUT_PROFILES_KEY = 'opendesk_layout_profiles_v1';
+            const LAYOUT_PROFILES_V2_KEY = 'deskline_layout_profiles_v2';
+            const AUTO_SCALE_RES_KEY = 'deskline_auto_scale_res';
             const GAME_SETTINGS_KEY = 'opendesk_game_settings_v1';
             const MAX_RECENT_HOSTS = 8;
             const KBD_SENTINEL = '\u200B';
@@ -3431,17 +3749,73 @@
             })();
 
             // =========================================================
-            // PRESET DEFINITIONS (5 PRESETS + GTA SUB-MODE)
+            // PRESET DEFINITIONS (8 PRESETS + GTA SUB-MODE)
             // =========================================================
             const PRESET_LABELS = {
+                blank: 'Blank',
+                roblox: 'Roblox',
+                battleroyale: 'Battle Royale',
+                fps: 'FPS',
                 gta: 'GTA',
                 racing: 'Racing',
-                fps: 'FPS',
                 action: 'Action',
                 desktop: 'Desktop'
             };
 
+            const PRESET_DEFAULTS = {
+                blank: { cameraMode: 'direct', sensX: 1.2, sensY: 1.2, ghostIdleEnabled: true },
+                roblox: { cameraMode: 'hold_rmb', sensX: 1.2, sensY: 1.2, ghostIdleEnabled: true },
+                battleroyale: { cameraMode: 'direct', sensX: 1.2, sensY: 1.2, ghostIdleEnabled: true },
+                fps: { cameraMode: 'direct', sensX: 1.2, sensY: 1.2, ghostIdleEnabled: true },
+                gta: { cameraMode: 'direct', sensX: 1.35, sensY: 1.35, ghostIdleEnabled: true },
+                racing: { cameraMode: 'direct', sensX: 1.2, sensY: 1.2, ghostIdleEnabled: true },
+                action: { cameraMode: 'direct', sensX: 1.2, sensY: 1.2, ghostIdleEnabled: true },
+                desktop: { cameraMode: 'direct', sensX: 1.2, sensY: 1.2, ghostIdleEnabled: false }
+            };
+
             const DEFAULT_PRESET_LAYOUTS = {
+                'blank': [],
+                'roblox': [
+                    { id: 'wasd_stick', kind: 'stick', label: 'Move', sub: 'WASD + Shift', xPct: 16, yPct: 68, scale: 1, opacity: 0.82 },
+                    { id: 'rbx_attack', kind: 'btn', label: 'Attack/Use', bind: 'mouse:left', trigger: 'hold', shape: 'circle', variant: 'primary', xPct: 86, yPct: 74, scale: 1.05, opacity: 0.86 },
+                    { id: 'rbx_jump', kind: 'btn', label: 'Jump', bind: 'key:space', trigger: 'hold', shape: 'circle', variant: 'secondary', xPct: 88, yPct: 50, scale: 1, opacity: 0.84 },
+                    { id: 'rbx_interact', kind: 'btn', label: 'Interact', bind: 'key:e', trigger: 'hold', shape: 'circle', variant: 'default', xPct: 74, yPct: 46, scale: 0.96, opacity: 0.82 },
+                    { id: 'rbx_sprint', kind: 'btn', label: 'Sprint', bind: 'key:shift', trigger: 'toggle', shape: 'pill', variant: 'pill', xPct: 72, yPct: 70, scale: 0.94, opacity: 0.82 },
+                    { id: 'rbx_menu', kind: 'btn', label: 'Menu', bind: 'key:escape', trigger: 'tap', shape: 'pill', variant: 'pill', xPct: 14, yPct: 24, scale: 0.86, opacity: 0.76 },
+                    {
+                        id: 'rbx_wheel', kind: 'radial', label: 'Wheel', shape: 'circle', xPct: 60, yPct: 82, scale: 0.94, opacity: 0.82,
+                        slices: [
+                            { label: 'Slot 1', bind: 'key:1', trigger: 'tap' },
+                            { label: 'Slot 2', bind: 'key:2', trigger: 'tap' },
+                            { label: 'Slot 3', bind: 'key:3', trigger: 'tap' },
+                            { label: 'Bag', bind: 'key:tab', trigger: 'tap' },
+                            { label: 'Chat', bind: 'key:slash', trigger: 'tap' },
+                            { label: 'Emote', bind: 'key:period', trigger: 'tap' }
+                        ]
+                    }
+                ],
+                'battleroyale': [
+                    { id: 'wasd_stick', kind: 'stick', label: 'Move', sub: 'WASD + Shift', xPct: 16, yPct: 68, scale: 1, opacity: 0.82 },
+                    { id: 'br_fire', kind: 'btn', label: 'Fire', bind: 'mouse:left', trigger: 'hold', shape: 'circle', variant: 'primary', xPct: 87, yPct: 72, scale: 1.06, opacity: 0.86 },
+                    { id: 'br_ads', kind: 'btn', label: 'ADS', bind: 'mouse:right', trigger: 'hold', shape: 'circle', variant: 'secondary', xPct: 73, yPct: 66, scale: 1, opacity: 0.84 },
+                    { id: 'br_jump', kind: 'btn', label: 'Jump', bind: 'key:space', trigger: 'hold', shape: 'circle', variant: 'default', xPct: 89, yPct: 48, scale: 0.96, opacity: 0.84 },
+                    { id: 'br_crouch', kind: 'btn', label: 'Crouch', bind: 'key:c', trigger: 'tap', shape: 'circle', variant: 'default', xPct: 75, yPct: 84, scale: 0.9, opacity: 0.82 },
+                    { id: 'br_prone', kind: 'btn', label: 'Prone', bind: 'key:z', trigger: 'tap', shape: 'pill', variant: 'pill', xPct: 63, yPct: 86, scale: 0.86, opacity: 0.80 },
+                    { id: 'br_reload', kind: 'btn', label: 'Reload', bind: 'key:r', trigger: 'tap', shape: 'circle', variant: 'default', xPct: 74, yPct: 44, scale: 0.92, opacity: 0.82 },
+                    { id: 'br_peek_l', kind: 'btn', label: 'Peek L', bind: 'key:q', trigger: 'hold', shape: 'pill', variant: 'pill', xPct: 26, yPct: 36, scale: 0.88, opacity: 0.80 },
+                    { id: 'br_peek_r', kind: 'btn', label: 'Peek R', bind: 'key:e', trigger: 'hold', shape: 'pill', variant: 'pill', xPct: 36, yPct: 36, scale: 0.88, opacity: 0.80 },
+                    {
+                        id: 'br_wheel', kind: 'radial', label: 'Wheel', shape: 'circle', xPct: 51, yPct: 84, scale: 0.92, opacity: 0.82,
+                        slices: [
+                            { label: 'Map', bind: 'key:m', trigger: 'tap' },
+                            { label: 'Bag', bind: 'key:tab', trigger: 'tap' },
+                            { label: 'Heal', bind: 'key:4', trigger: 'tap' },
+                            { label: 'Drop', bind: 'key:g', trigger: 'tap' },
+                            { label: 'Vault', bind: 'key:space', trigger: 'tap' },
+                            { label: 'Emote', bind: 'key:b', trigger: 'tap' }
+                        ]
+                    }
+                ],
                 'gta:foot': [
                     { id: 'wasd_stick', kind: 'stick', label: 'Move', sub: 'WASD + Shift', xPct: 16, yPct: 68, scale: 1, opacity: 0.82 },
                     { id: 'gta_fire', kind: 'btn', label: 'Fire', bind: 'mouse:left', variant: 'primary', xPct: 86, yPct: 72, scale: 1, opacity: 0.86 },
@@ -3504,20 +3878,58 @@
                 { label: 'Tab', bind: 'key:tab' },
                 { label: 'Esc', bind: 'key:escape' },
                 { label: 'Enter', bind: 'key:enter' },
-                { label: 'W', bind: 'key:w' },
                 { label: 'A', bind: 'key:a' },
-                { label: 'S', bind: 'key:s' },
+                { label: 'B', bind: 'key:b' },
+                { label: 'C', bind: 'key:c' },
                 { label: 'D', bind: 'key:d' },
                 { label: 'E', bind: 'key:e' },
                 { label: 'F', bind: 'key:f' },
-                { label: 'R', bind: 'key:r' },
-                { label: 'C', bind: 'key:c' },
+                { label: 'G', bind: 'key:g' },
+                { label: 'H', bind: 'key:h' },
+                { label: 'I', bind: 'key:i' },
                 { label: 'J', bind: 'key:j' },
                 { label: 'K', bind: 'key:k' },
                 { label: 'L', bind: 'key:l' },
+                { label: 'M', bind: 'key:m' },
+                { label: 'N', bind: 'key:n' },
+                { label: 'O', bind: 'key:o' },
+                { label: 'P', bind: 'key:p' },
+                { label: 'Q', bind: 'key:q' },
+                { label: 'R', bind: 'key:r' },
+                { label: 'S', bind: 'key:s' },
+                { label: 'T', bind: 'key:t' },
                 { label: 'U', bind: 'key:u' },
-                { label: 'I', bind: 'key:i' },
-                { label: 'O', bind: 'key:o' }
+                { label: 'V', bind: 'key:v' },
+                { label: 'W', bind: 'key:w' },
+                { label: 'X', bind: 'key:x' },
+                { label: 'Y', bind: 'key:y' },
+                { label: 'Z', bind: 'key:z' },
+                { label: '1', bind: 'key:1' },
+                { label: '2', bind: 'key:2' },
+                { label: '3', bind: 'key:3' },
+                { label: '4', bind: 'key:4' },
+                { label: '5', bind: 'key:5' },
+                { label: '6', bind: 'key:6' },
+                { label: '7', bind: 'key:7' },
+                { label: '8', bind: 'key:8' },
+                { label: '9', bind: 'key:9' },
+                { label: '0', bind: 'key:0' },
+                { label: 'F1', bind: 'key:f1' },
+                { label: 'F2', bind: 'key:f2' },
+                { label: 'F3', bind: 'key:f3' },
+                { label: 'F4', bind: 'key:f4' },
+                { label: 'F5', bind: 'key:f5' },
+                { label: 'F6', bind: 'key:f6' },
+                { label: 'F7', bind: 'key:f7' },
+                { label: 'F8', bind: 'key:f8' },
+                { label: 'F9', bind: 'key:f9' },
+                { label: 'F10', bind: 'key:f10' },
+                { label: 'F11', bind: 'key:f11' },
+                { label: 'F12', bind: 'key:f12' },
+                { label: '/', bind: 'key:slash' },
+                { label: '.', bind: 'key:period' },
+                { label: 'Shift+W', bind: 'combo:shift+w' },
+                { label: 'Ctrl+C', bind: 'combo:control+c' }
             ];
 
             // =========================================================
@@ -3601,6 +4013,9 @@
                 streamResolution: 'native',
                 streamTargetFps: 60,
                 streamBitrateMbps: 25,
+                autoScaleResolution: localStorage.getItem(AUTO_SCALE_RES_KEY) === 'true',
+                userPinnedResolution: false,
+                userPinnedFps: false,
                 lastMatchClientWidth: 0,
                 lastMatchClientHeight: 0,
                 matchClientResizeTimer: null,
@@ -3624,6 +4039,12 @@
                 wcFramesDecoded: 0,
                 wcFramesRendered: 0,
                 wcRenderFps: 0,
+                wcRecvTimestamps: [],
+                wcReceiveFps: 0,
+                displayRefreshHz: 60,
+                displayHzRafId: 0,
+                wcRecoveryAttempts: 0,
+                wcLastRecoveryAt: 0,
                 wcDecodeAttemptedAt: 0,
                 wcHwPrefMode: 'no-preference',
                 wcDynamicCodecStr: '',
@@ -3697,6 +4118,9 @@
 
                 // Gaming Client State
                 activePreset: isTouchDevice ? 'gta' : 'desktop',
+                lastGamePreset: 'roblox',
+                userManuallyEnabledOverlay: false,
+                activeSubProfileName: 'Default',
                 gtaSubMode: 'foot', // 'foot' | 'driving'
                 manualPresetLock: false,
                 hudCollapsed: false,
@@ -3707,6 +4131,14 @@
                 currentGameTitle: '',
                 detectedCategory: '',
                 fpsSensitivity: savedGameSettings.fpsSensitivity,
+                cameraMode: 'direct', // 'direct' | 'hold_rmb'
+                sensX: 1.2,
+                sensY: 1.2,
+                ghostIdleEnabled: true,
+                ghostIdleTimer: null,
+                sprintLocked: false,
+                toggledControls: new Map(),
+                pendingTapTimers: new Set(),
                 autoDriveOnF: savedGameSettings.autoDriveOnF,
                 gyroEnabled: false,
                 gyroZeroAngle: null,
@@ -3840,8 +4272,10 @@
                 btnHudMiniAudio: document.getElementById('btn-hud-mini-audio'),
                 btnHudMiniKbd: document.getElementById('btn-hud-mini-kbd'),
                 btnHudMiniOptions: document.getElementById('btn-hud-mini-options'),
+                btnHudMiniGame: document.getElementById('btn-hud-mini-game'),
                 btnSessionOptions: document.getElementById('btn-session-options'),
                 sessionMenuSheet: document.getElementById('session-menu-sheet'),
+                toggleAutoScaleRes: document.getElementById('toggle-auto-scale-res'),
                 sessionSheetTimer: document.getElementById('session-sheet-timer'),
                 sessionSheetTarget: document.getElementById('session-sheet-target'),
                 sessionSheetMeta: document.getElementById('session-sheet-meta'),
@@ -3865,6 +4299,7 @@
                 sessionLiveDot: document.getElementById('session-live-dot'),
                 sessionTargetLabel: document.getElementById('session-target-label'),
                 statFps: document.getElementById('stat-fps'),
+                statHzCap: document.getElementById('stat-hz-cap'),
                 statRtt: document.getElementById('stat-rtt'),
                 sparklinePath: document.getElementById('sparkline-path'),
                 statCodec: document.getElementById('stat-codec'),
@@ -3896,6 +4331,8 @@
                 zoneLeftStick: document.getElementById('zone-left-stick'),
                 zoneRightLook: document.getElementById('zone-right-look'),
                 gameControlsLayer: document.getElementById('game-controls-layer'),
+                radialWheelOverlay: document.getElementById('radial-wheel-overlay'),
+                btnCameraModeToggle: document.getElementById('btn-camera-mode-toggle'),
                 fpsSensPanel: document.getElementById('fps-sens-panel'),
                 fpsSensSlider: document.getElementById('fps-sens-slider'),
                 fpsSensValue: document.getElementById('fps-sens-value'),
@@ -3903,8 +4340,28 @@
                 gyroSteerReadout: document.getElementById('gyro-steer-readout'),
                 customizerToolbar: document.getElementById('customizer-toolbar'),
                 customizerSelectedName: document.getElementById('customizer-selected-name'),
+                selSubprofile: document.getElementById('sel-subprofile'),
+                btnNewSubprofile: document.getElementById('btn-new-subprofile'),
+                btnRenameSubprofile: document.getElementById('btn-rename-subprofile'),
+                btnDelSubprofile: document.getElementById('btn-del-subprofile'),
+                btnExportProfile: document.getElementById('btn-export-profile'),
+                btnImportProfile: document.getElementById('btn-import-profile'),
+                btnAddBtn: document.getElementById('btn-add-btn'),
+                btnAddStick: document.getElementById('btn-add-stick'),
+                btnAddDpad: document.getElementById('btn-add-dpad'),
+                btnAddWheel: document.getElementById('btn-add-wheel'),
+                btnDeleteControl: document.getElementById('btn-delete-control'),
+                customizerLabelInput: document.getElementById('customizer-label-input'),
+                selCtrlTrigger: document.getElementById('sel-ctrl-trigger'),
+                btnCtrlShape: document.getElementById('btn-ctrl-shape'),
                 customizerScaleSlider: document.getElementById('customizer-scale-slider'),
                 customizerOpacitySlider: document.getElementById('customizer-opacity-slider'),
+                selCameraMode: document.getElementById('sel-camera-mode'),
+                customizerSensX: document.getElementById('customizer-sens-x'),
+                customizerSensXVal: document.getElementById('customizer-sens-x-val'),
+                customizerSensY: document.getElementById('customizer-sens-y'),
+                customizerSensYVal: document.getElementById('customizer-sens-y-val'),
+                toggleGhostIdle: document.getElementById('toggle-ghost-idle'),
                 btnCustomizerRebind: document.getElementById('btn-customizer-rebind'),
                 customizerAutoDriveWrap: document.getElementById('customizer-auto-drive-wrap'),
                 toggleAutoDriveF: document.getElementById('toggle-auto-drive-f'),
@@ -3952,7 +4409,21 @@
                 rebindModal: document.getElementById('rebind-modal'),
                 rebindTargetDesc: document.getElementById('rebind-target-desc'),
                 rebindQuickGrid: document.getElementById('rebind-quick-grid'),
+                rebindCustomInput: document.getElementById('rebind-custom-input'),
+                btnRebindCustomApply: document.getElementById('btn-rebind-custom-apply'),
                 btnCloseRebindModal: document.getElementById('btn-close-rebind-modal'),
+                subprofileModal: document.getElementById('subprofile-modal'),
+                subprofileModalTitle: document.getElementById('subprofile-modal-title'),
+                subprofileNameInput: document.getElementById('subprofile-name-input'),
+                btnCloseSubprofileModal: document.getElementById('btn-close-subprofile-modal'),
+                btnConfirmSubprofile: document.getElementById('btn-confirm-subprofile'),
+                profileJsonModal: document.getElementById('profile-json-modal'),
+                profileJsonModalTitle: document.getElementById('profile-json-modal-title'),
+                profileJsonModalDesc: document.getElementById('profile-json-modal-desc'),
+                profileJsonTextarea: document.getElementById('profile-json-textarea'),
+                btnCloseProfileJsonModal: document.getElementById('btn-close-profile-json-modal'),
+                btnCopyProfileJson: document.getElementById('btn-copy-profile-json'),
+                btnApplyImportJson: document.getElementById('btn-apply-import-json'),
                 approvalModal: document.getElementById('approval-modal'),
                 approvalIp: document.getElementById('approval-ip'),
                 approvalTime: document.getElementById('approval-time'),
@@ -4691,6 +5162,14 @@
                 state.wcFramesDecoded = 0;
                 state.wcFramesRendered = 0;
                 state.wcRenderFps = 0;
+                state.wcRecvTimestamps = [];
+                state.wcReceiveFps = 0;
+                state.wcRecoveryAttempts = 0;
+                state.wcLastRecoveryAt = 0;
+                state.userPinnedResolution = false;
+                state.userPinnedFps = false;
+                state.userManuallyEnabledOverlay = false;
+                state.sprintLocked = false;
                 state.wcDecodeAttemptedAt = 0;
                 state.wcHwPrefMode = 'no-preference';
                 state.wcDynamicCodecStr = '';
@@ -4736,6 +5215,7 @@
                 updateInputModeUI();
                 updateAudioUi();
                 unlockAudioPlayback();
+                sampleDisplayRefreshHz();
                 switchView('session');
                 requestGameFullscreenLandscape();
                 openViewerTransport();
@@ -4781,9 +5261,19 @@
                 state.webrtcFallbackTimer = null;
                 clearTimeout(state.matchClientResizeTimer);
                 state.matchClientResizeTimer = null;
+                if (state.displayHzRafId) {
+                    cancelAnimationFrame(state.displayHzRafId);
+                    state.displayHzRafId = 0;
+                }
+                clearTimeout(state.ghostIdleTimer);
+                state.ghostIdleTimer = null;
                 state.lastMatchClientWidth = 0;
                 state.lastMatchClientHeight = 0;
                 state.renderTimestamps = [];
+                state.wcRecvTimestamps = [];
+                state.wcReceiveFps = 0;
+                state.wcRecoveryAttempts = 0;
+                state.wcLastRecoveryAt = 0;
                 state.realRenderedFps = 0;
                 state.totalFramesRendered = 0;
                 state.lastFpsUiAt = 0;
@@ -4965,7 +5455,9 @@
                     || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || '')
                 );
                 if (
-                    state.webrtcPreferCodec === 'vp8'
+                    state.autoScaleResolution
+                    && !state.userPinnedResolution
+                    && state.webrtcPreferCodec === 'vp8'
                     && isCompactMobile
                     && state.streamMode === 'gaming'
                     && state.streamTargetFps >= 60
@@ -5312,7 +5804,7 @@
                                 state.remoteW = el.remoteVideo.videoWidth;
                                 state.remoteH = el.remoteVideo.videoHeight || state.remoteH;
                             }
-                            if (realFps > 0 && realFps < 48 && curW > 854 && state.streamResolution !== '480p') {
+                            if (state.autoScaleResolution && !state.userPinnedResolution && realFps > 0 && realFps < 48 && curW > 854 && state.streamResolution !== '480p') {
                                 state.lowFpsAdaptStreak += 1;
                                 if (state.lowFpsAdaptStreak >= 2) {
                                     state.lowFpsAdaptStreak = 0;
@@ -5321,12 +5813,11 @@
                                     if (el.optResolution) el.optResolution.value = nextRes;
                                     sendControl({ type: 'set_stream_config', resolution: nextRes });
                                 }
-                            } else if (sinceRtc >= 2200 && realFps < 45 && (curW <= 854 || state.streamResolution === '480p') && !state.webrtcNullDecoderFallbackSent) {
+                            } else if (state.autoScaleResolution && !state.userPinnedResolution && sinceRtc >= 2200 && realFps < 45 && (curW <= 854 || state.streamResolution === '480p') && !state.webrtcNullDecoderFallbackSent) {
                                 state.lowFpsAdaptStreak += 1;
                                 if (state.lowFpsAdaptStreak >= 2) {
                                     state.lowFpsAdaptStreak = 0;
                                     state.webrtcNullDecoderFallbackSent = true;
-                                    state.webcodecsDisabledForSession = true;
                                     try {
                                         sendControl({
                                             type: 'renderer_fallback',
@@ -5451,7 +5942,7 @@
                     state.wcLastFeedbackDropped = state.wcDroppedFrames;
                     if (el.statDrops) el.statDrops.textContent = `Drop: ${state.wcDroppedFrames}`;
                     const realFps = getMeasuredRenderFps();
-                    if (!state.wcActive && state.rendererMode === 'canvas_2d' && state.streamMode === 'gaming' && state.streamTargetFps >= 60) {
+                    if (state.autoScaleResolution && !state.userPinnedResolution && !state.wcActive && state.rendererMode === 'canvas_2d' && state.streamMode === 'gaming' && state.streamTargetFps >= 60) {
                         if (realFps > 0 && realFps < 57 && state.remoteW > 480 && state.streamResolution !== '270p') {
                             state.lowFpsAdaptStreak += 1;
                             if (state.lowFpsAdaptStreak >= 2) {
@@ -5533,21 +6024,28 @@
                         el.optStreamMode.value = state.streamMode;
                     }
                 }
+                if (typeof msg.auto_scale_resolution === 'boolean' && msg.force_sync) {
+                    state.autoScaleResolution = msg.auto_scale_resolution;
+                    if (el.toggleAutoScaleRes) el.toggleAutoScaleRes.checked = state.autoScaleResolution;
+                    try { localStorage.setItem(AUTO_SCALE_RES_KEY, state.autoScaleResolution ? 'true' : 'false'); } catch (_err) {}
+                }
                 if (msg.stream_resolution) {
                     const nextRes = String(msg.stream_resolution).trim().toLowerCase();
-                    state.streamResolution = nextRes;
-                    if (el.optResolution && el.optResolution.value !== nextRes) {
-                        const opts = el.optResolution.options;
-                        for (let i = 0; i < opts.length; i += 1) {
-                            if (opts[i].value === nextRes) {
-                                el.optResolution.value = nextRes;
-                                break;
+                    if (!state.userPinnedResolution || msg.force_sync || nextRes === state.streamResolution) {
+                        state.streamResolution = nextRes;
+                        if (el.optResolution && el.optResolution.value !== nextRes) {
+                            const opts = el.optResolution.options;
+                            for (let i = 0; i < opts.length; i += 1) {
+                                if (opts[i].value === nextRes) {
+                                    el.optResolution.value = nextRes;
+                                    break;
+                                }
                             }
                         }
                     }
                     if (
                         msg.type === 'init'
-                        && nextRes === 'match_client'
+                        && state.streamResolution === 'match_client'
                         && state.sessionActive
                         && state.authenticated
                         && (!Number(msg.client_width) || !Number(msg.client_height))
@@ -5556,18 +6054,22 @@
                     }
                 }
                 if (msg.stream_target_fps) {
-                    state.streamTargetFps = Number(msg.stream_target_fps) || 60;
-                    if (el.optTargetFps) {
-                        const targetStr = String(state.streamTargetFps);
-                        if (el.optTargetFps.value !== targetStr) {
-                            const opts = el.optTargetFps.options;
-                            for (let i = 0; i < opts.length; i += 1) {
-                                if (opts[i].value === targetStr) {
-                                    el.optTargetFps.value = targetStr;
-                                    break;
+                    const nextFps = Number(msg.stream_target_fps) || 60;
+                    if (!state.userPinnedFps || msg.force_sync || nextFps === state.streamTargetFps) {
+                        state.streamTargetFps = nextFps;
+                        if (el.optTargetFps) {
+                            const targetStr = String(state.streamTargetFps);
+                            if (el.optTargetFps.value !== targetStr) {
+                                const opts = el.optTargetFps.options;
+                                for (let i = 0; i < opts.length; i += 1) {
+                                    if (opts[i].value === targetStr) {
+                                        el.optTargetFps.value = targetStr;
+                                        break;
+                                    }
                                 }
                             }
                         }
+                        updateRenderedFpsHud(getMeasuredRenderFps(), true);
                     }
                 }
                 if (msg.stream_bitrate_mbps) {
@@ -5772,10 +6274,6 @@
                         el.remoteVideo.play().catch(() => {});
                         if (!state.videoRvfcId) scheduleVideoFrameCallback();
                     }
-                    const isCompactMobile = (
-                        Math.min(window.innerWidth || 9999, window.innerHeight || 9999) <= 600
-                        || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || '')
-                    );
                     if (!state.webrtcConnected && !state.wcActive && state.rendererMode === 'canvas_2d') {
                         state.wcDroppedFrames = 0;
                         state.wcLastFeedbackDropped = 0;
@@ -5783,21 +6281,10 @@
                         if (el.statDrops) el.statDrops.textContent = 'Drop: 0';
                     }
                     if (
-                        !state.wcActive
-                        && state.rendererMode === 'canvas_2d'
-                        && isCompactMobile
-                        && state.streamMode === 'gaming'
-                        && state.streamTargetFps >= 60
-                        && (state.streamResolution === 'native' || state.webrtcNullDecoderFallbackSent)
-                    ) {
-                        const targetMobileRes = '270p';
-                        state.streamResolution = targetMobileRes;
-                        if (el.optResolution) el.optResolution.value = targetMobileRes;
-                    }
-                    if (
                         state.streamResolution === 'match_client'
                         || (el.optResolution && el.optResolution.value === 'match_client')
                         || (state.streamResolution && state.streamResolution !== 'native')
+                        || state.autoScaleResolution
                     ) {
                         sendStreamConfig({ silent: true });
                     }
@@ -6025,6 +6512,67 @@
                 return true;
             }
 
+            function sampleDisplayRefreshHz() {
+                if (typeof window.requestAnimationFrame !== 'function') {
+                    state.displayRefreshHz = 60;
+                    return;
+                }
+                if (state.displayHzRafId) {
+                    cancelAnimationFrame(state.displayHzRafId);
+                    state.displayHzRafId = 0;
+                }
+                const samples = [];
+                const tick = (ts) => {
+                    state.displayHzRafId = 0;
+                    samples.push(ts);
+                    if (samples.length < 21) {
+                        state.displayHzRafId = requestAnimationFrame(tick);
+                        return;
+                    }
+                    const deltas = [];
+                    for (let i = 1; i < samples.length; i += 1) {
+                        const dt = samples[i] - samples[i - 1];
+                        if (dt >= 2.0 && dt <= 60.0) deltas.push(dt);
+                    }
+                    if (deltas.length >= 5) {
+                        deltas.sort((a, b) => a - b);
+                        const medianDt = deltas[Math.floor(deltas.length / 2)];
+                        const rawHz = 1000 / medianDt;
+                        const commonHz = [60, 75, 90, 120, 144, 165, 240];
+                        let snapped = Math.round(rawHz);
+                        for (let i = 0; i < commonHz.length; i += 1) {
+                            if (Math.abs(rawHz - commonHz[i]) <= 6) {
+                                snapped = commonHz[i];
+                                break;
+                            }
+                        }
+                        state.displayRefreshHz = Math.max(30, snapped);
+                        updateRenderedFpsHud(getMeasuredRenderFps(), true);
+                    }
+                };
+                state.displayHzRafId = requestAnimationFrame(tick);
+            }
+
+            function getMeasuredReceiveFps(now = performance.now()) {
+                const cutoff = now - 1000;
+                const ts = state.wcRecvTimestamps;
+                let pruneCount = 0;
+                while (pruneCount < ts.length && ts[pruneCount] < cutoff) {
+                    pruneCount += 1;
+                }
+                if (pruneCount > 0) {
+                    ts.splice(0, pruneCount);
+                }
+                state.wcReceiveFps = ts.length;
+                return ts.length;
+            }
+
+            function recordWebCodecsReceivedFrame() {
+                const now = performance.now();
+                state.wcRecvTimestamps.push(now);
+                getMeasuredReceiveFps(now);
+            }
+
             function getMeasuredRenderFps(now = performance.now()) {
                 const cutoff = now - 1000;
                 const ts = state.renderTimestamps;
@@ -6041,11 +6589,25 @@
             }
 
             function updateRenderedFpsHud(fpsValue, force = false) {
-                const fps = Math.max(0, Math.round(Number(fpsValue) || 0));
-                if (!force && state.lastFpsUiValue === fps) return;
-                state.lastFpsUiValue = fps;
-                el.statFps.textContent = `${fps} FPS`;
-                el.hudMiniFps.textContent = `${fps} FPS`;
+                const renderFps = Math.max(0, Math.round(Number(fpsValue) || 0));
+                const recvFps = state.wcActive ? getMeasuredReceiveFps() : renderFps;
+                const showDual = (
+                    state.streamTargetFps > 60
+                    && state.wcActive
+                    && (recvFps > (renderFps + 5) || state.displayRefreshHz <= 65)
+                );
+                const fpsText = showDual ? `${renderFps}/${recvFps} FPS` : `${renderFps} FPS`;
+                const showHzCap = state.displayRefreshHz <= 65 && state.streamTargetFps > 65;
+                if (el.statHzCap) {
+                    el.statHzCap.classList.toggle('visible', showHzCap);
+                    if (showHzCap) {
+                        el.statHzCap.textContent = `${Math.round(state.displayRefreshHz)}Hz cap`;
+                    }
+                }
+                if (!force && state.lastFpsUiValue === fpsText) return;
+                state.lastFpsUiValue = fpsText;
+                el.statFps.textContent = fpsText;
+                el.hudMiniFps.textContent = fpsText;
             }
 
             function recordRealRenderedFrame(frameCount = 1) {
@@ -6154,8 +6716,11 @@
                     }
 
                     state.wcFramesRendered += 1;
+                    if (state.wcRecoveryAttempts > 0 && state.wcLastRecoveryAt > 0 && (performance.now() - state.wcLastRecoveryAt) > 10000) {
+                        state.wcRecoveryAttempts = 0;
+                    }
                 } catch (_err) {
-                    triggerWebCodecsFallback('render_error');
+                    attemptWebCodecsDecoderRecovery('render_error');
                 } finally {
                     try { frame.close(); } catch (_err) {}
                 }
@@ -6182,7 +6747,9 @@
                         || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || '')
                     );
                     if (
-                        isCompactMobile
+                        state.autoScaleResolution
+                        && !state.userPinnedResolution
+                        && isCompactMobile
                         && state.streamMode === 'gaming'
                         && state.streamTargetFps >= 60
                         && state.streamResolution !== '480p'
@@ -6224,23 +6791,55 @@
                 return currentPref === 'no-preference' ? 'prefer-hardware' : 'no-preference';
             }
 
+            function attemptWebCodecsDecoderRecovery(reason, codecId = state.wcDecoderCodecId || 1, dynamicCodecStr = '', frameW = 0, frameH = 0) {
+                if (!state.sessionActive || state.webcodecsDisabledForSession) return false;
+                const canRecover = (
+                    state.wcRecoveryAttempts < 3
+                    && (state.wcFramesDecoded > 0 || state.wcFramesRendered > 0 || !state.wcAltRetried)
+                );
+                if (!canRecover) {
+                    triggerWebCodecsFallback(reason);
+                    return false;
+                }
+                state.wcRecoveryAttempts += 1;
+                state.wcLastRecoveryAt = performance.now();
+                state.webcodecsDisabledForSession = false;
+                if (!state.wcAltRetried) {
+                    state.wcAltRetried = true;
+                    state.wcHwPrefMode = nextAlternateHwPref(state.wcHwPrefMode);
+                }
+                if (state.wcDecoder) {
+                    try {
+                        if (state.wcDecoder.state !== 'closed') state.wcDecoder.close();
+                    } catch (_err) {}
+                    state.wcDecoder = null;
+                }
+                state.wcDecoderSig = '';
+                state.wcWaitingKey = true;
+                state.wcDecodeAttemptedAt = performance.now();
+                ensureWebCodecsDecoder(codecId, dynamicCodecStr, frameW || state.remoteW, frameH || state.remoteH);
+                requestRemoteKeyframeRateLimited();
+                return true;
+            }
+
             function checkWebCodecsZeroRenderWatchdog(fromStatsTick = false) {
                 if (!state.sessionActive || state.webcodecsDisabledForSession || !state.webcodecsSupported) return;
                 if (
                     fromStatsTick
                     && state.wcFramesRendered > 0
                     && state.wcActive
-                    && state.streamMode === 'gaming'
-                    && state.streamTargetFps >= 60
                 ) {
                     const realFps = getMeasuredRenderFps();
-                    if (realFps > 0 && realFps < 45) {
+                    const dq = state.wcDecoder ? Number(state.wcDecoder.decodeQueueSize || 0) : 0;
+                    if ((realFps > 0 && realFps < 35 && state.streamMode === 'gaming') || dq >= 4) {
                         state.wcLowFpsStreak += 1;
-                        if (state.wcLowFpsStreak >= 3) {
+                        if (dq >= 4 || state.wcLowFpsStreak >= 2) {
                             state.wcLowFpsStreak = 0;
-                            triggerWebCodecsFallback('wc_low_fps');
+                            state.webcodecsDisabledForSession = false;
+                            state.wcWaitingKey = true;
+                            requestRemoteKeyframeRateLimited();
                         }
-                    } else if (realFps >= 45) {
+                    } else {
                         state.wcLowFpsStreak = 0;
                     }
                     return;
@@ -6249,7 +6848,7 @@
                 const elapsed = performance.now() - state.wcDecodeAttemptedAt;
                 if (elapsed < 1600) return;
 
-                if ((state.remoteW > 1280 || state.remoteH > 720) && !state.wcResSteppedDown) {
+                if (state.autoScaleResolution && !state.userPinnedResolution && (state.remoteW > 1280 || state.remoteH > 720) && !state.wcResSteppedDown) {
                     state.wcResSteppedDown = true;
                     state.streamResolution = '720p';
                     if (el.optResolution) el.optResolution.value = '720p';
@@ -6284,6 +6883,7 @@
                     requestRemoteKeyframeRateLimited();
                     return;
                 }
+                if (elapsed < 2200) return;
                 triggerWebCodecsFallback('zero_render_watchdog');
             }
 
@@ -6343,17 +6943,7 @@
                             renderPendingVideoFrame();
                         },
                         error: (_err) => {
-                            if (!state.wcAltRetried) {
-                                state.wcAltRetried = true;
-                                state.wcHwPrefMode = nextAlternateHwPref(state.wcHwPrefMode);
-                                state.wcWaitingKey = true;
-                                state.wcFramesDecoded = 0;
-                                state.wcDecodeAttemptedAt = performance.now();
-                                state.wcDecoder = null;
-                                requestRemoteKeyframeRateLimited();
-                            } else {
-                                triggerWebCodecsFallback('videodecoder_error');
-                            }
+                            attemptWebCodecsDecoderRecovery('videodecoder_error', codecId, dynamicCodecStr, cfgW, cfgH);
                         }
                     });
                     decoder.configure(buildDecCfg(hwPref));
@@ -6376,7 +6966,7 @@
                                     state.wcPendingFrame = videoFrame;
                                     renderPendingVideoFrame();
                                 },
-                                error: () => triggerWebCodecsFallback('videodecoder_alt_error')
+                                error: () => attemptWebCodecsDecoderRecovery('videodecoder_alt_error', codecId, dynamicCodecStr, cfgW, cfgH)
                             });
                             altDecoder.configure(buildDecCfg(altHw));
                             state.wcDecoder = altDecoder;
@@ -6401,6 +6991,7 @@
 
             function submitEncodedAccessUnit(bytes, isKey, codecId, w, h, ptsUs) {
                 if (!state.sessionActive || state.webcodecsDisabledForSession) return;
+                recordWebCodecsReceivedFrame();
                 if (state.wcWaitingKey && !isKey && !state.wcDecoder) {
                     state.wcDroppedFrames += 1;
                     requestRemoteKeyframeRateLimited();
@@ -6453,7 +7044,7 @@
                             decoder.configure(resetCfg);
                         }
                     } catch (_err) {
-                        triggerWebCodecsFallback('reset_failed');
+                        attemptWebCodecsDecoderRecovery('reset_failed', codecId, dynCodec, w, h);
                         return;
                     }
                 }
@@ -6470,9 +7061,7 @@
                     state.wcFramesDecoded += 1;
                     checkWebCodecsZeroRenderWatchdog();
                 } catch (_err) {
-                    state.wcWaitingKey = true;
-                    state.wcDroppedFrames += 1;
-                    requestRemoteKeyframeRateLimited();
+                    attemptWebCodecsDecoderRecovery('decode_error', codecId, dynCodec, w, h);
                 }
             }
 
@@ -7001,6 +7590,7 @@
                 const k = String(normKey || '').toLowerCase();
                 if (k.length === 1 && k >= 'a' && k <= 'z') return `Key${k.toUpperCase()}`;
                 if (k.length === 1 && k >= '0' && k <= '9') return `Digit${k}`;
+                if (/^f([1-9]|1[0-2])$/.test(k)) return k.toUpperCase();
                 const map = {
                     space: 'Space',
                     shift: 'ShiftLeft',
@@ -7011,9 +7601,40 @@
                     escape: 'Escape',
                     esc: 'Escape',
                     enter: 'Enter',
-                    backspace: 'Backspace'
+                    backspace: 'Backspace',
+                    delete: 'Delete',
+                    del: 'Delete',
+                    slash: 'Slash',
+                    '/': 'Slash',
+                    period: 'Period',
+                    '.': 'Period',
+                    comma: 'Comma',
+                    ',': 'Comma',
+                    minus: 'Minus',
+                    '-': 'Minus',
+                    equal: 'Equal',
+                    '=': 'Equal',
+                    up: 'ArrowUp',
+                    arrowup: 'ArrowUp',
+                    down: 'ArrowDown',
+                    arrowdown: 'ArrowDown',
+                    left: 'ArrowLeft',
+                    arrowleft: 'ArrowLeft',
+                    right: 'ArrowRight',
+                    arrowright: 'ArrowRight'
                 };
                 return map[k] || normKey;
+            }
+
+            function wireKeyName(normKey) {
+                const k = String(normKey || '').toLowerCase();
+                if (k === 'space') return ' ';
+                if (k === 'slash') return '/';
+                if (k === 'period') return '.';
+                if (k === 'comma') return ',';
+                if (k === 'minus') return '-';
+                if (k === 'equal') return '=';
+                return k;
             }
 
             function acquireVirtualKey(normKey, sourceId) {
@@ -7027,7 +7648,7 @@
                 }
                 refs.add(sourceId);
                 if (wasEmpty) {
-                    sendControl({ type: 'key_down', key: k === 'space' ? ' ' : k, code: keyToCode(k) });
+                    sendControl({ type: 'key_down', key: wireKeyName(k), code: keyToCode(k) });
                 }
             }
 
@@ -7039,7 +7660,7 @@
                 refs.delete(sourceId);
                 if (refs.size === 0) {
                     heldKeyRefs.delete(k);
-                    sendControl({ type: 'key_up', key: k === 'space' ? ' ' : k, code: keyToCode(k) });
+                    sendControl({ type: 'key_up', key: wireKeyName(k), code: keyToCode(k) });
                 }
             }
 
@@ -7076,7 +7697,12 @@
                     acquireVirtualKey(bindStr.slice(4), sourceId);
                 } else if (bindStr.startsWith('combo:')) {
                     const parts = bindStr.slice(6).split('+');
-                    parts.forEach((p) => acquireVirtualKey(p.trim(), sourceId));
+                    parts.forEach((p) => {
+                        const tok = p.trim();
+                        if (!tok) return;
+                        if (tok.startsWith('mouse:')) acquireVirtualMouse(tok.slice(6), sourceId);
+                        else acquireVirtualKey(tok.startsWith('key:') ? tok.slice(4) : tok, sourceId);
+                    });
                 }
             }
 
@@ -7087,15 +7713,42 @@
                 } else if (bindStr.startsWith('key:')) {
                     releaseVirtualKey(bindStr.slice(4), sourceId);
                 } else if (bindStr.startsWith('combo:')) {
-                    const parts = bindStr.slice(6).split('+');
-                    parts.forEach((p) => releaseVirtualKey(p.trim(), sourceId));
+                    const parts = bindStr.slice(6).split('+').reverse();
+                    parts.forEach((p) => {
+                        const tok = p.trim();
+                        if (!tok) return;
+                        if (tok.startsWith('mouse:')) releaseVirtualMouse(tok.slice(6), sourceId);
+                        else releaseVirtualKey(tok.startsWith('key:') ? tok.slice(4) : tok, sourceId);
+                    });
                 }
             }
 
+            let tapCounterSeq = 0;
+            function triggerTapBinding(bindStr, durationMs = 45) {
+                if (!bindStr) return;
+                tapCounterSeq += 1;
+                const srcId = `tap:${tapCounterSeq}`;
+                pressBinding(bindStr, srcId);
+                const tid = setTimeout(() => {
+                    state.pendingTapTimers.delete(tid);
+                    releaseBinding(bindStr, srcId);
+                }, Math.max(20, durationMs));
+                state.pendingTapTimers.add(tid);
+            }
+
             function releaseAllInputs(notifyServer = true) {
+                if (state.pendingTapTimers && state.pendingTapTimers.size > 0) {
+                    state.pendingTapTimers.forEach((tid) => clearTimeout(tid));
+                    state.pendingTapTimers.clear();
+                }
+                if (state.toggledControls && state.toggledControls.size > 0) {
+                    state.toggledControls.clear();
+                }
+                state.sprintLocked = false;
+
                 // Release every tracked virtual key & mouse button
                 heldKeyRefs.forEach((_refs, k) => {
-                    if (notifyServer) sendControl({ type: 'key_up', key: k === 'space' ? ' ' : k, code: keyToCode(k) });
+                    if (notifyServer) sendControl({ type: 'key_up', key: wireKeyName(k), code: keyToCode(k) });
                 });
                 heldKeyRefs.clear();
 
@@ -7113,6 +7766,10 @@
                 state.gyroActiveKey = '';
                 state.relAccumX = 0;
                 state.relAccumY = 0;
+                if (el.radialWheelOverlay) {
+                    el.radialWheelOverlay.classList.remove('open');
+                    el.radialWheelOverlay.innerHTML = '';
+                }
 
                 if (notifyServer) {
                     sendControl({ type: 'release_all' });
@@ -7122,11 +7779,14 @@
                 }
 
                 // Reset visual states of virtual controls
-                document.querySelectorAll('.vbtn.pressed').forEach((n) => n.classList.remove('pressed'));
+                document.querySelectorAll('.vbtn.pressed, .vwheel-trigger.pressed').forEach((n) => n.classList.remove('pressed'));
+                document.querySelectorAll('.vbtn.toggled').forEach((n) => n.classList.remove('toggled'));
                 document.querySelectorAll('.vdpad-arm.active').forEach((n) => n.classList.remove('active'));
                 document.querySelectorAll('.vstick-base.sprinting').forEach((n) => n.classList.remove('sprinting'));
+                document.querySelectorAll('.vstick-base.sprint-locked').forEach((n) => n.classList.remove('sprint-locked'));
                 document.querySelectorAll('.vstick-knob').forEach((n) => {
                     n.style.transform = 'translate3d(0px, 0px, 0)';
+                    n.textContent = 'MOVE';
                 });
                 if (el.gyroSteerReadout) el.gyroSteerReadout.textContent = 'CENTER';
             }
@@ -7173,11 +7833,31 @@
             }
 
             // =========================================================
-            // PER-GAME / PER-CATEGORY LAYOUT PROFILES (localStorage)
+            // PER-GAME / PER-CATEGORY LAYOUT PROFILES V2 (localStorage)
             // =========================================================
+            const VALID_PRESETS = ['blank', 'roblox', 'battleroyale', 'fps', 'gta', 'racing', 'action', 'desktop'];
+
+            function getSubModeKey() {
+                return state.activePreset === 'gta' ? `gta:${state.gtaSubMode}` : state.activePreset;
+            }
+
+            function getProfileBucketKey() {
+                if (state.currentGameProcess) {
+                    const proc = state.currentGameProcess.toLowerCase();
+                    if (state.activePreset === 'gta' && state.gtaSubMode === 'driving') {
+                        return `exe:${proc}:driving`;
+                    }
+                    return `exe:${proc}`;
+                }
+                return `template:${getSubModeKey()}`;
+            }
+
+            function getTemplateBucketKey() {
+                return `template:${getSubModeKey()}`;
+            }
+
             function getProfileKey() {
-                const preset = state.activePreset;
-                const subKey = preset === 'gta' ? `gta:${state.gtaSubMode}` : preset;
+                const subKey = getSubModeKey();
                 if (state.currentGameProcess) {
                     return `${state.currentGameProcess.toLowerCase()}::${subKey}`;
                 }
@@ -7185,9 +7865,58 @@
             }
 
             function getDefaultControlsForCurrentMode() {
-                const subKey = state.activePreset === 'gta' ? `gta:${state.gtaSubMode}` : state.activePreset;
+                const subKey = getSubModeKey();
                 const src = DEFAULT_PRESET_LAYOUTS[subKey] || [];
                 return JSON.parse(JSON.stringify(src));
+            }
+
+            function getPresetDefaultsForCurrentMode() {
+                return PRESET_DEFAULTS[state.activePreset] || PRESET_DEFAULTS.desktop;
+            }
+
+            function sanitizeControlItem(raw, idx = 0) {
+                if (!raw || typeof raw !== 'object') return null;
+                const validKinds = ['btn', 'stick', 'dpad', 'radial'];
+                const kind = validKinds.includes(raw.kind) ? raw.kind : 'btn';
+                const trigger = ['hold', 'toggle', 'tap'].includes(raw.trigger) ? raw.trigger : 'hold';
+                const shape = raw.shape === 'pill' || raw.variant === 'pill' ? 'pill' : 'circle';
+                const variant = ['primary', 'secondary', 'pill', 'default'].includes(raw.variant)
+                    ? raw.variant
+                    : (shape === 'pill' ? 'pill' : 'default');
+                const id = (typeof raw.id === 'string' && raw.id.trim()) ? raw.id.trim().slice(0, 48) : `ctrl_${kind}_${idx}`;
+                const label = (typeof raw.label === 'string' && raw.label.trim()) ? raw.label.trim().slice(0, 24) : (kind === 'stick' ? 'Move' : (kind === 'dpad' ? 'D-Pad' : (kind === 'radial' ? 'Wheel' : 'Btn')));
+                const bind = (typeof raw.bind === 'string' && raw.bind.trim()) ? raw.bind.trim().slice(0, 64) : (kind === 'btn' ? 'key:e' : '');
+                const out = {
+                    id,
+                    kind,
+                    label,
+                    bind,
+                    trigger,
+                    shape,
+                    variant,
+                    xPct: typeof raw.xPct === 'number' && Number.isFinite(raw.xPct) ? clamp(raw.xPct, 4, 96) : 50,
+                    yPct: typeof raw.yPct === 'number' && Number.isFinite(raw.yPct) ? clamp(raw.yPct, 8, 94) : 50,
+                    scale: typeof raw.scale === 'number' && Number.isFinite(raw.scale) ? clamp(raw.scale, 0.6, 1.8) : 1,
+                    opacity: typeof raw.opacity === 'number' && Number.isFinite(raw.opacity) ? clamp(raw.opacity, 0.15, 1.0) : 0.82
+                };
+                if (typeof raw.sub === 'string') out.sub = raw.sub;
+                if (kind === 'radial') {
+                    const fallbackSlices = [
+                        { label: 'Slot 1', bind: 'key:1', trigger: 'tap' },
+                        { label: 'Slot 2', bind: 'key:2', trigger: 'tap' },
+                        { label: 'Slot 3', bind: 'key:3', trigger: 'tap' },
+                        { label: 'Slot 4', bind: 'key:4', trigger: 'tap' },
+                        { label: 'Bag', bind: 'key:tab', trigger: 'tap' },
+                        { label: 'Esc', bind: 'key:escape', trigger: 'tap' }
+                    ];
+                    const rawSlices = Array.isArray(raw.slices) && raw.slices.length >= 2 ? raw.slices.slice(0, 8) : fallbackSlices;
+                    out.slices = rawSlices.map((s, si) => ({
+                        label: (s && typeof s.label === 'string' && s.label.trim()) ? s.label.trim().slice(0, 14) : `S${si + 1}`,
+                        bind: (s && typeof s.bind === 'string' && s.bind.trim()) ? s.bind.trim().slice(0, 48) : `key:${si + 1}`,
+                        trigger: (s && ['hold', 'toggle', 'tap'].includes(s.trigger)) ? s.trigger : 'tap'
+                    }));
+                }
+                return out;
             }
 
             function loadAllLayoutProfiles() {
@@ -7200,35 +7929,179 @@
                 }
             }
 
+            function loadAllLayoutProfilesV2() {
+                let v2 = {};
+                try {
+                    const raw = localStorage.getItem(LAYOUT_PROFILES_V2_KEY);
+                    const parsed = raw ? JSON.parse(raw) : {};
+                    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                        v2 = parsed;
+                    }
+                } catch (_err) {
+                    v2 = {};
+                }
+                if (Object.keys(v2).length === 0) {
+                    const v1 = loadAllLayoutProfiles();
+                    Object.entries(v1).forEach(([k, arr]) => {
+                        if (!Array.isArray(arr) || arr.length === 0) return;
+                        const isExe = k.includes('::');
+                        let bKey = isExe ? `exe:${k.split('::')[0]}` : `template:${k}`;
+                        const subPart = isExe ? k.split('::')[1] : k;
+                        if (isExe && subPart === 'gta:driving') bKey += ':driving';
+                        const presetGuess = subPart.startsWith('gta:') ? 'gta' : subPart;
+                        const pDef = PRESET_DEFAULTS[presetGuess] || PRESET_DEFAULTS.desktop;
+                        const defControls = DEFAULT_PRESET_LAYOUTS[subPart] || [];
+                        const byId = new Map(arr.map((it) => [it.id, it]));
+                        const merged = defControls.map((def, idx) => {
+                            const c = byId.get(def.id);
+                            return sanitizeControlItem(c ? { ...def, ...c } : def, idx);
+                        }).filter(Boolean);
+                        v2[bKey] = {
+                            preset: presetGuess,
+                            activeSubProfile: 'Default',
+                            subProfiles: {
+                                Default: {
+                                    cameraMode: pDef.cameraMode,
+                                    sensX: pDef.sensX,
+                                    sensY: pDef.sensY,
+                                    ghostIdleEnabled: pDef.ghostIdleEnabled,
+                                    controls: merged
+                                }
+                            }
+                        };
+                    });
+                    if (Object.keys(v2).length > 0) {
+                        try { localStorage.setItem(LAYOUT_PROFILES_V2_KEY, JSON.stringify(v2)); } catch (_err) {}
+                    }
+                }
+                return v2;
+            }
+
+            function ensureBucketInV2(store, bucketKey) {
+                const pDef = getPresetDefaultsForCurrentMode();
+                let bucket = store[bucketKey];
+                if (!bucket || typeof bucket !== 'object' || !bucket.subProfiles || typeof bucket.subProfiles !== 'object') {
+                    const tmpl = store[getTemplateBucketKey()];
+                    if (bucketKey !== getTemplateBucketKey() && tmpl && tmpl.subProfiles) {
+                        bucket = JSON.parse(JSON.stringify(tmpl));
+                    } else {
+                        bucket = {
+                            preset: state.activePreset,
+                            activeSubProfile: 'Default',
+                            subProfiles: {
+                                Default: {
+                                    cameraMode: pDef.cameraMode,
+                                    sensX: pDef.sensX,
+                                    sensY: pDef.sensY,
+                                    ghostIdleEnabled: pDef.ghostIdleEnabled,
+                                    controls: getDefaultControlsForCurrentMode().map((c, idx) => sanitizeControlItem(c, idx)).filter(Boolean)
+                                }
+                            }
+                        };
+                    }
+                    store[bucketKey] = bucket;
+                }
+                const names = Object.keys(bucket.subProfiles);
+                if (names.length === 0) {
+                    bucket.subProfiles.Default = {
+                        cameraMode: pDef.cameraMode,
+                        sensX: pDef.sensX,
+                        sensY: pDef.sensY,
+                        ghostIdleEnabled: pDef.ghostIdleEnabled,
+                        controls: getDefaultControlsForCurrentMode().map((c, idx) => sanitizeControlItem(c, idx)).filter(Boolean)
+                    };
+                }
+                if (!bucket.activeSubProfile || !bucket.subProfiles[bucket.activeSubProfile]) {
+                    bucket.activeSubProfile = Object.keys(bucket.subProfiles)[0];
+                }
+                return bucket;
+            }
+
+            function syncSubProfileDropdown(bucket) {
+                if (!el.selSubprofile) return;
+                el.selSubprofile.innerHTML = '';
+                const names = Object.keys((bucket && bucket.subProfiles) || { Default: true });
+                names.forEach((name) => {
+                    const opt = document.createElement('option');
+                    opt.value = name;
+                    opt.textContent = name;
+                    el.selSubprofile.appendChild(opt);
+                });
+                el.selSubprofile.value = state.activeSubProfileName;
+            }
+
             function loadActiveProfileControls() {
-                const defaults = getDefaultControlsForCurrentMode();
-                const profiles = loadAllLayoutProfiles();
-                const key = getProfileKey();
-                const fallbackKey = state.activePreset === 'gta' ? `gta:${state.gtaSubMode}` : state.activePreset;
-                const saved = profiles[key] || profiles[fallbackKey];
-                if (!Array.isArray(saved) || saved.length === 0) {
-                    state.activeLayoutControls = defaults;
+                const store = loadAllLayoutProfilesV2();
+                const bucketKey = getProfileBucketKey();
+                const pDef = getPresetDefaultsForCurrentMode();
+                let bucket = store[bucketKey];
+                if (!bucket && bucketKey !== getTemplateBucketKey()) {
+                    bucket = store[getTemplateBucketKey()];
+                }
+                if (!bucket || !bucket.subProfiles || typeof bucket.subProfiles !== 'object') {
+                    // Check legacy V1 before falling back to preset defaults
+                    const profilesV1 = loadAllLayoutProfiles();
+                    const legacySaved = profilesV1[getProfileKey()] || profilesV1[getSubModeKey()];
+                    const defaults = getDefaultControlsForCurrentMode();
+                    let controls = defaults.map((c, i) => sanitizeControlItem(c, i)).filter(Boolean);
+                    if (Array.isArray(legacySaved) && legacySaved.length > 0) {
+                        const savedById = new Map(legacySaved.map((it) => [it.id, it]));
+                        controls = defaults.map((def, idx) => {
+                            const custom = savedById.get(def.id);
+                            return sanitizeControlItem(custom ? { ...def, ...custom } : def, idx);
+                        }).filter(Boolean);
+                    }
+                    state.activeSubProfileName = 'Default';
+                    state.cameraMode = pDef.cameraMode;
+                    state.sensX = pDef.sensX;
+                    state.sensY = pDef.sensY;
+                    state.ghostIdleEnabled = pDef.ghostIdleEnabled;
+                    if (state.activePreset === 'fps') state.fpsSensitivity = state.sensX;
+                    state.activeLayoutControls = controls;
+                    syncSubProfileDropdown({ subProfiles: { Default: true } });
                     return;
                 }
-                const savedById = new Map(saved.map((item) => [item.id, item]));
-                state.activeLayoutControls = defaults.map((def) => {
-                    const custom = savedById.get(def.id);
-                    if (!custom) return def;
-                    return {
-                        ...def,
-                        xPct: typeof custom.xPct === 'number' ? clamp(custom.xPct, 4, 96) : def.xPct,
-                        yPct: typeof custom.yPct === 'number' ? clamp(custom.yPct, 8, 94) : def.yPct,
-                        scale: typeof custom.scale === 'number' ? clamp(custom.scale, 0.6, 1.8) : def.scale,
-                        opacity: typeof custom.opacity === 'number' ? clamp(custom.opacity, 0.2, 1.0) : def.opacity,
-                        bind: typeof custom.bind === 'string' && custom.bind ? custom.bind : def.bind
-                    };
-                });
+
+                const names = Object.keys(bucket.subProfiles);
+                const subName = (bucket.activeSubProfile && bucket.subProfiles[bucket.activeSubProfile])
+                    ? bucket.activeSubProfile
+                    : (names[0] || 'Default');
+                const sub = bucket.subProfiles[subName] || {};
+                state.activeSubProfileName = subName;
+                state.cameraMode = sub.cameraMode === 'hold_rmb' ? 'hold_rmb' : (sub.cameraMode === 'direct' ? 'direct' : pDef.cameraMode);
+                state.sensX = typeof sub.sensX === 'number' ? clamp(sub.sensX, 0.4, 3.5) : pDef.sensX;
+                state.sensY = typeof sub.sensY === 'number' ? clamp(sub.sensY, 0.4, 3.5) : pDef.sensY;
+                state.ghostIdleEnabled = typeof sub.ghostIdleEnabled === 'boolean' ? sub.ghostIdleEnabled : pDef.ghostIdleEnabled;
+                if (state.activePreset === 'fps') state.fpsSensitivity = state.sensX;
+
+                if (Array.isArray(sub.controls)) {
+                    state.activeLayoutControls = sub.controls.map((c, i) => sanitizeControlItem(c, i)).filter(Boolean);
+                } else {
+                    state.activeLayoutControls = getDefaultControlsForCurrentMode().map((c, i) => sanitizeControlItem(c, i)).filter(Boolean);
+                }
+                syncSubProfileDropdown(bucket);
             }
 
             function saveActiveProfileControls() {
                 try {
-                    const profiles = loadAllLayoutProfiles();
-                    profiles[getProfileKey()] = state.activeLayoutControls.map((c) => ({
+                    const store = loadAllLayoutProfilesV2();
+                    const bucketKey = getProfileBucketKey();
+                    const bucket = ensureBucketInV2(store, bucketKey);
+                    const subName = state.activeSubProfileName || bucket.activeSubProfile || 'Default';
+                    bucket.preset = state.activePreset;
+                    bucket.activeSubProfile = subName;
+                    bucket.subProfiles[subName] = {
+                        cameraMode: state.cameraMode === 'hold_rmb' ? 'hold_rmb' : 'direct',
+                        sensX: clamp(Number(state.sensX) || 1.2, 0.4, 3.5),
+                        sensY: clamp(Number(state.sensY) || 1.2, 0.4, 3.5),
+                        ghostIdleEnabled: Boolean(state.ghostIdleEnabled),
+                        controls: state.activeLayoutControls.map((c, idx) => sanitizeControlItem(c, idx)).filter(Boolean)
+                    };
+                    localStorage.setItem(LAYOUT_PROFILES_V2_KEY, JSON.stringify(store));
+
+                    // Mirror active controls to legacy V1 key for backward compatibility
+                    const profilesV1 = loadAllLayoutProfiles();
+                    profilesV1[getProfileKey()] = bucket.subProfiles[subName].controls.map((c) => ({
                         id: c.id,
                         xPct: c.xPct,
                         yPct: c.yPct,
@@ -7236,7 +8109,7 @@
                         opacity: c.opacity,
                         bind: c.bind
                     }));
-                    localStorage.setItem(LAYOUT_PROFILES_KEY, JSON.stringify(profiles));
+                    localStorage.setItem(LAYOUT_PROFILES_KEY, JSON.stringify(profilesV1));
                 } catch (_err) {}
             }
 
@@ -7247,7 +8120,12 @@
                     return m === 'left' ? 'LMB' : (m === 'right' ? 'RMB' : 'MMB');
                 }
                 if (bindStr.startsWith('key:')) {
-                    return bindStr.slice(4).toUpperCase();
+                    const k = bindStr.slice(4);
+                    if (k === 'slash') return '/';
+                    if (k === 'period') return '.';
+                    if (k === 'comma') return ',';
+                    if (k === 'escape') return 'ESC';
+                    return k.toUpperCase();
                 }
                 if (bindStr.startsWith('combo:')) {
                     return bindStr.slice(6).toUpperCase();
@@ -7255,16 +8133,46 @@
                 return bindStr.toUpperCase();
             }
 
+            function resetGhostIdleTimer() {
+                if (el.gameControlsLayer) {
+                    el.gameControlsLayer.classList.remove('ghost-idle');
+                }
+                clearTimeout(state.ghostIdleTimer);
+                state.ghostIdleTimer = null;
+                if (
+                    state.sessionActive
+                    && state.activePreset !== 'desktop'
+                    && !state.editLayoutMode
+                    && state.ghostIdleEnabled
+                    && el.gameControlsLayer
+                ) {
+                    state.ghostIdleTimer = setTimeout(() => {
+                        state.ghostIdleTimer = null;
+                        if (
+                            state.sessionActive
+                            && state.activePreset !== 'desktop'
+                            && !state.editLayoutMode
+                            && state.ghostIdleEnabled
+                            && el.gameControlsLayer
+                        ) {
+                            el.gameControlsLayer.classList.add('ghost-idle');
+                        }
+                    }, 2500);
+                }
+            }
+
             // =========================================================
             // PRESET SWITCHING, GAME HINT & HUD SYNC
             // =========================================================
             function setActivePreset(presetName, opts = {}) {
-                const valid = ['gta', 'racing', 'fps', 'action', 'desktop'];
-                const next = valid.includes(presetName) ? presetName : 'desktop';
+                const next = VALID_PRESETS.includes(presetName) ? presetName : 'desktop';
                 if (state.activePreset !== next) {
                     releaseAllInputs(true);
                 }
                 state.activePreset = next;
+                if (next !== 'desktop') {
+                    state.lastGamePreset = next;
+                }
                 if (next !== 'racing' && !(next === 'gta' && state.gtaSubMode === 'driving')) {
                     disableGyro();
                 }
@@ -7292,8 +8200,7 @@
 
             function handleGameHint(msg) {
                 const cat = String(msg.category || 'desktop').toLowerCase();
-                const valid = ['gta', 'racing', 'fps', 'action', 'desktop'];
-                const normCat = valid.includes(cat) ? cat : 'desktop';
+                const normCat = VALID_PRESETS.includes(cat) ? cat : 'desktop';
                 const proc = String(msg.process || '');
                 const title = String(msg.title || '');
                 const changedGame = proc !== state.currentGameProcess || normCat !== state.detectedCategory;
@@ -7302,6 +8209,10 @@
                 state.currentGameTitle = title;
                 state.detectedCategory = normCat;
 
+                if (normCat !== 'desktop') {
+                    state.lastGamePreset = normCat;
+                }
+
                 if (state.manualPresetLock) {
                     if (changedGame) {
                         showToast(`Detected ${title || proc || normCat} (Preset locked)`, 'info', 2200);
@@ -7309,9 +8220,16 @@
                     return;
                 }
 
+                if (normCat === 'desktop' && state.userManuallyEnabledOverlay) {
+                    if (changedGame) {
+                        showToast(`Desktop active (${title || proc || 'Desktop'}) — Game overlay kept open`, 'info', 2200);
+                    }
+                    return;
+                }
+
                 if (state.activePreset !== normCat || changedGame) {
                     setActivePreset(normCat, {
-                        toastMsg: `Auto-switched to ${PRESET_LABELS[normCat]} (${title || proc || normCat})`
+                        toastMsg: `Auto-switched to ${PRESET_LABELS[normCat] || normCat} (${title || proc || normCat})`
                     });
                 }
             }
@@ -7320,6 +8238,10 @@
                 const isGame = state.activePreset !== 'desktop';
                 el.optPreset.value = state.activePreset;
                 el.hudMiniPreset.textContent = PRESET_LABELS[state.activePreset] || 'Desktop';
+
+                if (el.btnHudMiniGame) {
+                    el.btnHudMiniGame.classList.toggle('active', isGame);
+                }
 
                 el.btnPresetLock.textContent = state.manualPresetLock ? 'Locked' : 'Unlock';
                 el.btnPresetLock.classList.toggle('amber', state.manualPresetLock);
@@ -7354,17 +8276,33 @@
                 el.customizerAutoDriveWrap.style.display = state.activePreset === 'gta' ? 'inline-flex' : 'none';
                 el.toggleAutoDriveF.checked = state.autoDriveOnF;
 
-                // Enable/disable floating stick & right look zones depending on preset
-                const usesFloatingStick = state.activePreset === 'fps' || (state.activePreset === 'gta' && state.gtaSubMode === 'foot');
-                const usesRightLook = state.activePreset === 'fps' || (state.activePreset === 'gta' && state.gtaSubMode === 'foot');
+                if (el.selCameraMode) el.selCameraMode.value = state.cameraMode;
+                if (el.customizerSensX) el.customizerSensX.value = String(state.sensX);
+                if (el.customizerSensXVal) el.customizerSensXVal.textContent = `${Number(state.sensX).toFixed(1)}x`;
+                if (el.customizerSensY) el.customizerSensY.value = String(state.sensY);
+                if (el.customizerSensYVal) el.customizerSensYVal.textContent = `${Number(state.sensY).toFixed(1)}x`;
+                if (el.toggleGhostIdle) el.toggleGhostIdle.checked = Boolean(state.ghostIdleEnabled);
+
+                // Enable/disable floating stick & right look zones depending on preset or custom controls
+                const hasStick = state.activeLayoutControls.some((c) => c.kind === 'stick');
+                const usesFloatingStick = hasStick || state.activePreset === 'roblox' || state.activePreset === 'battleroyale' || state.activePreset === 'fps' || (state.activePreset === 'gta' && state.gtaSubMode === 'foot');
+                const usesRightLook = state.activePreset === 'roblox' || state.activePreset === 'battleroyale' || state.activePreset === 'fps' || (state.activePreset === 'gta' && state.gtaSubMode === 'foot') || state.activePreset === 'blank';
                 el.zoneLeftStick.classList.toggle('disabled', !usesFloatingStick || state.editLayoutMode);
                 el.zoneRightLook.classList.toggle('disabled', !usesRightLook || state.editLayoutMode);
 
+                if (el.btnCameraModeToggle) {
+                    const showCamChip = isGame && usesRightLook && !state.editLayoutMode;
+                    el.btnCameraModeToggle.classList.toggle('visible', showCamChip);
+                    el.btnCameraModeToggle.classList.toggle('hold-rmb', state.cameraMode === 'hold_rmb');
+                    el.btnCameraModeToggle.textContent = state.cameraMode === 'hold_rmb' ? 'Look: Hold-RMB' : 'Look: Direct';
+                }
+
                 renderGameControls();
+                resetGhostIdleTimer();
             }
 
             // =========================================================
-            // RENDER VIRTUAL CONTROLS & TRUE INDEPENDENT POINTER ENGINE
+            // RENDER VIRTUAL CONTROLS & RADIAL WHEEL + POINTER ENGINE
             // =========================================================
             function renderGameControls() {
                 el.gameControlsLayer.innerHTML = '';
@@ -7375,13 +8313,14 @@
                     if (ctrl.kind === 'stick') {
                         node = document.createElement('div');
                         node.className = 'vctrl vstick-base';
+                        if (state.sprintLocked) node.classList.add('sprint-locked');
                         node.innerHTML = `
                             <div class="vstick-sprint-ring"></div>
                             <span class="vstick-dir-label n">W</span>
                             <span class="vstick-dir-label s">S</span>
                             <span class="vstick-dir-label w">A</span>
                             <span class="vstick-dir-label e">D</span>
-                            <div class="vstick-knob">MOVE</div>
+                            <div class="vstick-knob">${state.sprintLocked ? 'LOCKED' : 'MOVE'}</div>
                         `;
                     } else if (ctrl.kind === 'dpad') {
                         node = document.createElement('div');
@@ -7393,16 +8332,35 @@
                             <div class="vdpad-arm right" data-dir="d">D</div>
                             <div class="vdpad-center"></div>
                         `;
+                    } else if (ctrl.kind === 'radial') {
+                        node = document.createElement('button');
+                        node.type = 'button';
+                        node.className = `vctrl vwheel-trigger ${ctrl.shape === 'pill' ? 'pill' : ''}`;
+                        const lbl = document.createElement('span');
+                        lbl.className = 'vbtn-label';
+                        lbl.textContent = ctrl.label || 'Wheel';
+                        const sub = document.createElement('span');
+                        sub.className = 'vbtn-key';
+                        const count = Array.isArray(ctrl.slices) ? ctrl.slices.length : 6;
+                        sub.textContent = `${count}-WAY`;
+                        node.appendChild(lbl);
+                        node.appendChild(sub);
                     } else {
                         node = document.createElement('button');
                         node.type = 'button';
-                        node.className = `vctrl vbtn ${ctrl.variant || ''}`;
+                        const shapeCls = (ctrl.shape === 'pill' || ctrl.variant === 'pill') ? 'pill' : '';
+                        const varCls = (ctrl.variant && ctrl.variant !== 'default' && ctrl.variant !== 'pill') ? ctrl.variant : '';
+                        node.className = `vctrl vbtn ${varCls} ${shapeCls}`.trim();
+                        if (state.toggledControls && state.toggledControls.has(ctrl.id)) {
+                            node.classList.add('toggled');
+                        }
                         const lbl = document.createElement('span');
                         lbl.className = 'vbtn-label';
                         lbl.textContent = ctrl.label;
                         const sub = document.createElement('span');
                         sub.className = 'vbtn-key';
-                        sub.textContent = formatBindShort(ctrl.bind);
+                        const trigTag = ctrl.trigger === 'toggle' ? ' ⟳' : (ctrl.trigger === 'tap' ? ' ⚡' : '');
+                        sub.textContent = `${formatBindShort(ctrl.bind)}${trigTag}`;
                         node.appendChild(lbl);
                         node.appendChild(sub);
                     }
@@ -7423,10 +8381,39 @@
             }
 
             function selectCustomizerControl(ctrl) {
-                state.selectedCtrlId = ctrl.id;
+                state.selectedCtrlId = ctrl ? ctrl.id : null;
+                if (!ctrl) {
+                    el.customizerSelectedName.textContent = 'Tap a button/stick';
+                    if (el.customizerLabelInput) {
+                        el.customizerLabelInput.value = '';
+                        el.customizerLabelInput.disabled = true;
+                    }
+                    if (el.btnDeleteControl) el.btnDeleteControl.disabled = true;
+                    if (el.selCtrlTrigger) el.selCtrlTrigger.disabled = true;
+                    if (el.btnCtrlShape) el.btnCtrlShape.disabled = true;
+                    el.btnCustomizerRebind.disabled = true;
+                    el.btnCustomizerRebind.style.opacity = '0.45';
+                    document.querySelectorAll('.vctrl').forEach((n) => n.classList.remove('selected'));
+                    return;
+                }
                 el.customizerSelectedName.textContent = ctrl.label;
                 el.customizerScaleSlider.value = String(ctrl.scale || 1);
                 el.customizerOpacitySlider.value = String(ctrl.opacity || 0.8);
+                if (el.customizerLabelInput) {
+                    el.customizerLabelInput.disabled = false;
+                    el.customizerLabelInput.value = ctrl.label || '';
+                }
+                if (el.btnDeleteControl) el.btnDeleteControl.disabled = false;
+                if (el.selCtrlTrigger) {
+                    el.selCtrlTrigger.disabled = ctrl.kind !== 'btn';
+                    el.selCtrlTrigger.value = ctrl.trigger || 'hold';
+                }
+                if (el.btnCtrlShape) {
+                    const isShapeable = ctrl.kind === 'btn' || ctrl.kind === 'radial';
+                    el.btnCtrlShape.disabled = !isShapeable;
+                    const isPill = ctrl.shape === 'pill' || ctrl.variant === 'pill';
+                    el.btnCtrlShape.textContent = isPill ? 'Shape: Pill' : 'Shape: Circle';
+                }
                 el.btnCustomizerRebind.style.display = 'inline-flex';
                 el.btnCustomizerRebind.disabled = ctrl.kind !== 'btn';
                 el.btnCustomizerRebind.style.opacity = ctrl.kind === 'btn' ? '1' : '0.45';
@@ -7435,11 +8422,103 @@
                 });
             }
 
+            function openRadialWheelOverlay(ctrl) {
+                if (!el.radialWheelOverlay) return [];
+                const slices = (Array.isArray(ctrl.slices) && ctrl.slices.length >= 2) ? ctrl.slices.slice(0, 8) : [
+                    { label: 'Slot 1', bind: 'key:1', trigger: 'tap' },
+                    { label: 'Slot 2', bind: 'key:2', trigger: 'tap' },
+                    { label: 'Slot 3', bind: 'key:3', trigger: 'tap' },
+                    { label: 'Bag', bind: 'key:tab', trigger: 'tap' },
+                    { label: 'Chat', bind: 'key:slash', trigger: 'tap' },
+                    { label: 'Emote', bind: 'key:period', trigger: 'tap' }
+                ];
+                el.radialWheelOverlay.innerHTML = '';
+                const center = document.createElement('div');
+                center.className = 'radial-wheel-center cancel-active';
+                center.textContent = 'Cancel';
+                el.radialWheelOverlay.appendChild(center);
+
+                const count = slices.length;
+                const radiusPx = 86;
+                const cx = 124;
+                const cy = 124;
+                slices.forEach((slice, idx) => {
+                    const angle = (idx / count) * Math.PI * 2 - (Math.PI / 2);
+                    const sx = cx + Math.cos(angle) * radiusPx;
+                    const sy = cy + Math.sin(angle) * radiusPx;
+                    const chip = document.createElement('div');
+                    chip.className = 'radial-slice-chip';
+                    chip.dataset.sliceIndex = String(idx);
+                    chip.style.left = `${sx.toFixed(1)}px`;
+                    chip.style.top = `${sy.toFixed(1)}px`;
+                    const lbl = document.createElement('span');
+                    lbl.className = 'radial-slice-label';
+                    lbl.textContent = slice.label;
+                    const bnd = document.createElement('span');
+                    bnd.className = 'radial-slice-bind';
+                    bnd.textContent = formatBindShort(slice.bind);
+                    chip.appendChild(lbl);
+                    chip.appendChild(bnd);
+                    el.radialWheelOverlay.appendChild(chip);
+                });
+                el.radialWheelOverlay.classList.add('open');
+                return slices;
+            }
+
+            function updateRadialWheelFromPointer(info, clientX, clientY) {
+                if (!el.radialWheelOverlay) return;
+                const dx = clientX - info.startX;
+                const dy = clientY - info.startY;
+                const dist = Math.hypot(dx, dy);
+                const centerEl = el.radialWheelOverlay.querySelector('.radial-wheel-center');
+                const chips = el.radialWheelOverlay.querySelectorAll('.radial-slice-chip');
+
+                if (dist <= 26) {
+                    info.activeSlice = -1;
+                    if (centerEl) centerEl.classList.add('cancel-active');
+                    chips.forEach((c) => c.classList.remove('active'));
+                    return;
+                }
+
+                const count = info.slices.length;
+                const span = (Math.PI * 2) / count;
+                const rawAngle = Math.atan2(dy, dx);
+                const normAngle = (rawAngle + (Math.PI / 2) + (span / 2) + (Math.PI * 2)) % (Math.PI * 2);
+                const idx = Math.floor(normAngle / span) % count;
+                info.activeSlice = idx;
+                if (centerEl) centerEl.classList.remove('cancel-active');
+                chips.forEach((c, ci) => c.classList.toggle('active', ci === idx));
+            }
+
+            function closeRadialWheelOverlay(executeSlice, info) {
+                if (el.radialWheelOverlay) {
+                    el.radialWheelOverlay.classList.remove('open');
+                    el.radialWheelOverlay.innerHTML = '';
+                }
+                if (executeSlice && info && info.activeSlice >= 0 && info.slices[info.activeSlice]) {
+                    const slice = info.slices[info.activeSlice];
+                    triggerTapBinding(slice.bind, 45);
+                    if (navigator.vibrate) navigator.vibrate(14);
+                }
+            }
+
+            function clearSprintLock() {
+                if (!state.sprintLocked) return;
+                state.sprintLocked = false;
+                releaseVirtualKey('w', 'stick:sprintlock');
+                releaseVirtualKey('shift', 'stick:sprintlock');
+                document.querySelectorAll('.vstick-base.sprint-locked').forEach((n) => n.classList.remove('sprint-locked'));
+                document.querySelectorAll('.vstick-knob').forEach((n) => {
+                    n.textContent = 'MOVE';
+                });
+            }
+
             function bindControlPointerHandlers(node, ctrl) {
                 node.addEventListener('pointerdown', (e) => {
                     if (!state.sessionActive) return;
                     e.preventDefault();
                     e.stopPropagation();
+                    resetGhostIdleTimer();
                     try { node.setPointerCapture(e.pointerId); } catch (_err) {}
 
                     if (state.editLayoutMode) {
@@ -7457,6 +8536,7 @@
                     }
 
                     if (ctrl.kind === 'stick') {
+                        clearSprintLock();
                         const rect = node.getBoundingClientRect();
                         const cx = rect.left + rect.width / 2;
                         const cy = rect.top + rect.height / 2;
@@ -7481,15 +8561,48 @@
                             activeDirs: new Set()
                         });
                         updateDpadFromPointer(activePointers.get(e.pointerId), e.clientX, e.clientY);
-                    } else {
+                    } else if (ctrl.kind === 'radial') {
                         node.classList.add('pressed');
                         if (navigator.vibrate) navigator.vibrate(10);
+                        const slices = openRadialWheelOverlay(ctrl);
                         activePointers.set(e.pointerId, {
-                            role: 'button',
+                            role: 'radial',
                             ctrl,
-                            node
+                            node,
+                            slices,
+                            startX: e.clientX,
+                            startY: e.clientY,
+                            activeSlice: -1
                         });
-                        pressBinding(ctrl.bind, `btn:${e.pointerId}`);
+                    } else {
+                        const trig = ctrl.trigger || 'hold';
+                        if (navigator.vibrate) navigator.vibrate(10);
+                        if (trig === 'toggle') {
+                            if (state.toggledControls.has(ctrl.id)) {
+                                const entry = state.toggledControls.get(ctrl.id);
+                                state.toggledControls.delete(ctrl.id);
+                                releaseBinding(entry.bind, entry.sourceId);
+                                node.classList.remove('toggled');
+                            } else {
+                                const srcId = `toggle:${ctrl.id}`;
+                                pressBinding(ctrl.bind, srcId);
+                                state.toggledControls.set(ctrl.id, { bind: ctrl.bind, sourceId: srcId });
+                                node.classList.add('toggled');
+                            }
+                            activePointers.set(e.pointerId, { role: 'button_noop', ctrl, node });
+                        } else if (trig === 'tap') {
+                            node.classList.add('pressed');
+                            triggerTapBinding(ctrl.bind, 45);
+                            activePointers.set(e.pointerId, { role: 'button_tap', ctrl, node });
+                        } else {
+                            node.classList.add('pressed');
+                            activePointers.set(e.pointerId, {
+                                role: 'button',
+                                ctrl,
+                                node
+                            });
+                            pressBinding(ctrl.bind, `btn:${e.pointerId}`);
+                        }
                     }
                 });
 
@@ -7497,6 +8610,7 @@
                     const info = activePointers.get(e.pointerId);
                     if (!info) return;
                     e.preventDefault();
+                    e.stopPropagation();
                     if (info.role === 'edit_drag') {
                         const stageRect = el.gameOverlay.getBoundingClientRect();
                         if (stageRect.width > 0 && stageRect.height > 0) {
@@ -7511,6 +8625,8 @@
                         updateStickFromPointer(info, e.clientX, e.clientY);
                     } else if (info.role === 'dpad') {
                         updateDpadFromPointer(info, e.clientX, e.clientY);
+                    } else if (info.role === 'radial') {
+                        updateRadialWheelFromPointer(info, e.clientX, e.clientY);
                     }
                 });
 
@@ -7518,6 +8634,8 @@
                     const info = activePointers.get(e.pointerId);
                     if (!info) return;
                     activePointers.delete(e.pointerId);
+                    e.preventDefault();
+                    e.stopPropagation();
                     try { node.releasePointerCapture(e.pointerId); } catch (_err) {}
 
                     if (info.role === 'edit_drag') {
@@ -7526,6 +8644,13 @@
                         releaseStickPointer(info, e.pointerId);
                     } else if (info.role === 'dpad') {
                         releaseDpadPointer(info, e.pointerId);
+                    } else if (info.role === 'radial') {
+                        info.node.classList.remove('pressed');
+                        closeRadialWheelOverlay(e.type === 'pointerup', info);
+                    } else if (info.role === 'button_tap') {
+                        info.node.classList.remove('pressed');
+                    } else if (info.role === 'button_noop') {
+                        // Toggle already handled on pointerdown
                     } else if (info.role === 'button') {
                         info.node.classList.remove('pressed');
                         releaseBinding(info.ctrl.bind, `btn:${e.pointerId}`);
@@ -7544,9 +8669,12 @@
             el.zoneLeftStick.addEventListener('pointerdown', (e) => {
                 if (!state.sessionActive || state.editLayoutMode || state.activePreset === 'desktop') return;
                 e.preventDefault();
+                e.stopPropagation();
+                resetGhostIdleTimer();
+                clearSprintLock();
                 try { el.zoneLeftStick.setPointerCapture(e.pointerId); } catch (_err) {}
 
-                const stickNode = el.gameControlsLayer.querySelector('[data-ctrl-id="wasd_stick"]');
+                const stickNode = el.gameControlsLayer.querySelector('[data-ctrl-id="wasd_stick"]') || el.gameControlsLayer.querySelector('.vstick-base');
                 const radius = stickNode ? Math.max(40, (stickNode.getBoundingClientRect().width || 124) / 2) : 58;
                 const stageRect = el.gameOverlay.getBoundingClientRect();
                 if (stickNode && stageRect.width > 0 && stageRect.height > 0) {
@@ -7573,6 +8701,7 @@
                 const info = activePointers.get(e.pointerId);
                 if (!info || info.role !== 'stick') return;
                 e.preventDefault();
+                e.stopPropagation();
                 updateStickFromPointer(info, e.clientX, e.clientY);
             });
 
@@ -7580,10 +8709,13 @@
                 const info = activePointers.get(e.pointerId);
                 if (!info || info.role !== 'stick') return;
                 activePointers.delete(e.pointerId);
+                e.preventDefault();
+                e.stopPropagation();
                 try { el.zoneLeftStick.releasePointerCapture(e.pointerId); } catch (_err) {}
                 releaseStickPointer(info, e.pointerId);
                 if (info.floating && info.node) {
-                    const defCtrl = state.activeLayoutControls.find((c) => c.id === 'wasd_stick');
+                    const stickId = info.node.dataset ? info.node.dataset.ctrlId : 'wasd_stick';
+                    const defCtrl = state.activeLayoutControls.find((c) => c.id === stickId) || state.activeLayoutControls.find((c) => c.kind === 'stick');
                     if (defCtrl) {
                         info.node.style.left = `${defCtrl.xPct}%`;
                         info.node.style.top = `${defCtrl.yPct}%`;
@@ -7593,10 +8725,12 @@
             el.zoneLeftStick.addEventListener('pointerup', finishFloatingStick);
             el.zoneLeftStick.addEventListener('pointercancel', finishFloatingStick);
 
-            // Right-half relative camera/aim look pad (quick stationary tap sends 1:1 Direct Touch click)
+            // Right-half relative camera/aim look pad (Direct Look or Hold-RMB Drag Look; quick stationary tap sends 1:1 Direct Touch click)
             el.zoneRightLook.addEventListener('pointerdown', (e) => {
                 if (!state.sessionActive || state.editLayoutMode || state.activePreset === 'desktop') return;
                 e.preventDefault();
+                e.stopPropagation();
+                resetGhostIdleTimer();
                 try { el.zoneRightLook.setPointerCapture(e.pointerId); } catch (_err) {}
                 activePointers.set(e.pointerId, {
                     role: 'look',
@@ -7604,6 +8738,7 @@
                     startY: e.clientY,
                     startTime: performance.now(),
                     moved: false,
+                    rmbHeld: false,
                     lastX: e.clientX,
                     lastY: e.clientY
                 });
@@ -7613,12 +8748,18 @@
                 const info = activePointers.get(e.pointerId);
                 if (!info || info.role !== 'look') return;
                 e.preventDefault();
-                if (Math.hypot(e.clientX - info.startX, e.clientY - info.startY) > 10) {
+                e.stopPropagation();
+                if (Math.hypot(e.clientX - info.startX, e.clientY - info.startY) > 6) {
                     info.moved = true;
+                    if (state.cameraMode === 'hold_rmb' && !info.rmbHeld) {
+                        info.rmbHeld = true;
+                        acquireVirtualMouse('right', `look:${e.pointerId}`);
+                    }
                 }
-                const sens = state.activePreset === 'fps' ? state.fpsSensitivity : 1.35;
-                const rawDx = (e.clientX - info.lastX) * sens;
-                const rawDy = (e.clientY - info.lastY) * sens;
+                const sx = clamp(Number(state.activePreset === 'fps' ? state.fpsSensitivity : state.sensX) || 1.2, 0.4, 3.5);
+                const sy = clamp(Number(state.activePreset === 'fps' ? state.fpsSensitivity : state.sensY) || 1.2, 0.4, 3.5);
+                const rawDx = (e.clientX - info.lastX) * sx;
+                const rawDy = (e.clientY - info.lastY) * sy;
                 info.lastX = e.clientX;
                 info.lastY = e.clientY;
 
@@ -7637,11 +8778,17 @@
                 const info = activePointers.get(e.pointerId);
                 if (!info || info.role !== 'look') return;
                 activePointers.delete(e.pointerId);
+                e.preventDefault();
+                e.stopPropagation();
                 try { el.zoneRightLook.releasePointerCapture(e.pointerId); } catch (_err) {}
+                if (info.rmbHeld) {
+                    info.rmbHeld = false;
+                    releaseVirtualMouse('right', `look:${e.pointerId}`);
+                }
                 if (e.type === 'pointerup') {
                     const dist = Math.hypot(e.clientX - info.startX, e.clientY - info.startY);
                     const dur = performance.now() - info.startTime;
-                    if (!info.moved && dist <= 14 && dur < 280) {
+                    if (!info.moved && dist <= 10 && dur < 260) {
                         const coords = clientToNormalized(e.clientX, e.clientY);
                         sendClickAt('left', coords.x, coords.y);
                         triggerRipple(e.clientX, e.clientY, false);
@@ -7686,12 +8833,30 @@
                 });
                 info.activeDirs = nextDirs;
 
+                // Dragging straight up past 205% immediately (or >125% held >=250ms) engages Sprint Lock (W + Shift latched)
+                const straightUpDeep = dy < 0 && Math.abs(dx) <= Math.abs(dy) * 0.55;
+                if (straightUpDeep && normDist > 1.25) {
+                    const nowTs = performance.now();
+                    if (!info.sprintLockEnterAt) info.sprintLockEnterAt = nowTs;
+                    const heldMs = nowTs - info.sprintLockEnterAt;
+                    if (!state.sprintLocked && (normDist > 2.05 || heldMs >= 250)) {
+                        state.sprintLocked = true;
+                        acquireVirtualKey('w', 'stick:sprintlock');
+                        acquireVirtualKey('shift', 'stick:sprintlock');
+                        if (info.node) info.node.classList.add('sprint-locked');
+                        if (info.knob) info.knob.textContent = 'LOCKED';
+                        showToast('Sprint Lock ON', 'info', 1200);
+                    }
+                } else {
+                    info.sprintLockEnterAt = 0;
+                }
+
                 // Outer ring > 80% radius auto-holds Shift sprint
                 const wantSprint = normDist > 0.80;
                 if (wantSprint !== info.sprinting) {
                     info.sprinting = wantSprint;
                     if (info.node) info.node.classList.toggle('sprinting', wantSprint);
-                    if (info.knob) info.knob.textContent = wantSprint ? 'SPRINT' : 'MOVE';
+                    if (info.knob) info.knob.textContent = state.sprintLocked ? 'LOCKED' : (wantSprint ? 'SPRINT' : 'MOVE');
                     if (wantSprint) {
                         acquireVirtualKey('shift', srcId);
                     } else {
@@ -7711,7 +8876,7 @@
                 if (info.node) info.node.classList.remove('sprinting');
                 if (info.knob) {
                     info.knob.style.transform = 'translate3d(0px, 0px, 0)';
-                    info.knob.textContent = 'MOVE';
+                    info.knob.textContent = state.sprintLocked ? 'LOCKED' : 'MOVE';
                 }
             }
 
@@ -7936,7 +9101,7 @@
 
             function _shouldIgnoreStageTouch(target) {
                 if (!target || typeof target.closest !== 'function') return false;
-                return Boolean(target.closest('.vctrl, #zone-left-stick, #zone-right-look, #session-top-hud, #session-dock-wrap, #fps-sens-panel, #customizer-toolbar, #mobile-kbd-bar, #virtual-laptop-kbd, #btn-fab-keyboard, #btn-hud-mini-kbd, #btn-hud-mini-options, #btn-session-options, #session-menu-sheet, #btn-hud-laptop-kbd, #btn-dock-laptop-kbd'));
+                return Boolean(target.closest('.vctrl, #zone-left-stick, #zone-right-look, #radial-wheel-overlay, #btn-camera-mode-toggle, #session-top-hud, #session-dock-wrap, #fps-sens-panel, #gyro-status-pill, #customizer-toolbar, #mobile-kbd-bar, #virtual-laptop-kbd, #btn-fab-keyboard, #btn-hud-mini-kbd, #btn-hud-mini-options, #btn-hud-mini-game, #btn-session-options, #session-menu-sheet, #btn-hud-laptop-kbd, #btn-dock-laptop-kbd, #rebind-modal, #subprofile-modal, #profile-json-modal'));
             }
 
             el.viewportStage.addEventListener('touchstart', (e) => {
@@ -8465,6 +9630,13 @@
             window.addEventListener('keydown', (e) => {
                 // Rebind modal key capture
                 if (el.rebindModal.classList.contains('open') && state.rebindCtrlId) {
+                    if (document.activeElement === el.rebindCustomInput) {
+                        if (e.key === 'Enter' && el.btnRebindCustomApply) {
+                            e.preventDefault();
+                            el.btnRebindCustomApply.click();
+                        }
+                        return;
+                    }
                     e.preventDefault();
                     e.stopPropagation();
                     const raw = e.key === ' ' ? 'space' : e.key.toLowerCase();
@@ -8475,7 +9647,12 @@
                 }
 
                 if (!state.sessionActive || !el.viewSession.classList.contains('active')) return;
-                if (el.clipboardModal.classList.contains('open') || el.approvalModal.classList.contains('open')) return;
+                if (
+                    el.clipboardModal.classList.contains('open')
+                    || el.approvalModal.classList.contains('open')
+                    || (el.subprofileModal && el.subprofileModal.classList.contains('open'))
+                    || (el.profileJsonModal && el.profileJsonModal.classList.contains('open'))
+                ) return;
                 if (document.activeElement === el.mobileKbdInput) return;
                 if (document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
 
@@ -9193,8 +10370,52 @@
             }
 
             // =========================================================
-            // OVERLAY CUSTOMIZER ACTIONS
+            // OVERLAY CUSTOMIZER ACTIONS & MODULAR BUILDER
             // =========================================================
+            function stopOverlayLeak(node) {
+                if (!node) return;
+                ['pointerdown', 'mousedown', 'touchstart', 'click'].forEach((evtName) => {
+                    node.addEventListener(evtName, (e) => e.stopPropagation(), { passive: true });
+                });
+            }
+            [
+                el.customizerToolbar,
+                el.radialWheelOverlay,
+                el.btnCameraModeToggle,
+                el.fpsSensPanel,
+                el.gyroStatusPill,
+                el.btnHudMiniGame,
+                el.sessionTopHud
+            ].forEach(stopOverlayLeak);
+
+            function parseCustomBindInput(rawStr) {
+                const raw = String(rawStr || '').trim();
+                if (!raw) return '';
+                const normToken = (t) => {
+                    const s = String(t || '').trim().toLowerCase();
+                    if (!s) return '';
+                    if (s === 'lmb' || s === 'mouse:left') return 'mouse:left';
+                    if (s === 'rmb' || s === 'mouse:right') return 'mouse:right';
+                    if (s === 'mmb' || s === 'mouse:middle') return 'mouse:middle';
+                    if (s === 'ctrl') return 'control';
+                    if (s === 'esc') return 'escape';
+                    if (s === '/') return 'slash';
+                    if (s === '.') return 'period';
+                    if (s === ',') return 'comma';
+                    return s;
+                };
+                if (raw.startsWith('key:') || raw.startsWith('mouse:') || raw.startsWith('combo:')) {
+                    return raw.toLowerCase();
+                }
+                if (raw.includes('+')) {
+                    const parts = raw.split('+').map(normToken).filter(Boolean);
+                    return parts.length ? `combo:${parts.join('+')}` : '';
+                }
+                const single = normToken(raw);
+                if (!single) return '';
+                return single.startsWith('mouse:') ? single : `key:${single}`;
+            }
+
             function getSelectedControl() {
                 if (!state.selectedCtrlId && state.activeLayoutControls.length > 0) {
                     return state.activeLayoutControls[0];
@@ -9226,6 +10447,355 @@
                 });
             }
 
+            if (el.btnRebindCustomApply) {
+                el.btnRebindCustomApply.addEventListener('click', () => {
+                    const parsed = parseCustomBindInput(el.rebindCustomInput ? el.rebindCustomInput.value : '');
+                    if (!parsed) {
+                        showToast('Enter a key or combo like Shift+W', 'error', 1800);
+                        return;
+                    }
+                    applyRebindToSelected(parsed);
+                });
+            }
+
+            function addCustomControl(kind) {
+                const count = state.activeLayoutControls.length + 1;
+                const uid = `custom_${kind}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
+                let newCtrl;
+                if (kind === 'stick') {
+                    newCtrl = { id: uid, kind: 'stick', label: 'Move', sub: 'WASD + Shift', xPct: 18, yPct: 68, scale: 1, opacity: 0.82 };
+                } else if (kind === 'dpad') {
+                    newCtrl = { id: uid, kind: 'dpad', label: 'D-Pad', xPct: 20, yPct: 66, scale: 1, opacity: 0.84 };
+                } else if (kind === 'radial') {
+                    newCtrl = {
+                        id: uid, kind: 'radial', label: `Wheel ${count}`, shape: 'circle', xPct: 54, yPct: 76, scale: 0.94, opacity: 0.82,
+                        slices: [
+                            { label: 'Slot 1', bind: 'key:1', trigger: 'tap' },
+                            { label: 'Slot 2', bind: 'key:2', trigger: 'tap' },
+                            { label: 'Slot 3', bind: 'key:3', trigger: 'tap' },
+                            { label: 'Bag', bind: 'key:tab', trigger: 'tap' },
+                            { label: 'Chat', bind: 'key:slash', trigger: 'tap' },
+                            { label: 'Esc', bind: 'key:escape', trigger: 'tap' }
+                        ]
+                    };
+                } else {
+                    newCtrl = { id: uid, kind: 'btn', label: `Btn ${count}`, bind: 'key:e', trigger: 'hold', shape: 'circle', variant: 'default', xPct: 50, yPct: 52, scale: 1, opacity: 0.84 };
+                }
+                state.activeLayoutControls.push(newCtrl);
+                saveActiveProfileControls();
+                updatePresetUI();
+                selectCustomizerControl(newCtrl);
+                showToast(`Added ${newCtrl.label}`, 'success', 1400);
+            }
+
+            if (el.btnAddBtn) el.btnAddBtn.addEventListener('click', () => addCustomControl('btn'));
+            if (el.btnAddStick) el.btnAddStick.addEventListener('click', () => addCustomControl('stick'));
+            if (el.btnAddDpad) el.btnAddDpad.addEventListener('click', () => addCustomControl('dpad'));
+            if (el.btnAddWheel) el.btnAddWheel.addEventListener('click', () => addCustomControl('radial'));
+
+            if (el.btnDeleteControl) {
+                el.btnDeleteControl.addEventListener('click', () => {
+                    const ctrl = getSelectedControl();
+                    if (!ctrl) return;
+                    state.activeLayoutControls = state.activeLayoutControls.filter((c) => c.id !== ctrl.id);
+                    const nextCtrl = state.activeLayoutControls[0] || null;
+                    state.selectedCtrlId = nextCtrl ? nextCtrl.id : null;
+                    saveActiveProfileControls();
+                    updatePresetUI();
+                    selectCustomizerControl(nextCtrl);
+                    showToast(`Deleted ${ctrl.label}`, 'info', 1400);
+                });
+            }
+
+            if (el.customizerLabelInput) {
+                el.customizerLabelInput.addEventListener('input', () => {
+                    const ctrl = getSelectedControl();
+                    if (!ctrl) return;
+                    ctrl.label = el.customizerLabelInput.value.slice(0, 20) || 'Btn';
+                    el.customizerSelectedName.textContent = ctrl.label;
+                    const node = el.gameControlsLayer.querySelector(`[data-ctrl-id="${ctrl.id}"]`);
+                    const lblNode = node && node.querySelector('.vbtn-label');
+                    if (lblNode) lblNode.textContent = ctrl.label;
+                    saveActiveProfileControls();
+                });
+            }
+
+            if (el.selCtrlTrigger) {
+                el.selCtrlTrigger.addEventListener('change', () => {
+                    const ctrl = getSelectedControl();
+                    if (!ctrl || ctrl.kind !== 'btn') return;
+                    ctrl.trigger = ['hold', 'toggle', 'tap'].includes(el.selCtrlTrigger.value) ? el.selCtrlTrigger.value : 'hold';
+                    saveActiveProfileControls();
+                    renderGameControls();
+                    selectCustomizerControl(ctrl);
+                });
+            }
+
+            if (el.btnCtrlShape) {
+                el.btnCtrlShape.addEventListener('click', () => {
+                    const ctrl = getSelectedControl();
+                    if (!ctrl || (ctrl.kind !== 'btn' && ctrl.kind !== 'radial')) return;
+                    const isPill = ctrl.shape === 'pill' || ctrl.variant === 'pill';
+                    ctrl.shape = isPill ? 'circle' : 'pill';
+                    if (ctrl.kind === 'btn') {
+                        if (ctrl.shape === 'pill' && (!ctrl.variant || ctrl.variant === 'default')) {
+                            ctrl.variant = 'pill';
+                        } else if (ctrl.shape === 'circle' && ctrl.variant === 'pill') {
+                            ctrl.variant = 'default';
+                        }
+                    }
+                    saveActiveProfileControls();
+                    renderGameControls();
+                    selectCustomizerControl(ctrl);
+                });
+            }
+
+            function setCameraMode(nextMode, announce = false) {
+                const mode = nextMode === 'hold_rmb' ? 'hold_rmb' : 'direct';
+                if (state.cameraMode !== mode) {
+                    releaseAllInputs(true);
+                }
+                state.cameraMode = mode;
+                saveActiveProfileControls();
+                updatePresetUI();
+                if (announce) {
+                    showToast(mode === 'hold_rmb' ? 'Camera: Hold-RMB Drag Look' : 'Camera: Direct Look', 'info', 1600);
+                }
+            }
+
+            if (el.btnCameraModeToggle) {
+                el.btnCameraModeToggle.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    setCameraMode(state.cameraMode === 'hold_rmb' ? 'direct' : 'hold_rmb', true);
+                });
+            }
+
+            if (el.selCameraMode) {
+                el.selCameraMode.addEventListener('change', () => {
+                    setCameraMode(el.selCameraMode.value, true);
+                });
+            }
+
+            if (el.customizerSensX) {
+                el.customizerSensX.addEventListener('input', () => {
+                    const v = clamp(Number(el.customizerSensX.value) || 1.2, 0.4, 3.5);
+                    state.sensX = v;
+                    if (state.activePreset === 'fps') {
+                        state.fpsSensitivity = v;
+                        persistGameSettings();
+                    }
+                    if (el.customizerSensXVal) el.customizerSensXVal.textContent = `${v.toFixed(1)}x`;
+                    saveActiveProfileControls();
+                });
+            }
+
+            if (el.customizerSensY) {
+                el.customizerSensY.addEventListener('input', () => {
+                    const v = clamp(Number(el.customizerSensY.value) || 1.2, 0.4, 3.5);
+                    state.sensY = v;
+                    if (el.customizerSensYVal) el.customizerSensYVal.textContent = `${v.toFixed(1)}x`;
+                    saveActiveProfileControls();
+                });
+            }
+
+            if (el.toggleGhostIdle) {
+                el.toggleGhostIdle.addEventListener('change', () => {
+                    state.ghostIdleEnabled = Boolean(el.toggleGhostIdle.checked);
+                    saveActiveProfileControls();
+                    resetGhostIdleTimer();
+                });
+            }
+
+            // Sub-Profile Management
+            let subProfileModalMode = 'new';
+            if (el.selSubprofile) {
+                el.selSubprofile.addEventListener('change', () => {
+                    const store = loadAllLayoutProfilesV2();
+                    const bucket = ensureBucketInV2(store, getProfileBucketKey());
+                    const chosen = el.selSubprofile.value;
+                    if (bucket.subProfiles[chosen]) {
+                        bucket.activeSubProfile = chosen;
+                        localStorage.setItem(LAYOUT_PROFILES_V2_KEY, JSON.stringify(store));
+                        loadActiveProfileControls();
+                        updatePresetUI();
+                        const first = getSelectedControl();
+                        if (first) selectCustomizerControl(first);
+                    }
+                });
+            }
+
+            if (el.btnNewSubprofile) {
+                el.btnNewSubprofile.addEventListener('click', () => {
+                    subProfileModalMode = 'new';
+                    if (el.subprofileModalTitle) el.subprofileModalTitle.textContent = 'New Sub-Profile';
+                    if (el.subprofileNameInput) el.subprofileNameInput.value = '';
+                    if (el.subprofileModal) el.subprofileModal.classList.add('open');
+                    setTimeout(() => el.subprofileNameInput && el.subprofileNameInput.focus(), 40);
+                });
+            }
+
+            if (el.btnRenameSubprofile) {
+                el.btnRenameSubprofile.addEventListener('click', () => {
+                    subProfileModalMode = 'rename';
+                    if (el.subprofileModalTitle) el.subprofileModalTitle.textContent = 'Rename Sub-Profile';
+                    if (el.subprofileNameInput) el.subprofileNameInput.value = state.activeSubProfileName || 'Default';
+                    if (el.subprofileModal) el.subprofileModal.classList.add('open');
+                    setTimeout(() => el.subprofileNameInput && el.subprofileNameInput.focus(), 40);
+                });
+            }
+
+            if (el.btnDelSubprofile) {
+                el.btnDelSubprofile.addEventListener('click', () => {
+                    const store = loadAllLayoutProfilesV2();
+                    const bucketKey = getProfileBucketKey();
+                    const bucket = ensureBucketInV2(store, bucketKey);
+                    const names = Object.keys(bucket.subProfiles);
+                    if (names.length <= 1) {
+                        showToast('Cannot delete the last sub-profile', 'error', 1800);
+                        return;
+                    }
+                    const oldName = state.activeSubProfileName;
+                    delete bucket.subProfiles[oldName];
+                    bucket.activeSubProfile = Object.keys(bucket.subProfiles)[0];
+                    localStorage.setItem(LAYOUT_PROFILES_V2_KEY, JSON.stringify(store));
+                    loadActiveProfileControls();
+                    updatePresetUI();
+                    showToast(`Deleted sub-profile "${oldName}"`, 'info', 1600);
+                });
+            }
+
+            if (el.btnConfirmSubprofile) {
+                el.btnConfirmSubprofile.addEventListener('click', () => {
+                    const rawName = (el.subprofileNameInput ? el.subprofileNameInput.value : '').trim().slice(0, 28);
+                    if (!rawName) {
+                        showToast('Enter a sub-profile name', 'error', 1600);
+                        return;
+                    }
+                    const store = loadAllLayoutProfilesV2();
+                    const bucketKey = getProfileBucketKey();
+                    const bucket = ensureBucketInV2(store, bucketKey);
+                    if (subProfileModalMode === 'new') {
+                        bucket.subProfiles[rawName] = {
+                            cameraMode: state.cameraMode,
+                            sensX: state.sensX,
+                            sensY: state.sensY,
+                            ghostIdleEnabled: state.ghostIdleEnabled,
+                            controls: state.activeLayoutControls.map((c, idx) => sanitizeControlItem(c, idx)).filter(Boolean)
+                        };
+                        bucket.activeSubProfile = rawName;
+                    } else {
+                        const oldName = state.activeSubProfileName || bucket.activeSubProfile;
+                        if (rawName !== oldName) {
+                            bucket.subProfiles[rawName] = bucket.subProfiles[oldName] || {
+                                cameraMode: state.cameraMode,
+                                sensX: state.sensX,
+                                sensY: state.sensY,
+                                ghostIdleEnabled: state.ghostIdleEnabled,
+                                controls: state.activeLayoutControls
+                            };
+                            delete bucket.subProfiles[oldName];
+                            bucket.activeSubProfile = rawName;
+                        }
+                    }
+                    localStorage.setItem(LAYOUT_PROFILES_V2_KEY, JSON.stringify(store));
+                    if (el.subprofileModal) el.subprofileModal.classList.remove('open');
+                    loadActiveProfileControls();
+                    updatePresetUI();
+                    showToast(`Sub-profile "${rawName}" active`, 'success', 1600);
+                });
+            }
+
+            if (el.btnCloseSubprofileModal) {
+                el.btnCloseSubprofileModal.addEventListener('click', () => el.subprofileModal && el.subprofileModal.classList.remove('open'));
+            }
+            if (el.subprofileModal) {
+                el.subprofileModal.addEventListener('click', (e) => {
+                    if (e.target === el.subprofileModal) el.subprofileModal.classList.remove('open');
+                });
+            }
+
+            // Export / Import Profile JSON
+            if (el.btnExportProfile) {
+                el.btnExportProfile.addEventListener('click', () => {
+                    const exportPayload = {
+                        schemaVersion: 2,
+                        preset: state.activePreset,
+                        subProfile: state.activeSubProfileName,
+                        cameraMode: state.cameraMode,
+                        sensX: state.sensX,
+                        sensY: state.sensY,
+                        ghostIdleEnabled: state.ghostIdleEnabled,
+                        controls: state.activeLayoutControls
+                    };
+                    if (el.profileJsonModalTitle) el.profileJsonModalTitle.textContent = 'Export Layout JSON';
+                    if (el.profileJsonTextarea) el.profileJsonTextarea.value = JSON.stringify(exportPayload, null, 2);
+                    if (el.btnApplyImportJson) el.btnApplyImportJson.style.display = 'none';
+                    if (el.btnCopyProfileJson) el.btnCopyProfileJson.style.display = 'inline-flex';
+                    if (el.profileJsonModal) el.profileJsonModal.classList.add('open');
+                });
+            }
+
+            if (el.btnImportProfile) {
+                el.btnImportProfile.addEventListener('click', () => {
+                    if (el.profileJsonModalTitle) el.profileJsonModalTitle.textContent = 'Import Layout JSON';
+                    if (el.profileJsonTextarea) el.profileJsonTextarea.value = '';
+                    if (el.btnApplyImportJson) el.btnApplyImportJson.style.display = 'inline-flex';
+                    if (el.btnCopyProfileJson) el.btnCopyProfileJson.style.display = 'none';
+                    if (el.profileJsonModal) el.profileJsonModal.classList.add('open');
+                    setTimeout(() => el.profileJsonTextarea && el.profileJsonTextarea.focus(), 40);
+                });
+            }
+
+            if (el.btnCopyProfileJson) {
+                el.btnCopyProfileJson.addEventListener('click', () => {
+                    if (el.profileJsonTextarea && el.profileJsonTextarea.value) {
+                        copyText(el.profileJsonTextarea.value, 'Copied layout JSON');
+                    }
+                });
+            }
+
+            if (el.btnApplyImportJson) {
+                el.btnApplyImportJson.addEventListener('click', () => {
+                    try {
+                        const raw = el.profileJsonTextarea ? el.profileJsonTextarea.value.trim() : '';
+                        const parsed = JSON.parse(raw);
+                        if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.controls)) {
+                            throw new Error('JSON must be an object with a controls array');
+                        }
+                        const sanitized = parsed.controls.slice(0, 32).map((c, idx) => sanitizeControlItem(c, idx)).filter(Boolean);
+                        if (parsed.cameraMode === 'hold_rmb' || parsed.cameraMode === 'direct') {
+                            state.cameraMode = parsed.cameraMode;
+                        }
+                        if (typeof parsed.sensX === 'number' && Number.isFinite(parsed.sensX)) {
+                            state.sensX = clamp(parsed.sensX, 0.4, 3.5);
+                        }
+                        if (typeof parsed.sensY === 'number' && Number.isFinite(parsed.sensY)) {
+                            state.sensY = clamp(parsed.sensY, 0.4, 3.5);
+                        }
+                        if (typeof parsed.ghostIdleEnabled === 'boolean') {
+                            state.ghostIdleEnabled = parsed.ghostIdleEnabled;
+                        }
+                        state.activeLayoutControls = sanitized;
+                        saveActiveProfileControls();
+                        if (el.profileJsonModal) el.profileJsonModal.classList.remove('open');
+                        updatePresetUI();
+                        if (sanitized[0]) selectCustomizerControl(sanitized[0]);
+                        showToast(`Imported ${sanitized.length} controls`, 'success', 2000);
+                    } catch (err) {
+                        showToast(`Invalid layout JSON: ${err.message}`, 'error', 2600);
+                    }
+                });
+            }
+
+            if (el.btnCloseProfileJsonModal) {
+                el.btnCloseProfileJsonModal.addEventListener('click', () => el.profileJsonModal && el.profileJsonModal.classList.remove('open'));
+            }
+            if (el.profileJsonModal) {
+                el.profileJsonModal.addEventListener('click', (e) => {
+                    if (e.target === el.profileJsonModal) el.profileJsonModal.classList.remove('open');
+                });
+            }
+
             el.btnEditLayout.addEventListener('click', () => {
                 state.editLayoutMode = !state.editLayoutMode;
                 let defaultCtrl = null;
@@ -9240,7 +10810,7 @@
                     }
                 }
                 updatePresetUI();
-                if (state.editLayoutMode && defaultCtrl) {
+                if (state.editLayoutMode) {
                     selectCustomizerControl(defaultCtrl);
                 }
             });
@@ -9255,7 +10825,7 @@
             el.customizerScaleSlider.addEventListener('input', () => {
                 const ctrl = getSelectedControl();
                 if (!ctrl) return;
-                ctrl.scale = Number(el.customizerScaleSlider.value) || 1;
+                ctrl.scale = clamp(Number(el.customizerScaleSlider.value) || 1, 0.6, 1.8);
                 const node = el.gameControlsLayer.querySelector(`[data-ctrl-id="${ctrl.id}"]`);
                 if (node) node.style.setProperty('--ctrl-scale', String(ctrl.scale));
                 saveActiveProfileControls();
@@ -9264,7 +10834,7 @@
             el.customizerOpacitySlider.addEventListener('input', () => {
                 const ctrl = getSelectedControl();
                 if (!ctrl) return;
-                ctrl.opacity = Number(el.customizerOpacitySlider.value) || 0.8;
+                ctrl.opacity = clamp(Number(el.customizerOpacitySlider.value) || 0.8, 0.15, 1.0);
                 const node = el.gameControlsLayer.querySelector(`[data-ctrl-id="${ctrl.id}"]`);
                 if (node) node.style.setProperty('--ctrl-opacity', String(ctrl.opacity));
                 saveActiveProfileControls();
@@ -9275,6 +10845,7 @@
                 if (!ctrl || ctrl.kind !== 'btn') return;
                 state.rebindCtrlId = ctrl.id;
                 el.rebindTargetDesc.textContent = `Rebinding "${ctrl.label}" (currently ${formatBindShort(ctrl.bind)}). Press any key or tap below:`;
+                if (el.rebindCustomInput) el.rebindCustomInput.value = '';
                 el.rebindModal.classList.add('open');
             });
 
@@ -9297,13 +10868,18 @@
             });
 
             el.btnCustomizerReset.addEventListener('click', () => {
+                const storeV2 = loadAllLayoutProfilesV2();
+                delete storeV2[getProfileBucketKey()];
+                try { localStorage.setItem(LAYOUT_PROFILES_V2_KEY, JSON.stringify(storeV2)); } catch (_err) {}
                 const profiles = loadAllLayoutProfiles();
                 delete profiles[getProfileKey()];
                 try { localStorage.setItem(LAYOUT_PROFILES_KEY, JSON.stringify(profiles)); } catch (_err) {}
                 loadActiveProfileControls();
-                renderGameControls();
+                updatePresetUI();
                 if (state.activeLayoutControls.length > 0) {
                     selectCustomizerControl(state.activeLayoutControls[0]);
+                } else {
+                    selectCustomizerControl(null);
                 }
                 showToast('Layout reset to defaults', 'info', 1800);
             });
@@ -9422,6 +10998,7 @@
                 el.btnHudMiniKbd.classList.add('visible');
                 if (el.btnHudMiniAudio) el.btnHudMiniAudio.classList.add('visible');
                 if (el.btnHudMiniOptions) el.btnHudMiniOptions.classList.add('visible');
+                if (el.btnHudMiniGame) el.btnHudMiniGame.classList.add('visible');
             });
 
             el.hudCollapsedPill.addEventListener('click', () => {
@@ -9431,10 +11008,28 @@
                 el.btnHudMiniKbd.classList.remove('visible');
                 if (el.btnHudMiniAudio) el.btnHudMiniAudio.classList.remove('visible');
                 if (el.btnHudMiniOptions) el.btnHudMiniOptions.classList.remove('visible');
+                if (el.btnHudMiniGame) el.btnHudMiniGame.classList.remove('visible');
             });
 
+            if (el.btnHudMiniGame) {
+                el.btnHudMiniGame.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    if (state.activePreset === 'desktop') {
+                        const target = (state.lastGamePreset && state.lastGamePreset !== 'desktop') ? state.lastGamePreset : 'roblox';
+                        state.userManuallyEnabledOverlay = true;
+                        setActivePreset(target, { toastMsg: `Game overlay ON (${PRESET_LABELS[target] || target})` });
+                    } else {
+                        state.lastGamePreset = state.activePreset;
+                        state.userManuallyEnabledOverlay = false;
+                        setActivePreset('desktop', { toastMsg: 'Game overlay OFF (Desktop)' });
+                    }
+                });
+            }
+
             el.optPreset.addEventListener('change', () => {
-                setActivePreset(el.optPreset.value, { toastMsg: `Preset: ${PRESET_LABELS[el.optPreset.value] || el.optPreset.value}` });
+                const chosen = el.optPreset.value;
+                state.userManuallyEnabledOverlay = (chosen !== 'desktop');
+                setActivePreset(chosen, { toastMsg: `Preset: ${PRESET_LABELS[chosen] || chosen}` });
             });
 
             el.btnPresetLock.addEventListener('click', () => {
@@ -9451,9 +11046,17 @@
             el.btnGyroToggle.addEventListener('click', toggleGyro);
 
             el.fpsSensSlider.addEventListener('input', () => {
-                state.fpsSensitivity = Number(el.fpsSensSlider.value) || 1.2;
-                el.fpsSensValue.textContent = `${state.fpsSensitivity.toFixed(1)}x`;
+                const v = clamp(Number(el.fpsSensSlider.value) || 1.2, 0.4, 3.5);
+                state.fpsSensitivity = v;
+                state.sensX = v;
+                state.sensY = v;
+                el.fpsSensValue.textContent = `${v.toFixed(1)}x`;
+                if (el.customizerSensX) el.customizerSensX.value = String(v);
+                if (el.customizerSensXVal) el.customizerSensXVal.textContent = `${v.toFixed(1)}x`;
+                if (el.customizerSensY) el.customizerSensY.value = String(v);
+                if (el.customizerSensYVal) el.customizerSensYVal.textContent = `${v.toFixed(1)}x`;
                 persistGameSettings();
+                saveActiveProfileControls();
             });
 
             el.optQuality.addEventListener('change', () => {
@@ -9479,6 +11082,7 @@
                     resolution,
                     target_fps: targetFps,
                     max_bitrate_mbps: bitrateMbps,
+                    auto_scale_resolution: Boolean(state.autoScaleResolution),
                 };
                 let matchDims = null;
                 if (resolution === 'match_client') {
@@ -9494,6 +11098,7 @@
                     state.lastMatchClientHeight = 0;
                 }
                 sendControl(payload);
+                updateRenderedFpsHud(getMeasuredRenderFps(), true);
                 if (el.statBitrate) {
                     el.statBitrate.textContent = `${bitrateMbps} Mbps`;
                 }
@@ -9523,9 +11128,35 @@
                 }, 200);
             }
 
-            [el.optStreamMode, el.optResolution, el.optTargetFps, el.optBitrate].forEach((sel) => {
-                if (sel) sel.addEventListener('change', () => sendStreamConfig());
-            });
+            if (el.optStreamMode) el.optStreamMode.addEventListener('change', () => sendStreamConfig());
+            if (el.optResolution) {
+                el.optResolution.addEventListener('change', () => {
+                    state.userPinnedResolution = true;
+                    sendStreamConfig();
+                });
+            }
+            if (el.optTargetFps) {
+                el.optTargetFps.addEventListener('change', () => {
+                    state.userPinnedFps = true;
+                    sendStreamConfig();
+                });
+            }
+            if (el.optBitrate) el.optBitrate.addEventListener('change', () => sendStreamConfig());
+            if (el.toggleAutoScaleRes) {
+                el.toggleAutoScaleRes.checked = Boolean(state.autoScaleResolution);
+                el.toggleAutoScaleRes.addEventListener('change', () => {
+                    state.autoScaleResolution = Boolean(el.toggleAutoScaleRes.checked);
+                    try { localStorage.setItem(AUTO_SCALE_RES_KEY, state.autoScaleResolution ? 'true' : 'false'); } catch (_err) {}
+                    if (state.sessionActive && state.authenticated) {
+                        sendStreamConfig({ silent: true });
+                    }
+                    showToast(
+                        state.autoScaleResolution ? 'Auto-Scale Resolution enabled' : 'Auto-Scale Resolution locked OFF',
+                        'info',
+                        1600
+                    );
+                });
+            }
 
             function _toggleMobileKeyboardFromButton() {
                 if (state.kbdActive) {
@@ -9793,6 +11424,9 @@
                         : (state.viewerInputLocked ? '🔒 View-Only: ON' : '🔓 View-Only: OFF');
                     el.btnSheetViewOnly.classList.toggle('active', lockedAny);
                 }
+                if (el.toggleAutoScaleRes) {
+                    el.toggleAutoScaleRes.checked = Boolean(state.autoScaleResolution);
+                }
             }
 
             function openSessionMenuSheet() {
@@ -10020,6 +11654,9 @@
             });
 
             el.viewSession.addEventListener('pointerdown', () => {
+                if (state.sessionActive) {
+                    resetGhostIdleTimer();
+                }
                 if (state.sessionActive && state.pendingFullscreenOnGesture) {
                     requestGameFullscreenLandscape();
                 }
@@ -10056,6 +11693,20 @@
                     droppedFrames: state.wcDroppedFrames,
                     vsyncCoalesced: state.wcVsyncCoalesced,
                     realRenderedFps: realFps,
+                    streamReceiveFps: getMeasuredReceiveFps(),
+                    displayRefreshHz: state.displayRefreshHz,
+                    streamResolution: state.streamResolution,
+                    streamTargetFps: state.streamTargetFps,
+                    autoScaleResolution: Boolean(state.autoScaleResolution),
+                    userPinnedResolution: Boolean(state.userPinnedResolution),
+                    userPinnedFps: Boolean(state.userPinnedFps),
+                    webcodecsDisabledForSession: Boolean(state.webcodecsDisabledForSession),
+                    activePreset: state.activePreset,
+                    activeSubProfile: state.activeSubProfileName,
+                    cameraMode: state.cameraMode,
+                    controlsCount: Array.isArray(state.activeLayoutControls) ? state.activeLayoutControls.length : 0,
+                    ghostIdleEnabled: Boolean(state.ghostIdleEnabled),
+                    userManuallyEnabledOverlay: Boolean(state.userManuallyEnabledOverlay),
                     decodeQueueSize: state.wcDecoder ? Number(state.wcDecoder.decodeQueueSize || 0) : 0,
                     activeBitrateMbps: state.activeBitrateMbps,
                     congestionState: state.congestionState,

@@ -158,7 +158,7 @@ class MediaSidecarManager:
         self._rpc_results: Dict[int, Dict[str, Any]] = {}
 
         self._latest_packet: Optional[SidecarPacket] = None
-        self._packet_ring: Deque[SidecarPacket] = deque(maxlen=6)
+        self._packet_ring: Deque[SidecarPacket] = deque(maxlen=12)
         self._async_waiters: List[Tuple[asyncio.AbstractEventLoop, asyncio.Event]] = []
         self._packet_seq: int = 0
         self._last_delivered_seq: int = 0
@@ -179,6 +179,7 @@ class MediaSidecarManager:
             "available": False,
             "active": False,
             "fps": 0.0,
+            "target_fps": 60,
             "capture_ms": 0.0,
             "encode_ms": 0.0,
             "effective_bitrate_mbps": 0.0,
@@ -274,6 +275,7 @@ class MediaSidecarManager:
 
             with self._lock:
                 self._config = merged
+                self._stats["target_fps"] = int(merged.get("fps") or 60)
                 already_alive = self._proc is not None and self._proc.poll() is None
 
             if not already_alive:
@@ -330,7 +332,11 @@ class MediaSidecarManager:
         if not running:
             return False
         resp = self._send_rpc({"cmd": "configure", **cfg_copy}, timeout=timeout)
-        return bool(resp and resp.get("ok"))
+        ok = bool(resp and resp.get("ok"))
+        if ok:
+            with self._lock:
+                self._stats["target_fps"] = int(cfg_copy.get("fps") or self._stats.get("target_fps", 60))
+        return ok
 
     def update_bitrate(self, bitrate_mbps: int, timeout: float = 1.0) -> bool:
         """Adjust target bitrate without restarting the GPU capture/encode pipeline."""
@@ -593,7 +599,7 @@ class MediaSidecarManager:
 
                     waiters_to_notify: List[Tuple[asyncio.AbstractEventLoop, asyncio.Event]] = []
                     with self._pkt_cond:
-                        # Bounded 6-packet ring (~100ms at 60 FPS): eliminates silent P-frame overwrites
+                        # Bounded 12-packet ring (~100ms at 120 FPS): eliminates silent P-frame overwrites
                         # while flushing stale unread P-frames when a fresh IDR keyframe arrives.
                         self._packet_seq += 1
                         pkt = SidecarPacket(
@@ -694,6 +700,11 @@ class MediaSidecarManager:
                 self._stats["output_resolution"] = str(st["resolution"])
             if "hardware" in st:
                 self._stats["hardware"] = bool(st["hardware"])
+            if st.get("target_fps") is not None:
+                try:
+                    self._stats["target_fps"] = int(st["target_fps"])
+                except (TypeError, ValueError):
+                    pass
 
 
 _GLOBAL_SIDECAR: Optional[MediaSidecarManager] = None

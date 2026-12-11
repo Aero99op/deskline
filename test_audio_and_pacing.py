@@ -82,8 +82,9 @@ def test_wasapi_loopback_unit() -> None:
 def test_sidecar_bounded_ring_unit() -> None:
     logger.info("--- [UNIT 2] Sidecar Bounded Packet Ring & Gap Detection ---")
     mgr = media_sidecar.MediaSidecarManager()
-    # Push 8 P-frames directly into the ring (capacity 6) -> oldest 2 dropped -> gap_detected=True
-    for idx in range(1, 9):
+    ring_cap = int(mgr._packet_ring.maxlen or 12)
+    # Push (ring_cap + 2) P-frames directly into the ring -> oldest 2 dropped -> gap_detected=True
+    for idx in range(1, ring_cap + 3):
         pkt = media_sidecar.SidecarPacket(
             codec="h264",
             is_keyframe=(idx == 1),
@@ -105,7 +106,7 @@ def test_sidecar_bounded_ring_unit() -> None:
     assert p_first is not None and p_first.seq == 3 and gap_first is True, f"Expected seq=3 gap=True, got {p_first}, {gap_first}"
     p_next, gap_next = mgr.pop_next_packet_nowait(last_seq=3)
     assert p_next is not None and p_next.seq == 4 and gap_next is False, f"Expected seq=4 gap=False, got {p_next}, {gap_next}"
-    logger.info("✓ [UNIT 2] Passed: Bounded 6-packet ring preserves sequence order and flags gaps accurately.")
+    logger.info("✓ [UNIT 2] Passed: Bounded %d-packet ring preserves sequence order and flags gaps accurately.", ring_cap)
 
 
 async def test_audio_track_and_sdp_compat() -> None:

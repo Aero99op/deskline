@@ -43,7 +43,7 @@ from PyQt5.QtGui import (
     QPainter, QPen, QPixmap
 )
 from PyQt5.QtWidgets import (
-    QAction, QApplication, QComboBox, QDialog, QFrame, QGridLayout,
+    QAction, QApplication, QCheckBox, QComboBox, QDialog, QFrame, QGridLayout,
     QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMainWindow,
     QMenu, QMessageBox, QPushButton, QScrollArea, QShortcut,
     QSizePolicy, QStackedWidget, QSystemTrayIcon, QVBoxLayout, QWidget
@@ -295,6 +295,8 @@ def format_game_category_badge(category: str, game_name: str = "") -> Tuple[str,
     cat = str(category or "").strip().lower()
     game = str(game_name or "").strip()
     cat_labels = {
+        "roblox": ("ROBLOX", "pillGameActive"),
+        "battleroyale": ("BR", "pillGameActive"),
         "gta": ("GTA", "pillGameActive"),
         "racing": ("RACING", "pillGameActive"),
         "fps": ("FPS", "pillGameActive"),
@@ -1296,6 +1298,25 @@ QComboBox#settingsCombo QAbstractItemView, QComboBox#qualityCombo QAbstractItemV
     outline: none;
 }
 
+QCheckBox#settingsCheckbox {
+    color: #cbd5e1;
+    font-size: 12px;
+    font-weight: 600;
+    spacing: 8px;
+    padding: 4px 2px;
+}
+QCheckBox#settingsCheckbox::indicator {
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    border: 1px solid #334155;
+    background-color: #090b10;
+}
+QCheckBox#settingsCheckbox::indicator:checked {
+    background-color: #ef4444;
+    border-color: #ef4444;
+}
+
 /* SLIM DARK SCROLLBAR */
 QScrollBar:vertical {
     border: none;
@@ -1654,6 +1675,7 @@ class DesklineMainWindow(QMainWindow):
         self.foreground_category: str = "desktop"
         self.stream_mode: str = "gaming"
         self.stream_resolution: str = "native"
+        self.auto_scale_resolution: bool = False
         self.stream_target_fps: int = 60
         self.stream_bitrate_mbps: int = 25
         self.stream_codec: str = "auto"
@@ -2812,6 +2834,16 @@ class DesklineMainWindow(QMainWindow):
         stream_grid.addWidget(lbl_sbit, 2, 1)
         stream_grid.addWidget(self.combo_stream_fps, 3, 0)
         stream_grid.addWidget(self.combo_stream_bitrate, 3, 1)
+
+        self.chk_auto_scale_res = QCheckBox("Auto-Scale Res")
+        self.chk_auto_scale_res.setObjectName("settingsCheckbox")
+        self.chk_auto_scale_res.setChecked(False)
+        self.chk_auto_scale_res.setCursor(QCursor(Qt.PointingHandCursor))
+        self.chk_auto_scale_res.setToolTip(
+            "Allow adaptive resolution downscaling under high latency/slow frames (unchecked keeps resolution locked)"
+        )
+        self.chk_auto_scale_res.stateChanged.connect(self._on_auto_scale_res_changed)
+        stream_grid.addWidget(self.chk_auto_scale_res, 4, 0, 1, 2)
         qual_lay.addLayout(stream_grid)
 
         qual_lay.addStretch()
@@ -3302,6 +3334,8 @@ class DesklineMainWindow(QMainWindow):
             self.stream_mode = str(data.get("stream_mode") or "gaming").strip().lower()
         if "stream_resolution" in data:
             self.stream_resolution = str(data.get("stream_resolution") or "native").strip().lower()
+        if "auto_scale_resolution" in data:
+            self.auto_scale_resolution = bool(data.get("auto_scale_resolution", False))
         if "stream_target_fps" in data:
             try:
                 self.stream_target_fps = max(1, int(data.get("stream_target_fps") or 60))
@@ -3342,7 +3376,7 @@ class DesklineMainWindow(QMainWindow):
                 pass
         if any(
             k in data
-            for k in ("stream_mode", "stream_resolution", "stream_target_fps", "stream_bitrate_mbps")
+            for k in ("stream_mode", "stream_resolution", "auto_scale_resolution", "stream_target_fps", "stream_bitrate_mbps")
         ):
             self._sync_stream_config_controls()
         if "is_admin" in data:
@@ -3625,8 +3659,34 @@ class DesklineMainWindow(QMainWindow):
             idx_b = self.combo_stream_bitrate.findData(int(self.stream_bitrate_mbps))
             if idx_b >= 0:
                 self.combo_stream_bitrate.setCurrentIndex(idx_b)
+            if hasattr(self, "chk_auto_scale_res"):
+                self.chk_auto_scale_res.blockSignals(True)
+                try:
+                    self.chk_auto_scale_res.setChecked(bool(self.auto_scale_resolution))
+                finally:
+                    self.chk_auto_scale_res.blockSignals(False)
         finally:
             self._syncing_stream_config = False
+
+    def _on_auto_scale_res_changed(self, _state: int = 0) -> None:
+        if self._syncing_stream_config or not hasattr(self, "chk_auto_scale_res"):
+            return
+        checked = bool(self.chk_auto_scale_res.isChecked())
+        self.auto_scale_resolution = checked
+        payload = {
+            "type": "set_stream_config",
+            "auto_scale_resolution": checked,
+        }
+        toast_msg = (
+            "Auto-Scale Resolution enabled (adapts under high latency)"
+            if checked
+            else "Auto-Scale Resolution disabled (resolution locked)"
+        )
+        if int(self.port or 0) > 0:
+            self._post_session_api("/api/stream/config", payload, toast_msg)
+        else:
+            BRIDGE.sig_input_event.emit(payload)
+            self.toast.show_message(toast_msg, "info")
 
     def _on_stream_config_changed(self, _index: int = 0) -> None:
         if self._syncing_stream_config or not hasattr(self, "combo_stream_mode"):

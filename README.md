@@ -4,11 +4,17 @@ Enterprise-grade, ultra-low-latency remote desktop, system audio streaming, and 
 
 ## Download (Windows x64 — Zero Setup / No Commands Required)
 
-- **Windows Installer (Recommended):** [`Deskline-Setup.exe` (105.33 MB)](https://github.com/Aero99op/deskline/releases/latest/download/Deskline-Setup.exe) — Double-click to install with zero Python, runtime downloads, or terminal commands required. Creates Desktop & Start Menu shortcuts and launches Deskline automatically.
-- **Portable Standalone EXE:** [`Deskline.exe` (147.69 MB)](https://github.com/Aero99op/deskline/releases/latest/download/Deskline.exe) — Run directly with zero installation.
-- **Release Page & Checksums:** [Deskline v1.0.0 Release](https://github.com/Aero99op/deskline/releases/tag/v1.0.0)
-- **SHA-256 (`Deskline-Setup.exe`):** `D3CAFA2C05D85692E42C2CF74B39888715298CB1FB0F0DDF19BF66DD2BB62530`
-- **SHA-256 (`Deskline.exe`):** `055D3A5926E576BADCAABC95A7CC6C82567E7FDD77B4AC0C93D7D66EECD0A7B6`
+- **Windows Installer (Recommended):** [`Deskline-Setup.exe` (105.35 MB)](https://github.com/Aero99op/deskline/releases/latest/download/Deskline-Setup.exe) — Double-click to install with zero Python, runtime downloads, or terminal commands required. Creates Desktop & Start Menu shortcuts and launches Deskline automatically.
+- **Portable Standalone EXE:** [`Deskline.exe` (147.71 MB)](https://github.com/Aero99op/deskline/releases/latest/download/Deskline.exe) — Run directly with zero installation.
+- **Release Page & Checksums:** [Deskline v1.1.0 Release](https://github.com/Aero99op/deskline/releases/tag/v1.1.0)
+- **SHA-256 (`Deskline-Setup.exe`):** `996BFDF7A3E1213FA1FA08102CBC6625E67E1A3DD00DFB78FA542B24A63D9CE8`
+- **SHA-256 (`Deskline.exe`):** `FA7B3C97314BD820B9C3A1EE190F3CA5257B27C7EB181829FA9FF8CA57E684B0`
+
+## What's New in v1.1.0
+
+- **Locked Resolution & FPS + Auto-Scale Toggle (OFF by default):** User-chosen resolution and target FPS remain strictly locked across transient network dips and preset switches (no silent `270p`/`480p` downgrades unless Auto-Scale is explicitly turned ON).
+- **3D Game DXGI Auto-Recovery & Dual FPS HUD:** Automatic DXGI Desktop Duplication recovery for 3D/fullscreen games paired with a live Dual FPS HUD (`render/target FPS` + display refresh cap indicator).
+- **Adaptive Mobile Touch-Gaming Builder:** Live modular touch-control builder with multi-touch joystick + Sprint Lock, Hold-RMB Roblox camera look & direct look, Hold/Toggle/Tap/Combo actions, zero-leak Radial Wheel, per-`.exe` game sub-profiles, JSON Export/Import, and Ghost Idle fade.
 
 ## Key Capabilities
 
@@ -85,6 +91,8 @@ Outputs `dist/Deskline.exe` (and syncs to `dist/Deskline/Deskline.exe`).
 ## Verification
 
 ```bash
+python test_gaming_fps_and_res_lock.py
+python test_mobile_gaming_builder.py
 python test_deskline_sessions.py
 python test_open_desk.py
 python test_audio_and_pacing.py

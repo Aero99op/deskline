@@ -271,6 +271,7 @@ SERVER_STATE = {
     "text_input_seq": 0,
     "stream_mode": "gaming",
     "stream_resolution": "native",
+    "auto_scale_resolution": False,
     "target_fps": 60,
     "max_bitrate_mbps": 25,
     "active_bitrate_mbps": 25,
@@ -793,6 +794,7 @@ def build_gui_status_payload() -> dict:
         "blocked_process": str(SERVER_STATE.get("blocked_process", "") or ""),
         "stream_mode": str(SERVER_STATE.get("stream_mode", "gaming") or "gaming"),
         "stream_resolution": str(SERVER_STATE.get("stream_resolution", "native") or "native"),
+        "auto_scale_resolution": bool(SERVER_STATE.get("auto_scale_resolution", False)),
         "target_fps": int(SERVER_STATE.get("target_fps", 60) or 60),
         "max_bitrate_mbps": int(SERVER_STATE.get("max_bitrate_mbps", 25) or 25),
         "preferred_codec": str(SERVER_STATE.get("preferred_codec", "auto") or "auto"),
@@ -2032,12 +2034,14 @@ def build_stream_config_payload() -> dict:
     """Return normalized current stream configuration and live capture/encode metrics."""
     mode = str(SERVER_STATE.get("stream_mode", "gaming") or "gaming")
     resolution = str(SERVER_STATE.get("stream_resolution", "native") or "native")
+    auto_scale_resolution = bool(SERVER_STATE.get("auto_scale_resolution", False))
     target_fps = int(SERVER_STATE.get("target_fps", 60) or 60)
     max_bitrate_mbps = int(SERVER_STATE.get("max_bitrate_mbps", 25) or 25)
     codec = str(SERVER_STATE.get("preferred_codec", "auto") or "auto")
     return {
         "mode": mode,
         "resolution": resolution,
+        "auto_scale_resolution": auto_scale_resolution,
         "target_fps": target_fps,
         "max_bitrate_mbps": max_bitrate_mbps,
         "codec": codec,
@@ -2449,6 +2453,9 @@ def apply_stream_config(data: dict) -> dict:
         raw_mode = str(cfg["mode"]).strip().lower()
         SERVER_STATE["stream_mode"] = "work" if raw_mode == "work" else "gaming"
 
+    if "auto_scale_resolution" in cfg and cfg["auto_scale_resolution"] is not None:
+        SERVER_STATE["auto_scale_resolution"] = bool(cfg["auto_scale_resolution"])
+
     if "client_width" in cfg and cfg["client_width"] is not None:
         try:
             SERVER_STATE["client_width"] = max(0, min(7680, int(round(float(cfg["client_width"])))))
@@ -2525,11 +2532,14 @@ def _compute_effective_dimensions(src_w: int, src_h: int, for_webrtc: bool = Fal
     if preset == "game":
         max_w = int(cfg["max_w"])
         max_h = int(cfg["max_h"])
-        rtt_ms = int(SERVER_STATE.get("current_rtt_ms", 0) or 0)
-        if rtt_ms > 120 or _ROLLING_FRAME_INTERVAL_MS > 28.5:
-            _ADAPTIVE_DOWNSCALE_UNTIL = now + 3.0
-        if now < _ADAPTIVE_DOWNSCALE_UNTIL:
-            max_w, max_h = 1280, 720
+        if bool(SERVER_STATE.get("auto_scale_resolution", False)):
+            rtt_ms = int(SERVER_STATE.get("current_rtt_ms", 0) or 0)
+            if rtt_ms > 120 or _ROLLING_FRAME_INTERVAL_MS > 28.5:
+                _ADAPTIVE_DOWNSCALE_UNTIL = now + 3.0
+            if now < _ADAPTIVE_DOWNSCALE_UNTIL:
+                max_w, max_h = 1280, 720
+        else:
+            _ADAPTIVE_DOWNSCALE_UNTIL = 0.0
         ratio = min(1.0, max_w / max(1, src_w), max_h / max(1, src_h))
         out_w = max(2, int(src_w * ratio))
         out_h = max(2, int(src_h * ratio))
@@ -4054,13 +4064,14 @@ async def _run_webcodecs_odwc_pump(
 
         pref_codec = str(SERVER_STATE.get("preferred_codec", "auto") or "auto").lower()
         target_codec = "hevc" if (pref_codec == "hevc" and "hevc" in supported_codecs) else "h264"
+        stream_mode = str(SERVER_STATE.get("stream_mode", "gaming") or "gaming")
         target_fps = max(1, min(240, int(SERVER_STATE.get("target_fps", 60) or 60)))
         bitrate_mbps = max(
             3 if is_tunnel else 4,
             min(120, int(SERVER_STATE.get("active_bitrate_mbps", SERVER_STATE.get("max_bitrate_mbps", 25)) or 25)),
         )
         if is_tunnel:
-            bitrate_mbps = min(bitrate_mbps, 8)
+            bitrate_mbps = min(bitrate_mbps, 12)
             CONGESTION_CONTROLLER.cap_active_bitrate(bitrate_mbps)
 
         src_w, src_h = 1920, 1080
@@ -4082,7 +4093,7 @@ async def _run_webcodecs_odwc_pump(
                         "fps": target_fps,
                         "bitrate_mbps": bitrate_mbps,
                         "codec": target_codec,
-                        "mode": str(SERVER_STATE.get("stream_mode", "gaming") or "gaming"),
+                        "mode": stream_mode,
                         "source": "dxgi",
                     },
                     timeout=8.0,
@@ -4094,11 +4105,45 @@ async def _run_webcodecs_odwc_pump(
             if is_tunnel:
                 SERVER_STATE["active_bitrate_mbps"] = bitrate_mbps
         else:
+            st_cur = mgr.get_stats(refresh=False)
+            cfg_cur = dict(getattr(mgr, "_config", {}) or {})
+            cur_fps = int(st_cur.get("target_fps") or cfg_cur.get("fps") or 0)
+            cur_w = int(cfg_cur.get("width") or 0)
+            cur_h = int(cfg_cur.get("height") or 0)
+            cur_res_str = str(st_cur.get("output_resolution") or "")
+            cur_mode = str(cfg_cur.get("mode") or "")
+            cur_codec = str(cfg_cur.get("codec") or "")
+            need_reconfig = (
+                cur_fps != target_fps
+                or cur_w != out_w
+                or cur_h != out_h
+                or (bool(cur_res_str) and cur_res_str != f"{out_w}x{out_h}")
+                or cur_mode != stream_mode
+                or cur_codec != target_codec
+            )
             cur_active = int(SERVER_STATE.get("active_bitrate_mbps", bitrate_mbps) or bitrate_mbps)
-            if cur_active != bitrate_mbps:
+            if need_reconfig:
+                SERVER_STATE["active_bitrate_mbps"] = bitrate_mbps
+                await loop.run_in_executor(
+                    None,
+                    mgr.configure,
+                    {
+                        "width": out_w,
+                        "height": out_h,
+                        "fps": target_fps,
+                        "bitrate_mbps": bitrate_mbps,
+                        "mode": stream_mode,
+                        "codec": target_codec,
+                    },
+                )
+            elif cur_active != bitrate_mbps:
                 SERVER_STATE["active_bitrate_mbps"] = bitrate_mbps
                 await loop.run_in_executor(None, mgr.update_bitrate, bitrate_mbps)
             await loop.run_in_executor(None, mgr.force_keyframe)
+
+        last_cfg_fps = target_fps
+        last_cfg_res = (out_w, out_h)
+        last_cfg_mode = stream_mode
 
         SERVER_STATE["media_engine"] = "native_sidecar"
         SERVER_STATE["sidecar_available"] = True
@@ -4229,6 +4274,34 @@ async def _run_webcodecs_odwc_pump(
                     SERVER_STATE["encode_ms"] = round(float(st.get("encode_ms", pkt.encode_ms) or pkt.encode_ms), 2)
                     SERVER_STATE["effective_bitrate_mbps"] = round(float(st.get("effective_bitrate_mbps", 0.0) or 0.0), 2)
                     SERVER_STATE["output_resolution"] = f"{pkt.width}x{pkt.height}"
+                    want_fps = max(1, min(240, int(SERVER_STATE.get("target_fps", last_cfg_fps) or last_cfg_fps)))
+                    want_mode = str(SERVER_STATE.get("stream_mode", last_cfg_mode) or last_cfg_mode)
+                    want_res = _resolve_target_dimensions_safe(
+                        src_w, src_h, str(SERVER_STATE.get("stream_resolution", "native") or "native")
+                    )
+                    st_target_fps = int(st.get("target_fps") or 0)
+                    if (
+                        want_fps != last_cfg_fps
+                        or want_res != last_cfg_res
+                        or want_mode != last_cfg_mode
+                        or (st_target_fps and st_target_fps != want_fps)
+                    ):
+                        last_cfg_fps = want_fps
+                        last_cfg_res = want_res
+                        last_cfg_mode = want_mode
+                        loop.run_in_executor(
+                            None,
+                            mgr.configure,
+                            {
+                                "width": want_res[0],
+                                "height": want_res[1],
+                                "fps": want_fps,
+                                "bitrate_mbps": int(SERVER_STATE.get("active_bitrate_mbps", bitrate_mbps) or bitrate_mbps),
+                                "mode": want_mode,
+                                "codec": target_codec,
+                            },
+                        )
+                    SERVER_STATE["target_fps"] = want_fps
                     if float(st.get("fps", 0.0) or 0.0) > 0:
                         SERVER_STATE["current_fps"] = int(round(float(st["fps"])))
         finally:
@@ -4636,6 +4709,15 @@ async def create_webrtc_peer_connection(
                         _stop_webcodecs_pump()
                         if data.get("renderer"):
                             SERVER_STATE["client_renderer"] = str(data["renderer"])[:32]
+                        if str(data.get("renderer", "") or "").lower() in ("vp8", "webrtc", "ws_jpeg", "canvas_jpeg") and not WEBCODECS_WS_CLIENTS and len(WEBRTC_PEER_CONNECTIONS) <= 1:
+                            try:
+                                import media_sidecar
+                                mgr = media_sidecar.get_global_sidecar()
+                                if mgr.is_running() and str(data.get("reason", "") or "").lower() in ("zero_render_watchdog", "unsupported", "user_switch"):
+                                    loop.run_in_executor(None, mgr.stop)
+                                    SERVER_STATE["sidecar_active"] = False
+                            except Exception:
+                                pass
                         return
 
                     if ev_type == "auth" and is_control_channel:
@@ -5264,14 +5346,14 @@ async def handle_ws(request: web.Request) -> web.WebSocketResponse:
             return
         ws_audio_task[0] = loop.create_task(_run_ws_audio_pump())
 
-    def _stop_ws_webcodecs() -> None:
+    def _stop_ws_webcodecs(stop_sidecar: bool = True) -> None:
         ws_wc_active[0] = False
         WEBCODECS_WS_CLIENTS.discard(ws)
         t_cur = ws_wc_task[0]
         if t_cur is not None and not t_cur.done():
             t_cur.cancel()
         ws_wc_task[0] = None
-        if not WEBRTC_PEER_CONNECTIONS and not WEBCODECS_WS_CLIENTS:
+        if stop_sidecar and not WEBRTC_PEER_CONNECTIONS and not WEBCODECS_WS_CLIENTS:
             SERVER_STATE["sidecar_active"] = False
             if authenticated_clients:
                 SERVER_STATE["media_engine"] = "ws_jpeg"
@@ -5411,11 +5493,26 @@ async def handle_ws(request: web.Request) -> web.WebSocketResponse:
                         handle_client_keyframe_request()
                     continue
 
+                if ev_type == "webcodecs_ready":
+                    if bool(data.get("enabled", True)):
+                        ws_wc_wanted[0] = True
+                        raw_codecs = data.get("codecs")
+                        if isinstance(raw_codecs, list) and raw_codecs:
+                            ws_wc_codecs.clear()
+                            ws_wc_codecs.update(str(c).lower() for c in raw_codecs if str(c).lower() in ("h264", "hevc", "av1"))
+                        _maybe_start_ws_webcodecs()
+                    else:
+                        ws_wc_wanted[0] = False
+                        _stop_ws_webcodecs(stop_sidecar=False)
+                    continue
+
                 if ev_type == "renderer_fallback":
                     ws_wc_wanted[0] = False
-                    _stop_ws_webcodecs()
-                    SERVER_STATE["sidecar_active"] = False
-                    SERVER_STATE["media_engine"] = "ws_jpeg"
+                    want_stop = str(data.get("renderer", "") or "").lower() in ("ws_jpeg", "canvas_jpeg") and str(data.get("reason", "") or "").lower() in ("zero_render_watchdog", "unsupported", "user_switch")
+                    _stop_ws_webcodecs(stop_sidecar=want_stop)
+                    if not WEBRTC_PEER_CONNECTIONS and not WEBCODECS_WS_CLIENTS:
+                        SERVER_STATE["sidecar_active"] = False
+                        SERVER_STATE["media_engine"] = "ws_jpeg"
                     if data.get("renderer"):
                         SERVER_STATE["client_renderer"] = str(data["renderer"])[:32]
                     continue
@@ -5960,17 +6057,176 @@ def execute_client_event(data: dict, monitor_w: int, monitor_h: int, tracker: An
         if key:
             keys_to_press = []
             for m in modifiers:
-                if m == "ctrl":
+                m_low = str(m or "").strip().lower()
+                if m_low in ("ctrl", "control", "lctrl", "rctrl"):
                     keys_to_press.append("command" if HOST_OS == "darwin" else "ctrl")
-                elif m == "alt":
+                elif m_low in ("alt", "option", "lalt", "ralt"):
                     keys_to_press.append("option" if HOST_OS == "darwin" else "alt")
-                elif m == "win":
+                elif m_low in ("shift", "lshift", "rshift"):
+                    keys_to_press.append("shift")
+                elif m_low in ("win", "meta", "command", "super"):
                     keys_to_press.append("command" if HOST_OS == "darwin" else "win")
-            keys_to_press.append(key)
+            keys_to_press.append(str(key))
+            sc_ok = False
+            if HOST_OS == "win32":
+                try:
+                    import game_input
+                    sc_ok = bool(game_input.send_scancode_combo(keys_to_press))
+                except Exception:
+                    sc_ok = False
+            if not sc_ok:
+                try:
+                    pyautogui.hotkey(*keys_to_press)
+                except Exception as e:
+                    logger.warning(f"Error executing hotkey {keys_to_press}: {e}")
+
+    elif ev_type == "key_tap":
+        raw_key = str(data.get("key", "") or "")
+        raw_code = str(data.get("code", "") or "")
+        try:
+            if "hold_sec" in data and data["hold_sec"] is not None:
+                hold_sec = max(0.0, min(0.25, float(data["hold_sec"])))
+            elif "hold_ms" in data and data["hold_ms"] is not None:
+                hold_sec = max(0.0, min(0.25, float(data["hold_ms"]) / 1000.0))
+            else:
+                hold_sec = 0.025
+        except Exception:
+            hold_sec = 0.025
+        handled = False
+        if HOST_OS == "win32":
             try:
-                pyautogui.hotkey(*keys_to_press)
-            except Exception as e:
-                logger.warning(f"Error executing hotkey {keys_to_press}: {e}")
+                import game_input
+                if tracker is not None:
+                    handled = bool(tracker.tap_key(raw_key, raw_code, hold_sec=hold_sec))
+                else:
+                    norm_k = game_input.normalize_key_name(raw_key, raw_code)
+                    if norm_k:
+                        ok_d = game_input.send_scancode_key(norm_k, True)
+                        if hold_sec > 0:
+                            time.sleep(hold_sec)
+                        ok_u = game_input.send_scancode_key(norm_k, False)
+                        handled = bool(ok_d and ok_u)
+            except Exception:
+                handled = False
+        if not handled:
+            key_name = map_js_key_to_pyautogui(raw_key, raw_code)
+            if key_name:
+                pyautogui.press(key_name)
+
+    elif ev_type == "combo_down":
+        raw_keys = data.get("keys")
+        if isinstance(raw_keys, list):
+            keys = [str(k) for k in raw_keys if str(k or "").strip()]
+            if keys:
+                handled = False
+                if HOST_OS == "win32":
+                    try:
+                        import game_input
+                        if tracker is not None:
+                            handled = bool(tracker.combo_down(keys))
+                        else:
+                            norm_keys = [
+                                (k if k in game_input.SCANCODE_MAP else game_input.normalize_key_name(k))
+                                for k in keys
+                            ]
+                            if all(nk and nk in game_input.SCANCODE_MAP for nk in norm_keys):
+                                handled = all(game_input.send_scancode_key(nk, True) for nk in norm_keys)
+                    except Exception:
+                        handled = False
+                if not handled:
+                    for k in keys:
+                        kn = map_js_key_to_pyautogui(k, "")
+                        if kn:
+                            pyautogui.keyDown(kn)
+
+    elif ev_type == "combo_up":
+        raw_keys = data.get("keys")
+        if isinstance(raw_keys, list):
+            keys = [str(k) for k in raw_keys if str(k or "").strip()]
+            if keys:
+                handled = False
+                if HOST_OS == "win32":
+                    try:
+                        import game_input
+                        if tracker is not None:
+                            handled = bool(tracker.combo_up(keys))
+                        else:
+                            norm_keys = [
+                                (k if k in game_input.SCANCODE_MAP else game_input.normalize_key_name(k))
+                                for k in keys
+                            ]
+                            valid = [nk for nk in norm_keys if nk and nk in game_input.SCANCODE_MAP]
+                            if valid:
+                                handled = all(game_input.send_scancode_key(nk, False) for nk in reversed(valid))
+                    except Exception:
+                        handled = False
+                if not handled:
+                    for k in reversed(keys):
+                        kn = map_js_key_to_pyautogui(k, "")
+                        if kn:
+                            pyautogui.keyUp(kn)
+
+    elif ev_type == "combo_tap":
+        raw_keys = data.get("keys")
+        if isinstance(raw_keys, list):
+            keys = [str(k) for k in raw_keys if str(k or "").strip()]
+            if keys:
+                handled = False
+                if HOST_OS == "win32":
+                    try:
+                        import game_input
+                        if tracker is not None:
+                            handled = bool(tracker.tap_combo(keys))
+                        else:
+                            handled = bool(game_input.send_scancode_combo(keys))
+                    except Exception:
+                        handled = False
+                if not handled:
+                    mapped = [map_js_key_to_pyautogui(k, "") for k in keys]
+                    mapped = [m for m in mapped if m]
+                    if mapped:
+                        pyautogui.hotkey(*mapped)
+
+    elif ev_type == "rmb_drag_start":
+        if HOST_OS == "win32":
+            if tracker is not None:
+                tracker.drag_rmb_start()
+            else:
+                try:
+                    import game_input
+                    game_input.send_mouse_button("right", True)
+                except Exception:
+                    ctypes.windll.user32.mouse_event(0x0008, 0, 0, 0, 0)
+        else:
+            pyautogui.mouseDown(button="right")
+
+    elif ev_type == "rmb_drag_move":
+        dx = float(data.get("dx", 0.0) or 0.0)
+        dy = float(data.get("dy", 0.0) or 0.0)
+        if HOST_OS == "win32":
+            if tracker is not None:
+                tracker.drag_rmb_move(dx, dy)
+            else:
+                try:
+                    import game_input
+                    game_input.send_mouse_relative(dx, dy)
+                except Exception:
+                    pass
+        else:
+            pyautogui.moveRel(int(round(dx)), int(round(dy)))
+
+    elif ev_type == "rmb_drag_end":
+        if HOST_OS == "win32":
+            if tracker is not None:
+                tracker.drag_rmb_end()
+            else:
+                try:
+                    import game_input
+                    game_input.send_mouse_button("right", False)
+                except Exception:
+                    ctypes.windll.user32.mouse_event(0x0010, 0, 0, 0, 0)
+        else:
+            pyautogui.mouseUp(button="right")
 
     elif ev_type == "special_key":
         action = str(data.get("action", "")).lower()

@@ -639,18 +639,8 @@ public:
         return true;
     }
 
-    bool UpdateBitrate(int bitrateMbps) {
+    bool ReconfigureEncoder() {
         if (!m_initialized || !m_encoder || !m_fn.nvEncReconfigureEncoder) return false;
-        int clamped = std::max(2, std::min(120, bitrateMbps));
-        uint32_t bps = static_cast<uint32_t>(std::min<int64_t>(120000000, int64_t(clamped) * 1000000LL));
-        uint32_t avgBps = std::max<uint32_t>(1500000u, static_cast<uint32_t>((uint64_t(bps) * 65ULL) / 100ULL));
-        uint32_t vbv = std::max<uint32_t>(bps / static_cast<uint32_t>(std::max(10, m_fps / 2)), 131072u);
-        m_encCfg.rcParams.rateControlMode = NV_ENC_PARAMS_RC_VBR;
-        m_encCfg.rcParams.averageBitRate = avgBps;
-        m_encCfg.rcParams.maxBitRate = bps;
-        m_encCfg.rcParams.vbvBufferSize = vbv;
-        m_encCfg.rcParams.vbvInitialDelay = vbv;
-
         NV_ENC_RECONFIGURE_PARAMS reconf{};
         reconf.version = NV_ENC_RECONFIGURE_PARAMS_VER;
         reconf.reInitEncodeParams = m_initParams;
@@ -664,6 +654,50 @@ public:
             st = m_fn.nvEncReconfigureEncoder(m_encoder, &reconf);
         }
         return st == NV_ENC_SUCCESS;
+    }
+
+    bool UpdateBitrate(int bitrateMbps) {
+        if (!m_initialized || !m_encoder || !m_fn.nvEncReconfigureEncoder) return false;
+        int clamped = std::max(2, std::min(120, bitrateMbps));
+        uint32_t bps = static_cast<uint32_t>(std::min<int64_t>(120000000, int64_t(clamped) * 1000000LL));
+        uint32_t avgBps = std::max<uint32_t>(1500000u, static_cast<uint32_t>((uint64_t(bps) * 65ULL) / 100ULL));
+        uint32_t vbv = std::max<uint32_t>(bps / static_cast<uint32_t>(std::max(10, m_fps / 2)), 131072u);
+        m_encCfg.rcParams.rateControlMode = NV_ENC_PARAMS_RC_VBR;
+        m_encCfg.rcParams.averageBitRate = avgBps;
+        m_encCfg.rcParams.maxBitRate = bps;
+        m_encCfg.rcParams.vbvBufferSize = vbv;
+        m_encCfg.rcParams.vbvInitialDelay = vbv;
+        return ReconfigureEncoder();
+    }
+
+    bool UpdateFrameRateAndBitrate(int fps, int bitrateMbps) {
+        if (!m_initialized || !m_encoder || !m_fn.nvEncReconfigureEncoder) return false;
+        int clampedFps = std::max(1, std::min(240, fps));
+        int clampedBr = std::max(2, std::min(120, bitrateMbps));
+        uint32_t gop = static_cast<uint32_t>(std::max(30, clampedFps * 2));
+        uint32_t bps = static_cast<uint32_t>(std::min<int64_t>(120000000, int64_t(clampedBr) * 1000000LL));
+        uint32_t avgBps = std::max<uint32_t>(1500000u, static_cast<uint32_t>((uint64_t(bps) * 65ULL) / 100ULL));
+        uint32_t vbv = std::max<uint32_t>(bps / static_cast<uint32_t>(std::max(10, clampedFps / 2)), 131072u);
+
+        m_fps = clampedFps;
+        m_initParams.frameRateNum = static_cast<uint32_t>(clampedFps);
+        m_initParams.frameRateDen = 1;
+        m_encCfg.gopLength = gop;
+        if (m_codec == "h264") {
+            m_encCfg.encodeCodecConfig.h264Config.idrPeriod = gop;
+            m_encCfg.encodeCodecConfig.h264Config.h264VUIParameters.timeScale =
+                static_cast<uint32_t>(clampedFps * 2);
+        } else if (m_codec == "hevc") {
+            m_encCfg.encodeCodecConfig.hevcConfig.idrPeriod = gop;
+        } else if (m_codec == "av1") {
+            m_encCfg.encodeCodecConfig.av1Config.idrPeriod = gop;
+        }
+        m_encCfg.rcParams.rateControlMode = NV_ENC_PARAMS_RC_VBR;
+        m_encCfg.rcParams.averageBitRate = avgBps;
+        m_encCfg.rcParams.maxBitRate = bps;
+        m_encCfg.rcParams.vbvBufferSize = vbv;
+        m_encCfg.rcParams.vbvInitialDelay = vbv;
+        return ReconfigureEncoder();
     }
 
     bool EncodeSlot(int slot, uint64_t ptsUs, bool forceKey, EncodedAccessUnit& outUnit) {
@@ -921,6 +955,10 @@ public:
             capH = m_gdiH;
             m_captureBackend = "GDI_D3D11";
         } else {
+            m_adapter = pAdapter;
+            m_outputIdx = chosenOutputIdx;
+            m_wantDxgiRecovery = false;
+            m_lastDxgiRetry = std::chrono::steady_clock::now();
             if (!InitLiveCapture(pAdapter.Get(), chosenOutputIdx, capW, capH)) {
                 errOut = "Failed to initialize both DXGI Duplication and GDI capture";
                 return false;
@@ -1064,20 +1102,44 @@ public:
             srcTex = m_syntheticTex;
         } else if (m_captureBackend == "DXGI") {
             if (!GrabDxgiTexture(srcTex, frameChanged)) {
-                // Switch seamlessly to GDI -> D3D11 fallback if DXGI access is lost (e.g. UAC)
-                m_dupl.Reset();
-                m_lastDxgiCopyTex.Reset();
-                m_cachedInputView.Reset();
-                m_lastInputViewTex = nullptr;
-                if (InitGdiCapture()) {
-                    m_captureBackend = "GDI_D3D11";
-                    if (!GrabGdiTexture(srcTex, frameChanged)) return false;
-                } else {
-                    return false;
+                // 3D games entering fullscreen or flipping swapchain return DXGI_ERROR_ACCESS_LOST:
+                // yield briefly and try immediate DXGI reacquisition before falling back to GDI_D3D11.
+                Sleep(12);
+                if (!(TryReacquireDxgiDuplication() && GrabDxgiTexture(srcTex, frameChanged))) {
+                    m_dupl.Reset();
+                    m_lastDxgiCopyTex.Reset();
+                    m_cachedInputView.Reset();
+                    m_lastInputViewTex = nullptr;
+                    m_wantDxgiRecovery = true;
+                    m_lastDxgiRetry = std::chrono::steady_clock::now();
+                    if (InitGdiCapture()) {
+                        m_captureBackend = "GDI_D3D11";
+                        if (!GrabGdiTexture(srcTex, frameChanged)) return false;
+                    } else {
+                        return false;
+                    }
                 }
             }
         } else {
-            if (!GrabGdiTexture(srcTex, frameChanged)) return false;
+            if (m_captureBackend == "GDI_D3D11" && m_wantDxgiRecovery && m_cfg.source == "dxgi") {
+                auto now = std::chrono::steady_clock::now();
+                if (std::chrono::duration<double>(now - m_lastDxgiRetry).count() >= 2.0) {
+                    m_lastDxgiRetry = now;
+                    if (TryReacquireDxgiDuplication()) {
+                        if (!GrabDxgiTexture(srcTex, frameChanged)) {
+                            m_dupl.Reset();
+                            m_lastDxgiCopyTex.Reset();
+                            m_cachedInputView.Reset();
+                            m_lastInputViewTex = nullptr;
+                            m_captureBackend = "GDI_D3D11";
+                            m_wantDxgiRecovery = true;
+                        }
+                    }
+                }
+            }
+            if (m_captureBackend != "DXGI") {
+                if (!GrabGdiTexture(srcTex, frameChanged)) return false;
+            }
         }
 
         auto tCap1 = std::chrono::steady_clock::now();
@@ -1094,41 +1156,8 @@ public:
         D3D11_TEXTURE2D_DESC srcDesc{};
         srcTex->GetDesc(&srcDesc);
         if (static_cast<int>(srcDesc.Width) != m_srcW || static_cast<int>(srcDesc.Height) != m_srcH) {
-            m_srcW = static_cast<int>(srcDesc.Width);
-            m_srcH = static_cast<int>(srcDesc.Height);
-            int newOutW = (m_cfg.width > 0) ? m_outW : std::max(64, m_srcW & ~1);
-            int newOutH = (m_cfg.height > 0) ? m_outH : std::max(64, m_srcH & ~1);
-            bool outChanged = (newOutW != m_outW || newOutH != m_outH);
-            m_outW = newOutW;
-            m_outH = newOutH;
-            std::string vpErr;
-            if (!InitVideoProcessor(m_srcW, m_srcH, m_outW, m_outH, vpErr)) {
+            if (!HandleSourceResolutionChange(static_cast<int>(srcDesc.Width), static_cast<int>(srcDesc.Height))) {
                 return false;
-            }
-            m_lastInputViewTex = nullptr;
-            m_cachedInputView.Reset();
-            if (m_usingCrossAdapterNvenc && outChanged) {
-                std::string nvErr;
-                if (!InitCrossAdapterNvencResources(m_outW, m_outH, nvErr)) {
-                    ReleaseCrossAdapterResources();
-                    m_usingCrossAdapterNvenc = false;
-                    m_usingDirectNvenc = false;
-                    std::string mftErr;
-                    if (!InitEncoderMft("", mftErr)) {
-                        return false;
-                    }
-                }
-            } else if (m_usingDirectNvenc && !m_usingCrossAdapterNvenc) {
-                std::string nvErr;
-                ID3D11Texture2D* ringPtrs[RING_SLOTS]{};
-                for (int i = 0; i < RING_SLOTS; ++i) ringPtrs[i] = m_nv12Ring[i].Get();
-                if (!m_nvenc.Init(m_device.Get(), m_reqCodec, m_outW, m_outH, m_cfg.fps, m_cfg.bitrate_mbps, ringPtrs, RING_SLOTS, nvErr)) {
-                    m_usingDirectNvenc = false;
-                    std::string mftErr;
-                    if (!InitEncoderMft("", mftErr)) {
-                        return false;
-                    }
-                }
             }
         }
 
@@ -1173,17 +1202,18 @@ public:
         }
 
         if (m_usingCrossAdapterNvenc) {
-            if (!m_crossStagingNv12 || !m_encUploadNv12 || !m_encNv12Ring[slot] || !m_encCtx) {
+            const int crossSlot = slot & 1;
+            if (!m_crossStagingNv12[crossSlot] || !m_encUploadNv12[crossSlot] || !m_encNv12Ring[slot] || !m_encCtx) {
                 return false;
             }
-            m_ctx->CopyResource(m_crossStagingNv12.Get(), m_nv12Ring[slot].Get());
+            m_ctx->CopyResource(m_crossStagingNv12[crossSlot].Get(), m_nv12Ring[slot].Get());
             D3D11_MAPPED_SUBRESOURCE srcMap{};
-            if (FAILED(m_ctx->Map(m_crossStagingNv12.Get(), 0, D3D11_MAP_READ, 0, &srcMap)) || !srcMap.pData) {
+            if (FAILED(m_ctx->Map(m_crossStagingNv12[crossSlot].Get(), 0, D3D11_MAP_READ, 0, &srcMap)) || !srcMap.pData) {
                 return false;
             }
             D3D11_MAPPED_SUBRESOURCE dstMap{};
-            if (FAILED(m_encCtx->Map(m_encUploadNv12.Get(), 0, D3D11_MAP_WRITE, 0, &dstMap)) || !dstMap.pData) {
-                m_ctx->Unmap(m_crossStagingNv12.Get(), 0);
+            if (FAILED(m_encCtx->Map(m_encUploadNv12[crossSlot].Get(), 0, D3D11_MAP_WRITE, 0, &dstMap)) || !dstMap.pData) {
+                m_ctx->Unmap(m_crossStagingNv12[crossSlot].Get(), 0);
                 return false;
             }
             const int totalRows = (m_outH * 3) / 2;
@@ -1198,9 +1228,9 @@ public:
                 srcRow += srcMap.RowPitch;
                 dstRow += dstMap.RowPitch;
             }
-            m_encCtx->Unmap(m_encUploadNv12.Get(), 0);
-            m_ctx->Unmap(m_crossStagingNv12.Get(), 0);
-            m_encCtx->CopyResource(m_encNv12Ring[slot].Get(), m_encUploadNv12.Get());
+            m_encCtx->Unmap(m_encUploadNv12[crossSlot].Get(), 0);
+            m_ctx->Unmap(m_crossStagingNv12[crossSlot].Get(), 0);
+            m_encCtx->CopyResource(m_encNv12Ring[slot].Get(), m_encUploadNv12[crossSlot].Get());
 
             if (!m_nvenc.EncodeSlot(slot, ptsUs, forceKeyframe, outUnit)) {
                 if (!m_errLogged) { m_errLogged = true; std::fprintf(stderr, "Cross-adapter Nvenc EncodeSlot failed\n"); }
@@ -1279,10 +1309,33 @@ public:
         return false;
     }
 
+    bool UpdateFrameRate(int fps) {
+        if (!m_initialized) return false;
+        int prevFps = m_cfg.fps;
+        int clamped = std::max(1, std::min(240, fps));
+        m_cfg.fps = clamped;
+        if (m_usingDirectNvenc) {
+            return m_nvenc.UpdateFrameRateAndBitrate(clamped, m_cfg.bitrate_mbps);
+        }
+        if (m_codecApi) {
+            VARIANT vGop{}; vGop.vt = VT_UI4; vGop.ulVal = static_cast<uint32_t>(std::max(30, clamped * 2));
+            m_codecApi->SetValue(&CODECAPI_AVEncMPVGOPSize, &vGop);
+        }
+        // MFT frame rate is baked into SetInputType/SetOutputType; re-init if changed significantly
+        if (std::abs(clamped - prevFps) > 10) {
+            return false;
+        }
+        return true;
+    }
+
     void Shutdown() {
         m_initialized = false;
         m_usingDirectNvenc = false;
         m_usingCrossAdapterNvenc = false;
+        m_wantDxgiRecovery = false;
+        m_lastDxgiRetry = {};
+        m_outputIdx = 0;
+        m_adapter.Reset();
         ReleaseCrossAdapterResources();
         m_encCtx.Reset();
         m_encDevice.Reset();
@@ -1331,6 +1384,82 @@ public:
 
 private:
     static constexpr int RING_SLOTS = 4;
+    static constexpr int CROSS_SLOTS = 2;
+
+    bool HandleSourceResolutionChange(int newSrcW, int newSrcH) {
+        m_srcW = newSrcW;
+        m_srcH = newSrcH;
+        int newOutW = (m_cfg.width > 0) ? m_outW : std::max(64, m_srcW & ~1);
+        int newOutH = (m_cfg.height > 0) ? m_outH : std::max(64, m_srcH & ~1);
+        bool outChanged = (newOutW != m_outW || newOutH != m_outH);
+        m_outW = newOutW;
+        m_outH = newOutH;
+        std::string vpErr;
+        if (!InitVideoProcessor(m_srcW, m_srcH, m_outW, m_outH, vpErr)) {
+            return false;
+        }
+        m_lastInputViewTex = nullptr;
+        m_cachedInputView.Reset();
+        if (m_usingCrossAdapterNvenc && outChanged) {
+            std::string nvErr;
+            if (!InitCrossAdapterNvencResources(m_outW, m_outH, nvErr)) {
+                ReleaseCrossAdapterResources();
+                m_usingCrossAdapterNvenc = false;
+                m_usingDirectNvenc = false;
+                std::string mftErr;
+                if (!InitEncoderMft("", mftErr)) {
+                    return false;
+                }
+            }
+        } else if (m_usingDirectNvenc && !m_usingCrossAdapterNvenc && outChanged) {
+            std::string nvErr;
+            ID3D11Texture2D* ringPtrs[RING_SLOTS]{};
+            for (int i = 0; i < RING_SLOTS; ++i) ringPtrs[i] = m_nv12Ring[i].Get();
+            if (!m_nvenc.Init(m_device.Get(), m_reqCodec, m_outW, m_outH, m_cfg.fps, m_cfg.bitrate_mbps, ringPtrs, RING_SLOTS, nvErr)) {
+                m_usingDirectNvenc = false;
+                std::string mftErr;
+                if (!InitEncoderMft("", mftErr)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    bool TryReacquireDxgiDuplication() {
+        if (!m_adapter || !m_device) return false;
+        m_dupl.Reset();
+        m_lastDxgiCopyTex.Reset();
+        m_cachedInputView.Reset();
+        m_lastInputViewTex = nullptr;
+
+        ComPtr<IDXGIOutput> pOut;
+        if (FAILED(m_adapter->EnumOutputs(m_outputIdx, &pOut)) || !pOut) {
+            return false;
+        }
+        DXGI_OUTPUT_DESC od{};
+        pOut->GetDesc(&od);
+        ComPtr<IDXGIOutput1> pOut1;
+        if (FAILED(pOut.As(&pOut1)) || !pOut1) {
+            return false;
+        }
+        HRESULT hr = pOut1->DuplicateOutput(m_device.Get(), &m_dupl);
+        if (FAILED(hr) || !m_dupl) {
+            m_dupl.Reset();
+            return false;
+        }
+        int newSrcW = std::max(64, static_cast<int>(od.DesktopCoordinates.right - od.DesktopCoordinates.left));
+        int newSrcH = std::max(64, static_cast<int>(od.DesktopCoordinates.bottom - od.DesktopCoordinates.top));
+        if (newSrcW != m_srcW || newSrcH != m_srcH) {
+            if (!HandleSourceResolutionChange(newSrcW, newSrcH)) {
+                m_dupl.Reset();
+                return false;
+            }
+        }
+        m_captureBackend = "DXGI";
+        m_wantDxgiRecovery = false;
+        return true;
+    }
 
     uint8_t CodecId() const {
         if (m_reqCodec == "hevc") return 2;
@@ -1422,7 +1551,9 @@ private:
         outChanged = false;
         DXGI_OUTDUPL_FRAME_INFO info{};
         ComPtr<IDXGIResource> res;
-        HRESULT hr = m_dupl->AcquireNextFrame(1, &info, &res);
+        // Once frame 0 has been captured, poll non-blocking (0ms) so high-FPS loops (120/144/240) never burn 1ms per poll
+        UINT waitMs = (m_lastDxgiCopyTex != nullptr) ? 0u : 1u;
+        HRESULT hr = m_dupl->AcquireNextFrame(waitMs, &info, &res);
         if (hr == DXGI_ERROR_WAIT_TIMEOUT) {
             if (m_lastDxgiCopyTex) {
                 outTex = m_lastDxgiCopyTex;
@@ -1999,6 +2130,10 @@ private:
     ComPtr<ID3D11VideoProcessorEnumerator> m_vpEnum;
     ComPtr<ID3D11VideoProcessor> m_videoProc;
 
+    ComPtr<IDXGIAdapter1> m_adapter;
+    UINT m_outputIdx = 0;
+    std::chrono::steady_clock::time_point m_lastDxgiRetry{};
+    bool m_wantDxgiRecovery = false;
     ComPtr<IDXGIOutputDuplication> m_dupl;
     ComPtr<ID3D11Texture2D> m_lastDxgiCopyTex;
     ComPtr<ID3D11Texture2D> m_syntheticTex;
@@ -2025,8 +2160,10 @@ private:
         for (int i = 0; i < RING_SLOTS; ++i) {
             m_encNv12Ring[i].Reset();
         }
-        m_encUploadNv12.Reset();
-        m_crossStagingNv12.Reset();
+        for (int i = 0; i < CROSS_SLOTS; ++i) {
+            m_encUploadNv12[i].Reset();
+            m_crossStagingNv12[i].Reset();
+        }
     }
 
     bool InitCrossAdapterNvencResources(int outW, int outH, std::string& errOut) {
@@ -2047,18 +2184,21 @@ private:
         stRead.BindFlags = 0;
         stRead.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
         stRead.MiscFlags = 0;
-        if (FAILED(m_device->CreateTexture2D(&stRead, nullptr, &m_crossStagingNv12))) {
-            errOut = "Failed to create m_crossStagingNv12";
-            ReleaseCrossAdapterResources();
-            return false;
-        }
 
         D3D11_TEXTURE2D_DESC stWrite = stRead;
         stWrite.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-        if (FAILED(m_encDevice->CreateTexture2D(&stWrite, nullptr, &m_encUploadNv12))) {
-            errOut = "Failed to create m_encUploadNv12";
-            ReleaseCrossAdapterResources();
-            return false;
+
+        for (int i = 0; i < CROSS_SLOTS; ++i) {
+            if (FAILED(m_device->CreateTexture2D(&stRead, nullptr, &m_crossStagingNv12[i]))) {
+                errOut = "Failed to create m_crossStagingNv12";
+                ReleaseCrossAdapterResources();
+                return false;
+            }
+            if (FAILED(m_encDevice->CreateTexture2D(&stWrite, nullptr, &m_encUploadNv12[i]))) {
+                errOut = "Failed to create m_encUploadNv12";
+                ReleaseCrossAdapterResources();
+                return false;
+            }
         }
 
         D3D11_TEXTURE2D_DESC nvRingDesc{};
@@ -2099,10 +2239,26 @@ private:
     ComPtr<ID3D11Device> m_encDevice;
     ComPtr<ID3D11DeviceContext> m_encCtx;
     ComPtr<ID3D11Texture2D> m_encNv12Ring[RING_SLOTS];
-    ComPtr<ID3D11Texture2D> m_crossStagingNv12;
-    ComPtr<ID3D11Texture2D> m_encUploadNv12;
+    ComPtr<ID3D11Texture2D> m_crossStagingNv12[CROSS_SLOTS];
+    ComPtr<ID3D11Texture2D> m_encUploadNv12[CROSS_SLOTS];
     bool m_errLogged = false;
 };
+
+inline void PaceSleepOrYield(double remMs, int targetFps) {
+    if (targetFps >= 120) {
+        if (remMs > 1.8) {
+            Sleep(1);
+        } else {
+            YieldProcessor();
+        }
+    } else {
+        if (remMs > 1.5) {
+            Sleep(static_cast<DWORD>(std::min(remMs - 1.0, 20.0)));
+        } else {
+            YieldProcessor();
+        }
+    }
+}
 
 int RunCliBench(const StreamConfig& cfg, double durationSec) {
     GpuMediaPipeline pipe;
@@ -2149,11 +2305,7 @@ int RunCliBench(const StreamConfig& cfg, double durationSec) {
         if (elapsedSec >= durationSec) break;
         if (elapsedSec < nextDueSec) {
             double remMs = (nextDueSec - elapsedSec) * 1000.0;
-            if (remMs > 1.5) {
-                Sleep(static_cast<DWORD>(remMs - 1.0));
-            } else {
-                YieldProcessor();
-            }
+            PaceSleepOrYield(remMs, targetFps);
             continue;
         }
 
@@ -2412,10 +2564,12 @@ int RunDaemonRpc(DWORD parentPid) {
     std::atomic<bool> forceIdrReq{ false };
     std::atomic<bool> reconfigPending{ false };
     std::atomic<int> pendingBitrateMbps{ 0 };
+    std::atomic<int> pendingFps{ 0 };
     std::mutex cfgMtx;
 
     struct LiveStats {
         double fps = 0.0;
+        int fps_target = 60;
         double capture_ms = 0.0;
         double encode_ms = 0.0;
         double effective_mbps = 0.0;
@@ -2460,6 +2614,7 @@ int RunDaemonRpc(DWORD parentPid) {
                 }
                 {
                     std::lock_guard<std::mutex> lk(statsMtx);
+                    stats.fps_target = c.fps;
                     stats.encoder = pipe.EncoderName();
                     stats.adapter = pipe.AdapterName();
                     stats.backend = pipe.CaptureBackend();
@@ -2518,8 +2673,25 @@ int RunDaemonRpc(DWORD parentPid) {
                         localCfg.bitrate_mbps = newBr;
                         pipe.UpdateBitrate(newBr);
                     }
+                    int newFps = pendingFps.exchange(0);
+                    if (newFps > 0) {
+                        localCfg.fps = newFps;
+                        if (!pipe.UpdateFrameRate(newFps)) {
+                            if (!initWithCfg(localCfg)) {
+                                streaming.store(false);
+                                break;
+                            }
+                            sentFirstFrame = false;
+                            consecutiveFailures = 0;
+                        }
+                        forceIdrReq.store(true);
+                        nextDueSec = std::chrono::duration<double>(std::chrono::steady_clock::now() - startT).count();
+                        {
+                            std::lock_guard<std::mutex> lk(statsMtx);
+                            stats.fps_target = localCfg.fps;
+                        }
+                    }
                     std::lock_guard<std::mutex> lk(cfgMtx);
-                    localCfg.fps = activeCfg.fps;
                     localCfg.mode = activeCfg.mode;
                 }
 
@@ -2529,8 +2701,7 @@ int RunDaemonRpc(DWORD parentPid) {
                 double elapsedSec = std::chrono::duration<double>(now - startT).count();
                 if (elapsedSec < nextDueSec) {
                     double remMs = (nextDueSec - elapsedSec) * 1000.0;
-                    if (remMs > 1.5) Sleep(static_cast<DWORD>(std::min(remMs - 1.0, 20.0)));
-                    else YieldProcessor();
+                    PaceSleepOrYield(remMs, fps);
                     continue;
                 }
 
@@ -2622,6 +2793,7 @@ int RunDaemonRpc(DWORD parentPid) {
         } else if (cmd == "configure" || cmd == "start") {
             bool cfgChangedReinit = false;
             int newBitrate = 0;
+            int newFps = 0;
             {
                 std::lock_guard<std::mutex> lk(cfgMtx);
                 StreamConfig prevCfg = activeCfg;
@@ -2646,8 +2818,13 @@ int RunDaemonRpc(DWORD parentPid) {
                     activeCfg.codec != prevCfg.codec || activeCfg.source != prevCfg.source ||
                     activeCfg.monitor_idx != prevCfg.monitor_idx) {
                     cfgChangedReinit = true;
-                } else if (activeCfg.bitrate_mbps != prevCfg.bitrate_mbps) {
-                    newBitrate = activeCfg.bitrate_mbps;
+                } else {
+                    if (activeCfg.fps != prevCfg.fps) {
+                        newFps = activeCfg.fps;
+                    }
+                    if (activeCfg.bitrate_mbps != prevCfg.bitrate_mbps) {
+                        newBitrate = activeCfg.bitrate_mbps;
+                    }
                 }
             }
             if (cmd == "start") {
@@ -2659,8 +2836,9 @@ int RunDaemonRpc(DWORD parentPid) {
                     initCv.wait(ilk, [&]() { return initReady || quit.load(); });
                     okStart = initSuccess && !quit.load();
                     startErr = initError;
-                } else if (newBitrate > 0) {
-                    pendingBitrateMbps.store(newBitrate);
+                } else {
+                    if (newBitrate > 0) pendingBitrateMbps.store(newBitrate);
+                    if (newFps > 0) pendingFps.store(newFps);
                 }
 
                 LiveStats snap;
@@ -2671,6 +2849,7 @@ int RunDaemonRpc(DWORD parentPid) {
                 std::lock_guard<std::mutex> lk(rpcMtx);
                 if (okStart) {
                     std::cout << "{\"id\":" << id << ",\"ok\":true,\"port\":" << tcpPort
+                              << ",\"target_fps\":" << snap.fps_target
                               << ",\"encoder\":\"" << JsonEscape(snap.encoder) << "\""
                               << ",\"adapter\":\"" << JsonEscape(snap.adapter) << "\""
                               << ",\"backend\":\"" << JsonEscape(snap.backend) << "\""
@@ -2684,8 +2863,12 @@ int RunDaemonRpc(DWORD parentPid) {
                 }
             } else {
                 if (streaming.load()) {
-                    if (cfgChangedReinit) reconfigPending.store(true);
-                    else if (newBitrate > 0) pendingBitrateMbps.store(newBitrate);
+                    if (cfgChangedReinit) {
+                        reconfigPending.store(true);
+                    } else {
+                        if (newBitrate > 0) pendingBitrateMbps.store(newBitrate);
+                        if (newFps > 0) pendingFps.store(newFps);
+                    }
                 }
                 std::lock_guard<std::mutex> lk(rpcMtx);
                 std::cout << "{\"id\":" << id << ",\"ok\":true,\"port\":" << tcpPort << "}" << std::endl;
@@ -2715,6 +2898,7 @@ int RunDaemonRpc(DWORD parentPid) {
             std::cout << "{\"id\":" << id << ",\"ok\":true"
                       << ",\"running\":" << (streaming.load() ? "true" : "false")
                       << ",\"fps\":" << snap.fps
+                      << ",\"target_fps\":" << snap.fps_target
                       << ",\"capture_ms\":" << snap.capture_ms
                       << ",\"encode_ms\":" << snap.encode_ms
                       << ",\"effective_mbps\":" << snap.effective_mbps

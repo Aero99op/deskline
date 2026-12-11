@@ -846,6 +846,79 @@ class SessionInputTracker:
         """Send normalized absolute cursor movement."""
         send_mouse_absolute(nx, ny, w, h, sender=self._sender)
 
+    def combo_down(self, keys: List[str]) -> bool:
+        """Normalize keys against SCANCODE_MAP, press any not already held, and track in held_keys."""
+        norm_keys: List[str] = []
+        for k in keys:
+            norm = k if k in SCANCODE_MAP else normalize_key_name(k)
+            if not norm or norm not in SCANCODE_MAP:
+                return False
+            norm_keys.append(norm)
+        if not norm_keys:
+            return False
+        with self._lock:
+            all_ok = True
+            for norm in norm_keys:
+                if norm in self.held_keys:
+                    continue
+                ok = send_scancode_key(norm, True, sender=self._sender)
+                if ok:
+                    self.held_keys.add(norm)
+                else:
+                    all_ok = False
+            return all_ok
+
+    def combo_up(self, keys: List[str]) -> bool:
+        """Release keys in reverse order and discard them from held_keys."""
+        norm_keys: List[str] = []
+        for k in keys:
+            norm = k if k in SCANCODE_MAP else normalize_key_name(k)
+            if norm and norm in SCANCODE_MAP:
+                norm_keys.append(norm)
+        if not norm_keys:
+            return False
+        with self._lock:
+            all_ok = True
+            for norm in reversed(norm_keys):
+                self.held_keys.discard(norm)
+                if not send_scancode_key(norm, False, sender=self._sender):
+                    all_ok = False
+            return all_ok
+
+    def tap_key(self, k: str, code: str = "", hold_sec: float = 0.025) -> bool:
+        """Press a key via scancode, optionally hold when dispatching live, and release."""
+        norm = k if (not code and k in SCANCODE_MAP) else normalize_key_name(k, code)
+        if not norm or norm not in SCANCODE_MAP:
+            return False
+        ok_down = send_scancode_key(norm, True, sender=self._sender)
+        try:
+            if self._sender is None and hold_sec > 0:
+                time.sleep(hold_sec)
+        finally:
+            with self._lock:
+                self.held_keys.discard(norm)
+            ok_up = send_scancode_key(norm, False, sender=self._sender)
+        return bool(ok_down and ok_up)
+
+    def tap_combo(self, keys: List[str]) -> bool:
+        """Tap a multi-key scancode combination via send_scancode_combo."""
+        return send_scancode_combo(keys, sender=self._sender)
+
+    def drag_rmb_start(self) -> None:
+        """Press and hold the right mouse button for camera drag-look."""
+        self.mouse_down("right")
+
+    def drag_rmb_move(self, dx: float, dy: float) -> None:
+        """Ensure right mouse button is held and dispatch relative camera movement."""
+        with self._lock:
+            if "right" not in self.held_buttons:
+                self.mouse_down("right")
+        self.move_rel(dx, dy)
+
+    def drag_rmb_end(self) -> None:
+        """Release the right mouse button after camera drag-look."""
+        self.mouse_up("right")
+
     def wheel(self, delta: int) -> None:
         """Send vertical scroll wheel ticks."""
         send_mouse_wheel(delta, sender=self._sender)
@@ -907,10 +980,19 @@ _DESKTOP_PROCESSES = {
     "python.exe",
     "pythonw.exe",
     "opendesk.exe",
+    "deskline.exe",
 }
 
+_ROBLOX_RE = re.compile(
+    r"(robloxplayerbeta|robloxstudiobeta|robloxplayerlauncher|\broblox\b)",
+    re.IGNORECASE,
+)
+_BATTLEROYALE_RE = re.compile(
+    r"(tslgame|\bpubg\b|fortnite|r5apex|apex\s*legends|warzone|\bcod\b|modern\s*warfare)",
+    re.IGNORECASE,
+)
 _GTA_RE = re.compile(
-    r"(gta5|gtav|grand\s*theft\s*auto|fivem|redm|rdr2|red\s*dead|watchdogs|watch_dogs|watch\s*dogs)",
+    r"(gta5|gtav|grand\s*theft\s*auto|fivem|redm|rdr2|red\s*dead|watchdogs|watch_dogs|watch\s*dogs|minecraft)",
     re.IGNORECASE,
 )
 _RACING_RE = re.compile(
@@ -918,7 +1000,7 @@ _RACING_RE = re.compile(
     re.IGNORECASE,
 )
 _FPS_RE = re.compile(
-    r"(valorant|\bcs2\b|\bcsgo\b|counter[\s-]*strike|r5apex|apex\s*legends|\bcod\b|modern\s*warfare|warzone|blackops|overwatch|\bpubg\b|tslgame|\bdoom\b|\bhalo\b|fortnite|rainbowsix|battlefield|destiny2|escapefromtarkov)",
+    r"(valorant|\bcs2\b|\bcsgo\b|counter[\s-]*strike|blackops|overwatch|\bdoom\b|\bhalo\b|rainbowsix|battlefield|destiny2|escapefromtarkov)",
     re.IGNORECASE,
 )
 _ACTION_RE = re.compile(
@@ -928,7 +1010,7 @@ _ACTION_RE = re.compile(
 
 
 def classify_game_process(process_name: str, window_title: str) -> str:
-    """Classify a foreground process + window title into ``'gta'``, ``'racing'``, ``'fps'``, ``'action'``, or ``'desktop'``."""
+    """Classify a foreground process + window title into ``'roblox'``, ``'battleroyale'``, ``'gta'``, ``'racing'``, ``'fps'``, ``'action'``, or ``'desktop'``."""
     proc_clean = os.path.basename((process_name or "").strip()).lower()
     title_clean = (window_title or "").strip()
 
@@ -939,6 +1021,10 @@ def classify_game_process(process_name: str, window_title: str) -> str:
     if not haystack:
         return "desktop"
 
+    if _ROBLOX_RE.search(haystack):
+        return "roblox"
+    if _BATTLEROYALE_RE.search(haystack):
+        return "battleroyale"
     if _GTA_RE.search(haystack):
         return "gta"
     if _RACING_RE.search(haystack):

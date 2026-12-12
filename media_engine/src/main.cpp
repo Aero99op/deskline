@@ -170,11 +170,160 @@ double GetProcessCpuSec() {
     return static_cast<double>(k.QuadPart + u.QuadPart) * 1e-7;
 }
 
+void EnsureNvidiaAppLowLatencyProfile() {
+    HMODULE hNvApi = LoadLibraryA("nvapi64.dll");
+    if (!hNvApi) return;
+
+    using PfnQI = void* (*)(unsigned int);
+    auto qi = reinterpret_cast<PfnQI>(GetProcAddress(hNvApi, "nvapi_QueryInterface"));
+    if (!qi) {
+        FreeLibrary(hNvApi);
+        return;
+    }
+
+    struct NvDRSSessionHandle__;
+    struct NvDRSProfileHandle__;
+    using NvDRSSessionHandle = NvDRSSessionHandle__*;
+    using NvDRSProfileHandle = NvDRSProfileHandle__*;
+    using NvU32 = uint32_t;
+    using NvU8 = uint8_t;
+    using NvAPI_UnicodeString = wchar_t[2048];
+    auto makeVer = [](size_t sz, uint32_t ver) -> NvU32 {
+        return static_cast<NvU32>(sz | (ver << 16));
+    };
+
+    struct NVDRS_PROFILE_V1 {
+        NvU32 version;
+        NvAPI_UnicodeString profileName;
+        NvU32 gpuSupport;
+        NvU32 isPredefined;
+        NvU32 numOfApps;
+        NvU32 numOfSettings;
+    };
+    struct NVDRS_APPLICATION_V1 {
+        NvU32 version;
+        NvU32 isPredefined;
+        NvAPI_UnicodeString appName;
+        NvAPI_UnicodeString userFriendlyName;
+        NvAPI_UnicodeString launcher;
+    };
+    struct NVDRS_BINARY_SETTING {
+        NvU32 valueLength;
+        NvU8 valueData[4096];
+    };
+    struct NVDRS_SETTING_V1 {
+        NvU32 version;
+        NvAPI_UnicodeString settingName;
+        NvU32 settingId;
+        NvU32 settingType;
+        NvU32 settingLocation;
+        NvU32 isCurrentPredefined;
+        NvU32 isPredefinedValid;
+        union {
+            NvU32 u32PredefinedValue;
+            NVDRS_BINARY_SETTING binaryPredefinedValue;
+            NvAPI_UnicodeString wszPredefinedValue;
+        };
+        union {
+            NvU32 u32CurrentValue;
+            NVDRS_BINARY_SETTING binaryCurrentValue;
+            NvAPI_UnicodeString wszCurrentValue;
+        };
+    };
+
+    auto nvInit = reinterpret_cast<int (*)()>(qi(0x0150E828));
+    auto drsCreateSession = reinterpret_cast<int (*)(NvDRSSessionHandle*)>(qi(0x0694D52E));
+    auto drsLoadSettings = reinterpret_cast<int (*)(NvDRSSessionHandle)>(qi(0x375DBD6B));
+    auto drsFindProfByName = reinterpret_cast<int (*)(NvDRSSessionHandle, NvAPI_UnicodeString, NvDRSProfileHandle*)>(qi(0x7E4A9A0B));
+    auto drsFindAppByName = reinterpret_cast<int (*)(NvDRSSessionHandle, NvAPI_UnicodeString, NvDRSProfileHandle*, NVDRS_APPLICATION_V1*)>(qi(0xEEE566B2));
+    auto drsCreateProf = reinterpret_cast<int (*)(NvDRSSessionHandle, NVDRS_PROFILE_V1*, NvDRSProfileHandle*)>(qi(0xCC176068));
+    auto drsCreateApp = reinterpret_cast<int (*)(NvDRSSessionHandle, NvDRSProfileHandle, NVDRS_APPLICATION_V1*)>(qi(0x4347A9DE));
+    auto drsSetSetting = reinterpret_cast<int (*)(NvDRSSessionHandle, NvDRSProfileHandle, NVDRS_SETTING_V1*)>(qi(0x577DD202));
+    auto drsSaveSettings = reinterpret_cast<int (*)(NvDRSSessionHandle)>(qi(0xFCBC7E14));
+    auto drsDestroySession = reinterpret_cast<int (*)(NvDRSSessionHandle)>(qi(0xDAD9CFF8));
+
+    if (!nvInit || !drsCreateSession || !drsLoadSettings || !drsFindProfByName ||
+        !drsFindAppByName || !drsCreateProf || !drsCreateApp || !drsSetSetting ||
+        !drsSaveSettings || !drsDestroySession) {
+        FreeLibrary(hNvApi);
+        return;
+    }
+
+    if (nvInit() != 0) {
+        FreeLibrary(hNvApi);
+        return;
+    }
+
+    NvDRSSessionHandle sess = nullptr;
+    if (drsCreateSession(&sess) != 0 || !sess) {
+        FreeLibrary(hNvApi);
+        return;
+    }
+
+    if (drsLoadSettings(sess) == 0) {
+        wchar_t exePath[MAX_PATH]{};
+        const wchar_t* exeFile = L"opendesk-media.exe";
+        if (GetModuleFileNameW(nullptr, exePath, MAX_PATH) > 0) {
+            const wchar_t* slash = wcsrchr(exePath, L'\\');
+            const wchar_t* fslash = wcsrchr(exePath, L'/');
+            const wchar_t* base = (slash && fslash) ? (slash > fslash ? slash : fslash) : (slash ? slash : fslash);
+            if (base && base[1]) exeFile = base + 1;
+        }
+
+        NvAPI_UnicodeString appKey{};
+        wcsncpy_s(appKey, exeFile, _TRUNCATE);
+        NvDRSProfileHandle hProf = nullptr;
+        auto app = std::make_unique<NVDRS_APPLICATION_V1>();
+        std::memset(app.get(), 0, sizeof(*app));
+        app->version = makeVer(sizeof(NVDRS_APPLICATION_V1), 1);
+
+        if (drsFindAppByName(sess, appKey, &hProf, app.get()) != 0 || !hProf) {
+            NvAPI_UnicodeString profName{};
+            wcscpy_s(profName, L"OpenDesk Media Sidecar");
+            if (drsFindProfByName(sess, profName, &hProf) != 0 || !hProf) {
+                auto prof = std::make_unique<NVDRS_PROFILE_V1>();
+                std::memset(prof.get(), 0, sizeof(*prof));
+                prof->version = makeVer(sizeof(NVDRS_PROFILE_V1), 1);
+                wcscpy_s(prof->profileName, L"OpenDesk Media Sidecar");
+                if (drsCreateProf(sess, prof.get(), &hProf) != 0) {
+                    hProf = nullptr;
+                }
+            }
+            if (hProf) {
+                std::memset(app.get(), 0, sizeof(*app));
+                app->version = makeVer(sizeof(NVDRS_APPLICATION_V1), 1);
+                wcsncpy_s(app->appName, exeFile, _TRUNCATE);
+                wcscpy_s(app->userFriendlyName, L"OpenDesk Media Sidecar");
+                if (drsCreateApp(sess, hProf, app.get()) == 0) {
+                    auto stg = std::make_unique<NVDRS_SETTING_V1>();
+                    std::memset(stg.get(), 0, sizeof(*stg));
+                    stg->version = makeVer(sizeof(NVDRS_SETTING_V1), 1);
+                    stg->settingId = 0x1057EB71u;       // PREFERRED_PSTATE_ID
+                    stg->settingType = 0;               // NVDRS_DWORD_TYPE
+                    stg->u32CurrentValue = 0x00000001u; // PREFERRED_PSTATE_PREFER_MAX
+                    if (drsSetSetting(sess, hProf, stg.get()) == 0) {
+                        drsSaveSettings(sess);
+                    }
+                }
+            }
+        }
+    }
+
+    drsDestroySession(sess);
+    FreeLibrary(hNvApi);
+}
+
 struct ComInitGuard {
     bool mf_started = false;
     bool wsa_started = false;
     bool timer_started = false;
     ComInitGuard() {
+        SetPriorityClass(GetCurrentProcess(), HIGH_PRIORITY_CLASS);
+        PROCESS_POWER_THROTTLING_STATE ppts{};
+        ppts.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
+        ppts.ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
+        ppts.StateMask = 0;
+        SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &ppts, sizeof(ppts));
         CoInitializeEx(nullptr, COINIT_MULTITHREADED);
         if (SUCCEEDED(MFStartup(MF_VERSION))) mf_started = true;
         WSADATA wsa{};
@@ -427,9 +576,10 @@ public:
         int height,
         int fps,
         int bitrateMbps,
-        ID3D11Texture2D* const* nv12Ring,
+        ID3D11Texture2D* const* inputRing,
         int ringCount,
-        std::string& errOut
+        std::string& errOut,
+        NV_ENC_BUFFER_FORMAT inputFmt = NV_ENC_BUFFER_FORMAT_NV12
     ) {
         Shutdown();
         m_dll = LoadLibraryA("nvEncodeAPI64.dll");
@@ -615,8 +765,8 @@ public:
             reg.height = static_cast<uint32_t>(height);
             reg.pitch = 0; // Driver reads D3D11 pitch directly
             reg.subResourceIndex = 0;
-            reg.resourceToRegister = static_cast<void*>(nv12Ring[i]);
-            reg.bufferFormat = NV_ENC_BUFFER_FORMAT_NV12;
+            reg.resourceToRegister = static_cast<void*>(inputRing[i]);
+            reg.bufferFormat = inputFmt;
             reg.bufferUsage = NV_ENC_INPUT_IMAGE;
             st = m_fn.nvEncRegisterResource(m_encoder, &reg);
             if (st != NV_ENC_SUCCESS || !reg.registeredResource) {
@@ -793,6 +943,43 @@ private:
     NV_ENC_CONFIG m_encCfg{};
 };
 
+struct HighResWaitTimer {
+    HANDLE handle = nullptr;
+    HighResWaitTimer() {
+        handle = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+    }
+    ~HighResWaitTimer() {
+        if (handle) CloseHandle(handle);
+    }
+};
+
+inline void PaceSleepOrYield(double remMs, int targetFps) {
+    if (remMs <= 1.0) {
+        YieldProcessor();
+        return;
+    }
+    thread_local HighResWaitTimer tmr;
+    if (tmr.handle) {
+        double waitMs = std::min(remMs - 0.65, 20.0);
+        if (waitMs > 0.1) {
+            LARGE_INTEGER due{};
+            due.QuadPart = -static_cast<LONGLONG>(waitMs * 10000.0);
+            if (SetWaitableTimerEx(tmr.handle, &due, 0, nullptr, nullptr, nullptr, 0)) {
+                WaitForSingleObject(tmr.handle, INFINITE);
+            }
+        }
+        YieldProcessor();
+        return;
+    }
+    if (targetFps >= 120) {
+        if (remMs > 1.8) Sleep(1);
+        else YieldProcessor();
+    } else {
+        if (remMs > 1.5) Sleep(static_cast<DWORD>(std::min(remMs - 1.0, 20.0)));
+        else YieldProcessor();
+    }
+}
+
 class GpuMediaPipeline {
 public:
     GpuMediaPipeline() = default;
@@ -807,6 +994,9 @@ public:
 
         m_reqCodec = ToLowerAscii(m_cfg.codec);
         if (m_reqCodec == "auto" || m_reqCodec.empty()) m_reqCodec = "h264";
+
+        static std::once_flag nvDrsOnce;
+        std::call_once(nvDrsOnce, []() { EnsureNvidiaAppLowLatencyProfile(); });
 
         // 1. Select capture + encoder GPU strategy
         auto adapters = EnumerateAdapters();
@@ -1009,11 +1199,25 @@ public:
             return false;
         }
 
-        // 5. Try direct zero-copy nvEncodeAPI64.dll on NVIDIA GPUs first (same-GPU or Optimus cross-adapter); otherwise Hardware/SW MFT
+        // 5. Try direct zero-copy nvEncodeAPI64.dll on NVIDIA GPUs first (same-GPU ARGB/NV12 or Optimus cross-adapter); otherwise Hardware/SW MFT
         m_usingDirectNvenc = false;
+        m_usingDirectArgb = false;
         m_usingCrossAdapterNvenc = false;
         if (adpDesc.VendorId == 0x10DE) {
             std::string nvErr;
+            if (m_srcW == m_outW && m_srcH == m_outH && InitBgraRing(m_outW, m_outH)) {
+                ID3D11Texture2D* bgraPtrs[RING_SLOTS]{};
+                for (int i = 0; i < RING_SLOTS; ++i) bgraPtrs[i] = m_bgraRing[i].Get();
+                if (m_nvenc.Init(m_device.Get(), m_reqCodec, m_outW, m_outH, m_cfg.fps, m_cfg.bitrate_mbps, bgraPtrs, RING_SLOTS, nvErr, NV_ENC_BUFFER_FORMAT_ARGB)) {
+                    m_usingDirectArgb = true;
+                    m_usingDirectNvenc = true;
+                    m_hardware = true;
+                    m_encoderName = "nvenc_" + m_reqCodec + "_d3d11";
+                    m_initialized = true;
+                    return true;
+                }
+                for (int i = 0; i < RING_SLOTS; ++i) m_bgraRing[i].Reset();
+            }
             ID3D11Texture2D* ringPtrs[RING_SLOTS]{};
             for (int i = 0; i < RING_SLOTS; ++i) ringPtrs[i] = m_nv12Ring[i].Get();
             if (m_nvenc.Init(m_device.Get(), m_reqCodec, m_outW, m_outH, m_cfg.fps, m_cfg.bitrate_mbps, ringPtrs, RING_SLOTS, nvErr)) {
@@ -1063,6 +1267,9 @@ public:
                     m_encoderName = "nvenc_" + m_reqCodec + "_d3d11";
                     m_adapterName = nvAdapterName;
                     m_initialized = true;
+                    if (m_cfg.source == "dxgi") {
+                        StartCrossProducerThread();
+                    }
                     return true;
                 }
                 ReleaseCrossAdapterResources();
@@ -1087,6 +1294,55 @@ public:
     ) {
         outSkippedStatic = false;
         if (!m_initialized) return false;
+
+        if (m_crossProdActive) {
+            if (m_crossResUpdatePending.exchange(false)) {
+                int nw = m_crossResNewSrcW.load();
+                int nh = m_crossResNewSrcH.load();
+                StopCrossProducerThread();
+                if (!HandleSourceResolutionChange(nw, nh)) {
+                    return false;
+                }
+                StartCrossProducerThread();
+            }
+            if (m_latestReadyEncSlot.load() < 0) {
+                std::unique_lock<std::mutex> lk(m_crossFirstMtx);
+                m_crossFirstCv.wait_for(lk, std::chrono::milliseconds(1500), [&]() {
+                    return m_latestReadyEncSlot.load() >= 0 || m_crossProdFailed.load() || m_crossProdStop.load();
+                });
+            }
+            int encSlot = m_latestReadyEncSlot.load();
+            if (encSlot < 0 || m_crossProdFailed.load()) return false;
+
+            uint64_t curSeq = m_crossFrameSeq.load();
+            bool changed = (curSeq != m_lastEncodedCrossSeq);
+            if (workSkipIfStatic && !changed && !forceKeyframe) {
+                outSkippedStatic = true;
+                return true;
+            }
+
+            auto tEnc0 = std::chrono::steady_clock::now();
+            m_encodingSlot.store(encSlot);
+            bool ok = m_nvenc.EncodeSlot(encSlot, ptsUs, forceKeyframe, outUnit);
+            m_encodingSlot.store(-1);
+            if (!ok) {
+                if (!m_errLogged) { m_errLogged = true; std::fprintf(stderr, "Async Cross-adapter Nvenc EncodeSlot failed\n"); }
+                return false;
+            }
+            m_lastEncodedCrossSeq = curSeq;
+            auto tEnc1 = std::chrono::steady_clock::now();
+
+            outUnit.codec_id = CodecId();
+            outUnit.width = static_cast<uint16_t>(m_outW);
+            outUnit.height = static_cast<uint16_t>(m_outH);
+            outUnit.pts_us = ptsUs;
+            outUnit.capture_us = m_lastCrossCapUs.load();
+            outUnit.encode_us = static_cast<uint32_t>(
+                std::chrono::duration_cast<std::chrono::microseconds>(tEnc1 - tEnc0).count()
+            );
+            outUnit.adaptive_idle = false;
+            return !outUnit.data.empty();
+        }
 
         auto tCap0 = std::chrono::steady_clock::now();
         ComPtr<ID3D11Texture2D> srcTex;
@@ -1163,10 +1419,180 @@ public:
 
         auto tEnc0 = std::chrono::steady_clock::now();
 
-        // Run ID3D11VideoProcessor BGRA -> NV12 inside VRAM (ring slot)
+        if (m_usingCrossAdapterNvenc && m_captureBackend == "DXGI" && !frameChanged && m_hasUploadedCrossFrame) {
+            if (m_crossPendingUpload) {
+                int slot = m_ringIdx;
+                int pendingCross = m_crossWriteIdx ^ 1;
+                if (!m_crossStagingNv12[pendingCross] || !m_encNv12Ring[slot] || !m_encCtx) {
+                    return false;
+                }
+                D3D11_MAPPED_SUBRESOURCE srcMap{};
+                HRESULT mapHr = m_ctx->Map(m_crossStagingNv12[pendingCross].Get(), 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, &srcMap);
+                if (mapHr == DXGI_ERROR_WAS_STILL_DRAWING) {
+                    if (!m_nvenc.EncodeSlot(m_lastCrossEncSlot, ptsUs, forceKeyframe, outUnit)) {
+                        if (!m_errLogged) { m_errLogged = true; std::fprintf(stderr, "Cross-adapter busy Nvenc EncodeSlot failed\n"); }
+                        return false;
+                    }
+                } else if (FAILED(mapHr) || !srcMap.pData) {
+                    return false;
+                } else {
+                    m_ringIdx = (m_ringIdx + 1) % RING_SLOTS;
+                    m_encCtx->UpdateSubresource(m_encNv12Ring[slot].Get(), 0, nullptr, srcMap.pData, srcMap.RowPitch, 0);
+                    m_ctx->Unmap(m_crossStagingNv12[pendingCross].Get(), 0);
+                    if (!m_nvenc.EncodeSlot(slot, ptsUs, forceKeyframe, outUnit)) {
+                        if (!m_errLogged) { m_errLogged = true; std::fprintf(stderr, "Cross-adapter pending Nvenc EncodeSlot failed\n"); }
+                        return false;
+                    }
+                    m_crossPendingUpload = false;
+                    m_lastCrossEncSlot = slot;
+                }
+            } else {
+                if (!m_nvenc.EncodeSlot(m_lastCrossEncSlot, ptsUs, forceKeyframe, outUnit)) {
+                    if (!m_errLogged) { m_errLogged = true; std::fprintf(stderr, "Cross-adapter cached Nvenc EncodeSlot failed\n"); }
+                    return false;
+                }
+            }
+            auto tEnc1 = std::chrono::steady_clock::now();
+            outUnit.codec_id = CodecId();
+            outUnit.width = static_cast<uint16_t>(m_outW);
+            outUnit.height = static_cast<uint16_t>(m_outH);
+            outUnit.pts_us = ptsUs;
+            outUnit.capture_us = capUs;
+            outUnit.encode_us = static_cast<uint32_t>(std::chrono::duration_cast<std::chrono::microseconds>(tEnc1 - tEnc0).count());
+            outUnit.adaptive_idle = false;
+            return !outUnit.data.empty();
+        }
+
         int slot = m_ringIdx;
         m_ringIdx = (m_ringIdx + 1) % RING_SLOTS;
 
+        if (m_usingDirectArgb) {
+            if (!m_bgraRing[slot]) return false;
+            m_ctx->CopyResource(m_bgraRing[slot].Get(), srcTex.Get());
+            if (!m_nvenc.EncodeSlot(slot, ptsUs, forceKeyframe, outUnit)) {
+                if (!m_errLogged) { m_errLogged = true; std::fprintf(stderr, "Nvenc ARGB EncodeSlot failed\n"); }
+                return false;
+            }
+            auto tEnc1 = std::chrono::steady_clock::now();
+            outUnit.codec_id = CodecId();
+            outUnit.width = static_cast<uint16_t>(m_outW);
+            outUnit.height = static_cast<uint16_t>(m_outH);
+            outUnit.pts_us = ptsUs;
+            outUnit.capture_us = capUs;
+            outUnit.encode_us = static_cast<uint32_t>(std::chrono::duration_cast<std::chrono::microseconds>(tEnc1 - tEnc0).count());
+            outUnit.adaptive_idle = false;
+            return !outUnit.data.empty();
+        }
+
+        if (m_usingCrossAdapterNvenc) {
+            const int writeCross = m_crossWriteIdx & 1;
+            const int readCross = writeCross ^ 1;
+            if (!m_crossStagingNv12[writeCross] || !m_crossStagingNv12[readCross] ||
+                !m_nv12Ring[writeCross] || !m_nv12OutViews[writeCross] ||
+                !m_encNv12Ring[slot] || !m_encCtx) {
+                return false;
+            }
+
+            const bool usePipelined = m_hasCrossStaged;
+            if (usePipelined) {
+                // Non-blocking Map of previously-staged readCross BEFORE submitting new Intel VP+Copy work
+                D3D11_MAPPED_SUBRESOURCE srcMap{};
+                HRESULT mapHr = m_ctx->Map(m_crossStagingNv12[readCross].Get(), 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, &srcMap);
+                if (mapHr == DXGI_ERROR_WAS_STILL_DRAWING && m_hasUploadedCrossFrame) {
+                    // Intel UHD is temporarily busy (e.g. Edge WebGL2): reuse last NVENC slot without stalling or piling up VP queue
+                    m_ringIdx = slot; // restore unused ring slot index
+                    if (!m_nvenc.EncodeSlot(m_lastCrossEncSlot, ptsUs, forceKeyframe, outUnit)) {
+                        if (!m_errLogged) { m_errLogged = true; std::fprintf(stderr, "Cross-adapter busy Nvenc EncodeSlot failed\n"); }
+                        return false;
+                    }
+                    auto tEnc1 = std::chrono::steady_clock::now();
+                    outUnit.codec_id = CodecId();
+                    outUnit.width = static_cast<uint16_t>(m_outW);
+                    outUnit.height = static_cast<uint16_t>(m_outH);
+                    outUnit.pts_us = ptsUs;
+                    outUnit.capture_us = capUs;
+                    outUnit.encode_us = static_cast<uint32_t>(std::chrono::duration_cast<std::chrono::microseconds>(tEnc1 - tEnc0).count());
+                    outUnit.adaptive_idle = false;
+                    return !outUnit.data.empty();
+                }
+                if (mapHr == DXGI_ERROR_WAS_STILL_DRAWING) {
+                    mapHr = m_ctx->Map(m_crossStagingNv12[readCross].Get(), 0, D3D11_MAP_READ, 0, &srcMap);
+                }
+                if (FAILED(mapHr) || !srcMap.pData) {
+                    return false;
+                }
+                m_encCtx->UpdateSubresource(m_encNv12Ring[slot].Get(), 0, nullptr, srcMap.pData, srcMap.RowPitch, 0);
+                m_ctx->Unmap(m_crossStagingNv12[readCross].Get(), 0);
+            }
+
+            // Submit Intel VideoProcessorBlt -> crossStaging[writeCross]
+            ComPtr<ID3D11VideoProcessorInputView> inView;
+            if (srcTex.Get() == m_lastInputViewTex && m_cachedInputView) {
+                inView = m_cachedInputView;
+            } else {
+                D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC ivd{};
+                ivd.FourCC = 0;
+                ivd.ViewDimension = D3D11_VPIV_DIMENSION_TEXTURE2D;
+                ivd.Texture2D.MipSlice = 0;
+                ivd.Texture2D.ArraySlice = 0;
+                if (FAILED(m_videoDevice->CreateVideoProcessorInputView(srcTex.Get(), m_vpEnum.Get(), &ivd, &inView))) {
+                    if (!m_errLogged) { m_errLogged = true; std::fprintf(stderr, "CreateVideoProcessorInputView failed\n"); }
+                    return false;
+                }
+                m_lastInputViewTex = srcTex.Get();
+                m_cachedInputView = inView;
+            }
+
+            D3D11_VIDEO_PROCESSOR_STREAM stream{};
+            stream.Enable = TRUE;
+            stream.pInputSurface = inView.Get();
+
+            HRESULT hr = m_videoCtx->VideoProcessorBlt(
+                m_videoProc.Get(),
+                m_nv12OutViews[writeCross].Get(),
+                0,
+                1,
+                &stream
+            );
+            if (FAILED(hr)) {
+                if (!m_errLogged) { m_errLogged = true; std::fprintf(stderr, "VideoProcessorBlt failed: 0x%08X\n", static_cast<unsigned>(hr)); }
+                return false;
+            }
+
+            m_ctx->CopyResource(m_crossStagingNv12[writeCross].Get(), m_nv12Ring[writeCross].Get());
+            m_ctx->Flush();
+
+            if (!usePipelined) {
+                D3D11_MAPPED_SUBRESOURCE srcMap{};
+                if (FAILED(m_ctx->Map(m_crossStagingNv12[writeCross].Get(), 0, D3D11_MAP_READ, 0, &srcMap)) || !srcMap.pData) {
+                    return false;
+                }
+                m_encCtx->UpdateSubresource(m_encNv12Ring[slot].Get(), 0, nullptr, srcMap.pData, srcMap.RowPitch, 0);
+                m_ctx->Unmap(m_crossStagingNv12[writeCross].Get(), 0);
+            }
+
+            if (!m_nvenc.EncodeSlot(slot, ptsUs, forceKeyframe, outUnit)) {
+                if (!m_errLogged) { m_errLogged = true; std::fprintf(stderr, "Cross-adapter Nvenc EncodeSlot failed\n"); }
+                return false;
+            }
+            m_hasCrossStaged = true;
+            m_crossPendingUpload = usePipelined;
+            m_crossWriteIdx = writeCross ^ 1;
+            m_lastCrossEncSlot = slot;
+            m_hasUploadedCrossFrame = true;
+
+            auto tEnc1 = std::chrono::steady_clock::now();
+            outUnit.codec_id = CodecId();
+            outUnit.width = static_cast<uint16_t>(m_outW);
+            outUnit.height = static_cast<uint16_t>(m_outH);
+            outUnit.pts_us = ptsUs;
+            outUnit.capture_us = capUs;
+            outUnit.encode_us = static_cast<uint32_t>(std::chrono::duration_cast<std::chrono::microseconds>(tEnc1 - tEnc0).count());
+            outUnit.adaptive_idle = false;
+            return !outUnit.data.empty();
+        }
+
+        // Run ID3D11VideoProcessor BGRA -> NV12 inside VRAM (ring slot)
         ComPtr<ID3D11VideoProcessorInputView> inView;
         if (srcTex.Get() == m_lastInputViewTex && m_cachedInputView) {
             inView = m_cachedInputView;
@@ -1201,42 +1627,7 @@ public:
             return false;
         }
 
-        if (m_usingCrossAdapterNvenc) {
-            const int crossSlot = slot & 1;
-            if (!m_crossStagingNv12[crossSlot] || !m_encUploadNv12[crossSlot] || !m_encNv12Ring[slot] || !m_encCtx) {
-                return false;
-            }
-            m_ctx->CopyResource(m_crossStagingNv12[crossSlot].Get(), m_nv12Ring[slot].Get());
-            D3D11_MAPPED_SUBRESOURCE srcMap{};
-            if (FAILED(m_ctx->Map(m_crossStagingNv12[crossSlot].Get(), 0, D3D11_MAP_READ, 0, &srcMap)) || !srcMap.pData) {
-                return false;
-            }
-            D3D11_MAPPED_SUBRESOURCE dstMap{};
-            if (FAILED(m_encCtx->Map(m_encUploadNv12[crossSlot].Get(), 0, D3D11_MAP_WRITE, 0, &dstMap)) || !dstMap.pData) {
-                m_ctx->Unmap(m_crossStagingNv12[crossSlot].Get(), 0);
-                return false;
-            }
-            const int totalRows = (m_outH * 3) / 2;
-            const size_t copyBytes = std::min<size_t>(
-                static_cast<size_t>(m_outW),
-                std::min<size_t>(srcMap.RowPitch, dstMap.RowPitch)
-            );
-            const uint8_t* srcRow = static_cast<const uint8_t*>(srcMap.pData);
-            uint8_t* dstRow = static_cast<uint8_t*>(dstMap.pData);
-            for (int y = 0; y < totalRows; ++y) {
-                std::memcpy(dstRow, srcRow, copyBytes);
-                srcRow += srcMap.RowPitch;
-                dstRow += dstMap.RowPitch;
-            }
-            m_encCtx->Unmap(m_encUploadNv12[crossSlot].Get(), 0);
-            m_ctx->Unmap(m_crossStagingNv12[crossSlot].Get(), 0);
-            m_encCtx->CopyResource(m_encNv12Ring[slot].Get(), m_encUploadNv12[crossSlot].Get());
-
-            if (!m_nvenc.EncodeSlot(slot, ptsUs, forceKeyframe, outUnit)) {
-                if (!m_errLogged) { m_errLogged = true; std::fprintf(stderr, "Cross-adapter Nvenc EncodeSlot failed\n"); }
-                return false;
-            }
-        } else if (m_usingDirectNvenc) {
+        if (m_usingDirectNvenc) {
             if (!m_nvenc.EncodeSlot(slot, ptsUs, forceKeyframe, outUnit)) {
                 if (!m_errLogged) { m_errLogged = true; std::fprintf(stderr, "Nvenc EncodeSlot failed\n"); }
                 return false;
@@ -1285,7 +1676,10 @@ public:
 
     const std::string& EncoderName() const { return m_encoderName; }
     const std::string& AdapterName() const { return m_adapterName; }
-    const std::string& CaptureBackend() const { return m_captureBackend; }
+    std::string CaptureBackend() const {
+        std::lock_guard<std::mutex> lk(m_backendMtx);
+        return m_captureBackend;
+    }
     const std::string& ActiveCodec() const { return m_reqCodec; }
     bool IsHardware() const { return m_hardware; }
     int OutWidth() const { return m_outW; }
@@ -1314,6 +1708,7 @@ public:
         int prevFps = m_cfg.fps;
         int clamped = std::max(1, std::min(240, fps));
         m_cfg.fps = clamped;
+        m_crossTargetFps.store(clamped);
         if (m_usingDirectNvenc) {
             return m_nvenc.UpdateFrameRateAndBitrate(clamped, m_cfg.bitrate_mbps);
         }
@@ -1330,13 +1725,20 @@ public:
 
     void Shutdown() {
         m_initialized = false;
+        StopCrossProducerThread();
         m_usingDirectNvenc = false;
+        m_usingDirectArgb = false;
         m_usingCrossAdapterNvenc = false;
+        m_hasUploadedCrossFrame = false;
+        m_lastCrossEncSlot = 0;
         m_wantDxgiRecovery = false;
         m_lastDxgiRetry = {};
         m_outputIdx = 0;
         m_adapter.Reset();
         ReleaseCrossAdapterResources();
+        for (int i = 0; i < RING_SLOTS; ++i) {
+            m_bgraRing[i].Reset();
+        }
         m_encCtx.Reset();
         m_encDevice.Reset();
         if (m_mft) {
@@ -1401,6 +1803,7 @@ private:
         m_lastInputViewTex = nullptr;
         m_cachedInputView.Reset();
         if (m_usingCrossAdapterNvenc && outChanged) {
+            m_hasUploadedCrossFrame = false;
             std::string nvErr;
             if (!InitCrossAdapterNvencResources(m_outW, m_outH, nvErr)) {
                 ReleaseCrossAdapterResources();
@@ -1412,7 +1815,18 @@ private:
                 }
             }
         } else if (m_usingDirectNvenc && !m_usingCrossAdapterNvenc && outChanged) {
+            m_usingDirectArgb = false;
+            for (int i = 0; i < RING_SLOTS; ++i) m_bgraRing[i].Reset();
             std::string nvErr;
+            if (m_srcW == m_outW && m_srcH == m_outH && InitBgraRing(m_outW, m_outH)) {
+                ID3D11Texture2D* bgraPtrs[RING_SLOTS]{};
+                for (int i = 0; i < RING_SLOTS; ++i) bgraPtrs[i] = m_bgraRing[i].Get();
+                if (m_nvenc.Init(m_device.Get(), m_reqCodec, m_outW, m_outH, m_cfg.fps, m_cfg.bitrate_mbps, bgraPtrs, RING_SLOTS, nvErr, NV_ENC_BUFFER_FORMAT_ARGB)) {
+                    m_usingDirectArgb = true;
+                    return true;
+                }
+                for (int i = 0; i < RING_SLOTS; ++i) m_bgraRing[i].Reset();
+            }
             ID3D11Texture2D* ringPtrs[RING_SLOTS]{};
             for (int i = 0; i < RING_SLOTS; ++i) ringPtrs[i] = m_nv12Ring[i].Get();
             if (!m_nvenc.Init(m_device.Get(), m_reqCodec, m_outW, m_outH, m_cfg.fps, m_cfg.bitrate_mbps, ringPtrs, RING_SLOTS, nvErr)) {
@@ -1421,6 +1835,27 @@ private:
                 if (!InitEncoderMft("", mftErr)) {
                     return false;
                 }
+            }
+        }
+        return true;
+    }
+
+    bool InitBgraRing(int outW, int outH) {
+        if (!m_device) return false;
+        D3D11_TEXTURE2D_DESC td{};
+        td.Width = static_cast<UINT>(outW);
+        td.Height = static_cast<UINT>(outH);
+        td.MipLevels = 1;
+        td.ArraySize = 1;
+        td.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+        td.SampleDesc.Count = 1;
+        td.Usage = D3D11_USAGE_DEFAULT;
+        td.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+        for (int i = 0; i < RING_SLOTS; ++i) {
+            m_bgraRing[i].Reset();
+            if (FAILED(m_device->CreateTexture2D(&td, nullptr, &m_bgraRing[i])) || !m_bgraRing[i]) {
+                for (int j = 0; j < RING_SLOTS; ++j) m_bgraRing[j].Reset();
+                return false;
             }
         }
         return true;
@@ -1450,13 +1885,16 @@ private:
         }
         int newSrcW = std::max(64, static_cast<int>(od.DesktopCoordinates.right - od.DesktopCoordinates.left));
         int newSrcH = std::max(64, static_cast<int>(od.DesktopCoordinates.bottom - od.DesktopCoordinates.top));
-        if (newSrcW != m_srcW || newSrcH != m_srcH) {
+        if (!m_crossProdActive && (newSrcW != m_srcW || newSrcH != m_srcH)) {
             if (!HandleSourceResolutionChange(newSrcW, newSrcH)) {
                 m_dupl.Reset();
                 return false;
             }
         }
-        m_captureBackend = "DXGI";
+        {
+            std::lock_guard<std::mutex> lk(m_backendMtx);
+            m_captureBackend = "DXGI";
+        }
         m_wantDxgiRecovery = false;
         return true;
     }
@@ -2155,7 +2593,262 @@ private:
     uint64_t m_lastGdiDigest = 0;
     ComPtr<ID3D11Texture2D> m_gdiTex;
 
+    void StartCrossProducerThread() {
+        StopCrossProducerThread();
+        if (!m_usingCrossAdapterNvenc || m_cfg.source != "dxgi") return;
+        m_crossProdStop.store(false);
+        m_crossProdFailed.store(false);
+        m_latestReadyEncSlot.store(-1);
+        m_encodingSlot.store(-1);
+        m_crossFrameSeq.store(0);
+        m_lastEncodedCrossSeq = 0;
+        m_lastCrossCapUs.store(0);
+        m_crossResUpdatePending.store(false);
+        m_crossResNewSrcW.store(0);
+        m_crossResNewSrcH.store(0);
+        m_crossTargetFps.store(std::max(1, std::min(240, m_cfg.fps)));
+        m_crossProdActive = true;
+        m_crossProdThread = std::thread([this]() { CrossProducerLoop(); });
+    }
+
+    void StopCrossProducerThread() {
+        m_crossProdActive = false;
+        m_crossProdStop.store(true);
+        m_crossFirstCv.notify_all();
+        if (m_crossProdThread.joinable()) {
+            m_crossProdThread.join();
+        }
+        m_latestReadyEncSlot.store(-1);
+        m_encodingSlot.store(-1);
+    }
+
+    void CrossProducerLoop() {
+        int encWriteSlot = 0;
+        bool firstPublished = false;
+        auto startT = std::chrono::steady_clock::now();
+        double nextDueSec = 0.0;
+        int consecutiveGrabFails = 0;
+
+        auto pickFreeEncSlot = [&](int curEnc, int curReady) -> int {
+            int s = (encWriteSlot + 1) % RING_SLOTS;
+            for (int k = 0; k < RING_SLOTS; ++k) {
+                if (s != curEnc && s != curReady) {
+                    encWriteSlot = s;
+                    return s;
+                }
+                s = (s + 1) % RING_SLOTS;
+            }
+            encWriteSlot = (encWriteSlot + 1) % RING_SLOTS;
+            return encWriteSlot;
+        };
+
+        auto publishStagingSlot = [&](int stagingIdx, bool countChange) -> bool {
+            if (!m_crossStagingNv12[stagingIdx] || !m_encCtx) return false;
+            D3D11_MAPPED_SUBRESOURCE srcMap{};
+            HRESULT hr = m_ctx->Map(m_crossStagingNv12[stagingIdx].Get(), 0, D3D11_MAP_READ, 0, &srcMap);
+            if (FAILED(hr) || !srcMap.pData) return false;
+
+            int targetSlot = pickFreeEncSlot(m_encodingSlot.load(), m_latestReadyEncSlot.load());
+            if (!m_encNv12Ring[targetSlot]) {
+                m_ctx->Unmap(m_crossStagingNv12[stagingIdx].Get(), 0);
+                return false;
+            }
+            m_encCtx->UpdateSubresource(m_encNv12Ring[targetSlot].Get(), 0, nullptr, srcMap.pData, srcMap.RowPitch, 0);
+            m_encCtx->Flush();
+            m_ctx->Unmap(m_crossStagingNv12[stagingIdx].Get(), 0);
+
+            m_latestReadyEncSlot.store(targetSlot);
+            if (countChange) m_crossFrameSeq.fetch_add(1);
+            if (!firstPublished) {
+                firstPublished = true;
+                m_crossFirstCv.notify_all();
+            }
+            return true;
+        };
+
+        while (!m_crossProdStop.load()) {
+            int fps = std::max(1, std::min(240, m_crossTargetFps.load()));
+            double interval = 1.0 / static_cast<double>(fps);
+            auto now = std::chrono::steady_clock::now();
+            double elapsedSec = std::chrono::duration<double>(now - startT).count();
+            if (firstPublished && elapsedSec < nextDueSec) {
+                double remMs = (nextDueSec - elapsedSec) * 1000.0;
+                PaceSleepOrYield(remMs, fps);
+                continue;
+            }
+
+            auto tCap0 = std::chrono::steady_clock::now();
+            ComPtr<ID3D11Texture2D> srcTex;
+            bool frameChanged = true;
+            bool grabOk = false;
+
+            std::string curBackend = CaptureBackend();
+            if (curBackend == "DXGI") {
+                if (GrabDxgiTexture(srcTex, frameChanged)) {
+                    grabOk = true;
+                } else {
+                    Sleep(12);
+                    if (TryReacquireDxgiDuplication() && GrabDxgiTexture(srcTex, frameChanged)) {
+                        grabOk = true;
+                    } else {
+                        m_dupl.Reset();
+                        m_lastDxgiCopyTex.Reset();
+                        m_cachedInputView.Reset();
+                        m_lastInputViewTex = nullptr;
+                        m_wantDxgiRecovery = true;
+                        m_lastDxgiRetry = std::chrono::steady_clock::now();
+                        if (InitGdiCapture()) {
+                            {
+                                std::lock_guard<std::mutex> lk(m_backendMtx);
+                                m_captureBackend = "GDI_D3D11";
+                            }
+                            grabOk = GrabGdiTexture(srcTex, frameChanged);
+                        }
+                    }
+                }
+            } else {
+                if (curBackend == "GDI_D3D11" && m_wantDxgiRecovery && m_cfg.source == "dxgi") {
+                    auto rNow = std::chrono::steady_clock::now();
+                    if (std::chrono::duration<double>(rNow - m_lastDxgiRetry).count() >= 2.0) {
+                        m_lastDxgiRetry = rNow;
+                        if (TryReacquireDxgiDuplication()) {
+                            if (GrabDxgiTexture(srcTex, frameChanged)) {
+                                grabOk = true;
+                            } else {
+                                m_dupl.Reset();
+                                m_lastDxgiCopyTex.Reset();
+                                m_cachedInputView.Reset();
+                                m_lastInputViewTex = nullptr;
+                                {
+                                    std::lock_guard<std::mutex> lk(m_backendMtx);
+                                    m_captureBackend = "GDI_D3D11";
+                                }
+                                m_wantDxgiRecovery = true;
+                            }
+                        }
+                    }
+                }
+                if (!grabOk) {
+                    grabOk = GrabGdiTexture(srcTex, frameChanged);
+                }
+            }
+
+            if (!grabOk || !srcTex) {
+                ++consecutiveGrabFails;
+                if (consecutiveGrabFails >= 30 && !firstPublished) {
+                    m_crossProdFailed.store(true);
+                    m_crossFirstCv.notify_all();
+                    break;
+                }
+                Sleep(2);
+                continue;
+            }
+            consecutiveGrabFails = 0;
+
+            auto tCap1 = std::chrono::steady_clock::now();
+            m_lastCrossCapUs.store(static_cast<uint32_t>(
+                std::chrono::duration_cast<std::chrono::microseconds>(tCap1 - tCap0).count()
+            ));
+
+            D3D11_TEXTURE2D_DESC srcDesc{};
+            srcTex->GetDesc(&srcDesc);
+            if (static_cast<int>(srcDesc.Width) != m_srcW || static_cast<int>(srcDesc.Height) != m_srcH) {
+                int newSrcW = static_cast<int>(srcDesc.Width);
+                int newSrcH = static_cast<int>(srcDesc.Height);
+                int newOutW = (m_cfg.width > 0) ? m_outW : std::max(64, newSrcW & ~1);
+                int newOutH = (m_cfg.height > 0) ? m_outH : std::max(64, newSrcH & ~1);
+                if (newOutW != m_outW || newOutH != m_outH) {
+                    m_crossResNewSrcW.store(newSrcW);
+                    m_crossResNewSrcH.store(newSrcH);
+                    m_crossResUpdatePending.store(true);
+                    break;
+                }
+                m_srcW = newSrcW;
+                m_srcH = newSrcH;
+                std::string vpErr;
+                if (!InitVideoProcessor(m_srcW, m_srcH, m_outW, m_outH, vpErr)) {
+                    m_crossProdFailed.store(true);
+                    m_crossFirstCv.notify_all();
+                    break;
+                }
+                m_lastInputViewTex = nullptr;
+                m_cachedInputView.Reset();
+            }
+
+            if (!frameChanged && firstPublished) {
+                if (m_crossPendingUpload) {
+                    int pendingIdx = m_crossWriteIdx ^ 1;
+                    D3D11_MAPPED_SUBRESOURCE testMap{};
+                    HRESULT thr = m_ctx->Map(m_crossStagingNv12[pendingIdx].Get(), 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, &testMap);
+                    if (SUCCEEDED(thr)) {
+                        int targetSlot = pickFreeEncSlot(m_encodingSlot.load(), m_latestReadyEncSlot.load());
+                        if (m_encNv12Ring[targetSlot] && testMap.pData) {
+                            m_encCtx->UpdateSubresource(m_encNv12Ring[targetSlot].Get(), 0, nullptr, testMap.pData, testMap.RowPitch, 0);
+                            m_encCtx->Flush();
+                            m_latestReadyEncSlot.store(targetSlot);
+                            m_crossFrameSeq.fetch_add(1);
+                        }
+                        m_ctx->Unmap(m_crossStagingNv12[pendingIdx].Get(), 0);
+                        m_crossPendingUpload = false;
+                    }
+                }
+            } else {
+                const int writeCross = m_crossWriteIdx & 1;
+                const int readCross = writeCross ^ 1;
+                if (m_hasCrossStaged) {
+                    publishStagingSlot(readCross, true);
+                }
+
+                ComPtr<ID3D11VideoProcessorInputView> inView;
+                if (srcTex.Get() == m_lastInputViewTex && m_cachedInputView) {
+                    inView = m_cachedInputView;
+                } else {
+                    D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC ivd{};
+                    ivd.FourCC = 0;
+                    ivd.ViewDimension = D3D11_VPIV_DIMENSION_TEXTURE2D;
+                    ivd.Texture2D.MipSlice = 0;
+                    ivd.Texture2D.ArraySlice = 0;
+                    if (SUCCEEDED(m_videoDevice->CreateVideoProcessorInputView(srcTex.Get(), m_vpEnum.Get(), &ivd, &inView))) {
+                        m_lastInputViewTex = srcTex.Get();
+                        m_cachedInputView = inView;
+                    }
+                }
+
+                if (inView && m_nv12OutViews[writeCross] && m_nv12Ring[writeCross] && m_crossStagingNv12[writeCross]) {
+                    D3D11_VIDEO_PROCESSOR_STREAM stream{};
+                    stream.Enable = TRUE;
+                    stream.pInputSurface = inView.Get();
+                    if (SUCCEEDED(m_videoCtx->VideoProcessorBlt(m_videoProc.Get(), m_nv12OutViews[writeCross].Get(), 0, 1, &stream))) {
+                        m_ctx->CopyResource(m_crossStagingNv12[writeCross].Get(), m_nv12Ring[writeCross].Get());
+                        m_ctx->Flush();
+                        if (!m_hasCrossStaged) {
+                            if (publishStagingSlot(writeCross, true)) {
+                                m_hasCrossStaged = true;
+                                m_crossPendingUpload = false;
+                                m_crossWriteIdx = writeCross ^ 1;
+                            }
+                        } else {
+                            m_crossPendingUpload = true;
+                            m_crossWriteIdx = writeCross ^ 1;
+                        }
+                    }
+                }
+            }
+
+            auto tickNow = std::chrono::steady_clock::now();
+            double nowElapsed = std::chrono::duration<double>(tickNow - startT).count();
+            nextDueSec += interval;
+            if (nextDueSec < nowElapsed - interval) nextDueSec = nowElapsed;
+        }
+    }
+
     void ReleaseCrossAdapterResources() {
+        StopCrossProducerThread();
+        m_hasUploadedCrossFrame = false;
+        m_hasCrossStaged = false;
+        m_crossPendingUpload = false;
+        m_crossWriteIdx = 0;
+        m_lastCrossEncSlot = 0;
         m_nvenc.Shutdown();
         for (int i = 0; i < RING_SLOTS; ++i) {
             m_encNv12Ring[i].Reset();
@@ -2185,17 +2878,9 @@ private:
         stRead.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
         stRead.MiscFlags = 0;
 
-        D3D11_TEXTURE2D_DESC stWrite = stRead;
-        stWrite.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-
         for (int i = 0; i < CROSS_SLOTS; ++i) {
             if (FAILED(m_device->CreateTexture2D(&stRead, nullptr, &m_crossStagingNv12[i]))) {
                 errOut = "Failed to create m_crossStagingNv12";
-                ReleaseCrossAdapterResources();
-                return false;
-            }
-            if (FAILED(m_encDevice->CreateTexture2D(&stWrite, nullptr, &m_encUploadNv12[i]))) {
-                errOut = "Failed to create m_encUploadNv12";
                 ReleaseCrossAdapterResources();
                 return false;
             }
@@ -2235,30 +2920,37 @@ private:
     std::vector<uint8_t> m_seqHeader;
     NvencD3D11Encoder m_nvenc;
     bool m_usingDirectNvenc = false;
+    bool m_usingDirectArgb = false;
     bool m_usingCrossAdapterNvenc = false;
+    bool m_hasUploadedCrossFrame = false;
+    bool m_hasCrossStaged = false;
+    bool m_crossPendingUpload = false;
+    int m_crossWriteIdx = 0;
+    int m_lastCrossEncSlot = 0;
     ComPtr<ID3D11Device> m_encDevice;
     ComPtr<ID3D11DeviceContext> m_encCtx;
+    ComPtr<ID3D11Texture2D> m_bgraRing[RING_SLOTS];
     ComPtr<ID3D11Texture2D> m_encNv12Ring[RING_SLOTS];
     ComPtr<ID3D11Texture2D> m_crossStagingNv12[CROSS_SLOTS];
     ComPtr<ID3D11Texture2D> m_encUploadNv12[CROSS_SLOTS];
+    mutable std::mutex m_backendMtx;
+    bool m_crossProdActive = false;
+    std::atomic<bool> m_crossProdStop{ false };
+    std::atomic<bool> m_crossProdFailed{ false };
+    std::atomic<int> m_crossTargetFps{ 60 };
+    std::atomic<int> m_latestReadyEncSlot{ -1 };
+    std::atomic<int> m_encodingSlot{ -1 };
+    std::atomic<uint64_t> m_crossFrameSeq{ 0 };
+    uint64_t m_lastEncodedCrossSeq = 0;
+    std::atomic<uint32_t> m_lastCrossCapUs{ 0 };
+    std::atomic<bool> m_crossResUpdatePending{ false };
+    std::atomic<int> m_crossResNewSrcW{ 0 };
+    std::atomic<int> m_crossResNewSrcH{ 0 };
+    std::mutex m_crossFirstMtx;
+    std::condition_variable m_crossFirstCv;
+    std::thread m_crossProdThread;
     bool m_errLogged = false;
 };
-
-inline void PaceSleepOrYield(double remMs, int targetFps) {
-    if (targetFps >= 120) {
-        if (remMs > 1.8) {
-            Sleep(1);
-        } else {
-            YieldProcessor();
-        }
-    } else {
-        if (remMs > 1.5) {
-            Sleep(static_cast<DWORD>(std::min(remMs - 1.0, 20.0)));
-        } else {
-            YieldProcessor();
-        }
-    }
-}
 
 int RunCliBench(const StreamConfig& cfg, double durationSec) {
     GpuMediaPipeline pipe;
@@ -2282,22 +2974,19 @@ int RunCliBench(const StreamConfig& cfg, double durationSec) {
     uint64_t frames = 0;
 
     unsigned int hwThreads = std::max(1u, std::thread::hardware_concurrency());
+
+    // Warmup 24 frames so GPU exits P8/D3 idle clocks and ring/driver buffers settle before measurement
+    for (int w = 0; w < 24; ++w) {
+        EncodedAccessUnit warmUnit{};
+        bool skipped = false;
+        pipe.AcquireAndEncodeFrame(static_cast<uint64_t>(w) * 6944ULL, w == 0, true, false, warmUnit, skipped);
+    }
+
     double wsStart = GetWorkingSetMb();
     double cpuStart = GetProcessCpuSec();
     auto wallStart = std::chrono::steady_clock::now();
     auto prevTick = wallStart;
     double nextDueSec = 0.0;
-
-    // Warmup 3 frames so MFT pipeline caches settle before measurement
-    for (int w = 0; w < 3; ++w) {
-        EncodedAccessUnit warmUnit{};
-        bool skipped = false;
-        pipe.AcquireAndEncodeFrame(static_cast<uint64_t>(w) * 16666ULL, w == 0, true, false, warmUnit, skipped);
-    }
-
-    wallStart = std::chrono::steady_clock::now();
-    prevTick = wallStart;
-    cpuStart = GetProcessCpuSec();
 
     while (true) {
         auto now = std::chrono::steady_clock::now();
@@ -2479,8 +3168,9 @@ public:
         std::lock_guard<std::mutex> lk(m_cliMtx);
         for (auto it = m_clients.begin(); it != m_clients.end();) {
             SOCKET s = *it;
-            if (!SendAll(s, reinterpret_cast<const char*>(&hdr), sizeof(hdr)) ||
-                (!unit.data.empty() && !SendAll(s, reinterpret_cast<const char*>(unit.data.data()), static_cast<int>(unit.data.size())))) {
+            if (!SendHeaderAndPayload(s, reinterpret_cast<const char*>(&hdr), static_cast<DWORD>(sizeof(hdr)),
+                    unit.data.empty() ? nullptr : reinterpret_cast<const char*>(unit.data.data()),
+                    static_cast<DWORD>(unit.data.size()))) {
                 closesocket(s);
                 it = m_clients.erase(it);
             } else {
@@ -2502,12 +3192,32 @@ public:
     }
 
 private:
-    static bool SendAll(SOCKET s, const char* data, int len) {
-        int sent = 0;
-        while (sent < len) {
-            int n = send(s, data + sent, len - sent, 0);
-            if (n <= 0) return false;
-            sent += n;
+    static bool SendHeaderAndPayload(SOCKET s, const char* hdr, DWORD hdrLen, const char* pay, DWORD payLen) {
+        DWORD totalLen = hdrLen + payLen;
+        DWORD totalSent = 0;
+        while (totalSent < totalLen) {
+            WSABUF bufs[2]{};
+            DWORD bufCount = 0;
+            if (totalSent < hdrLen) {
+                bufs[bufCount].buf = const_cast<CHAR*>(hdr + totalSent);
+                bufs[bufCount].len = hdrLen - totalSent;
+                ++bufCount;
+                if (pay && payLen > 0) {
+                    bufs[bufCount].buf = const_cast<CHAR*>(pay);
+                    bufs[bufCount].len = payLen;
+                    ++bufCount;
+                }
+            } else if (pay) {
+                DWORD payOff = totalSent - hdrLen;
+                bufs[bufCount].buf = const_cast<CHAR*>(pay + payOff);
+                bufs[bufCount].len = payLen - payOff;
+                ++bufCount;
+            }
+            DWORD bytesSent = 0;
+            if (WSASend(s, bufs, bufCount, &bytesSent, 0, nullptr, nullptr) == SOCKET_ERROR || bytesSent == 0) {
+                return false;
+            }
+            totalSent += bytesSent;
         }
         return true;
     }
@@ -2518,6 +3228,8 @@ private:
             if (cli == INVALID_SOCKET) break;
             BOOL nodelay = TRUE;
             setsockopt(cli, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&nodelay), sizeof(nodelay));
+            int sndBuf = 1048576;
+            setsockopt(cli, SOL_SOCKET, SO_SNDBUF, reinterpret_cast<const char*>(&sndBuf), sizeof(sndBuf));
             std::lock_guard<std::mutex> lk(m_cliMtx);
             m_clients.push_back(cli);
         }
@@ -2666,7 +3378,12 @@ int RunDaemonRpc(DWORD parentPid) {
                     sentFirstFrame = false;
                     consecutiveFailures = 0;
                     forceIdrReq.store(true);
-                    nextDueSec = std::chrono::duration<double>(std::chrono::steady_clock::now() - startT).count();
+                    winStart = std::chrono::steady_clock::now();
+                    winFrames = 0;
+                    winBytes = 0;
+                    winCapMs = 0.0;
+                    winEncMs = 0.0;
+                    nextDueSec = std::chrono::duration<double>(winStart - startT).count();
                 } else {
                     int newBr = pendingBitrateMbps.exchange(0);
                     if (newBr > 0) {

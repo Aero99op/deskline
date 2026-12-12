@@ -4,11 +4,16 @@ Enterprise-grade, ultra-low-latency remote desktop, system audio streaming, and 
 
 ## Download (Windows x64 — Zero Setup / No Commands Required)
 
-- **Windows Installer (Recommended):** [`Deskline-Setup.exe` (105.35 MB)](https://github.com/Aero99op/deskline/releases/latest/download/Deskline-Setup.exe) — Double-click to install with zero Python, runtime downloads, or terminal commands required. Creates Desktop & Start Menu shortcuts and launches Deskline automatically.
-- **Portable Standalone EXE:** [`Deskline.exe` (147.71 MB)](https://github.com/Aero99op/deskline/releases/latest/download/Deskline.exe) — Run directly with zero installation.
-- **Release Page & Checksums:** [Deskline v1.1.0 Release](https://github.com/Aero99op/deskline/releases/tag/v1.1.0)
-- **SHA-256 (`Deskline-Setup.exe`):** `996BFDF7A3E1213FA1FA08102CBC6625E67E1A3DD00DFB78FA542B24A63D9CE8`
-- **SHA-256 (`Deskline.exe`):** `FA7B3C97314BD820B9C3A1EE190F3CA5257B27C7EB181829FA9FF8CA57E684B0`
+- **Windows Installer (Recommended):** [`Deskline-Setup.exe` (105.39 MB)](https://github.com/Aero99op/deskline/releases/latest/download/Deskline-Setup.exe) — Double-click to install with zero Python, runtime downloads, or terminal commands required. Creates Desktop & Start Menu shortcuts and launches Deskline automatically.
+- **Release Page & Checksums:** [Deskline v1.2.0 Release](https://github.com/Aero99op/deskline/releases/tag/v1.2.0)
+- **SHA-256 (`Deskline-Setup.exe`):** `3905ED8EACCC4CDE1F0ED0A4CCD6F9068723F74AF05D650F9B88CEB0F9630429`
+
+## What's New in v1.2.0
+
+- **144 FPS Zero-Copy GPU Sidecar & PowerMizer Lock:** App-scoped `NvAPI_DRS` low-latency profile + pipelined cross-adapter D3D11/DXGI staging sustains continuous 144 FPS (`1080p@144` / `4K@144` HEVC / `1080p@240` ceiling) without PowerMizer clock drops or B-frame latency.
+- **Python 60/120 FPS Fallback & DXGI COM Thread Safety:** Synchronized `DXFactory` creation/release refcounting (`_DXGI_FACTORY_LOCK`) with apartment COM guards plus preallocated TLS I420 conversion for rock-solid `60 FPS` live / `120 FPS` surface fallback.
+- **WebRTC / WebCodecs 144 FPS & Congestion Resilience:** Eliminated keepalive encoder stalls, enlarged ICE/UDP socket buffers to `4 MB` with STUN consent retry resilience, added fast dead-peer eviction (~2s) + multi-client congestion isolation, and kept WebCodecs `1080p@144` decode smooth with zero frame-drop lockups.
+- **WASAPI STA-COM & Localhost Security Hardening:** Graceful `RPC_E_CHANGED_MODE` MTA fallback keeps 20 ms loopback audio streaming reliably even from STA UI threads, while `GET`/`POST /api/stream/config` enforces strict localhost-only `403` protection against spoofed proxy headers.
 
 ## What's New in v1.1.0
 

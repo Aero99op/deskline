@@ -125,15 +125,19 @@ def _resolve_sidecar_executable(explicit_path: Optional[str] = None) -> Optional
 
 
 def _recv_exact(sock: socket.socket, n: int) -> Optional[bytes]:
-    buf = bytearray()
-    while len(buf) < n:
+    if n <= 0:
+        return b""
+    buf = bytearray(n)
+    mv = memoryview(buf)
+    got = 0
+    while got < n:
         try:
-            chunk = sock.recv(n - len(buf))
+            r = sock.recv_into(mv[got:])
         except (OSError, TimeoutError):
             return None
-        if not chunk:
+        if r <= 0:
             return None
-        buf.extend(chunk)
+        got += r
     return bytes(buf)
 
 
@@ -158,7 +162,7 @@ class MediaSidecarManager:
         self._rpc_results: Dict[int, Dict[str, Any]] = {}
 
         self._latest_packet: Optional[SidecarPacket] = None
-        self._packet_ring: Deque[SidecarPacket] = deque(maxlen=12)
+        self._packet_ring: Deque[SidecarPacket] = deque(maxlen=24)
         self._async_waiters: List[Tuple[asyncio.AbstractEventLoop, asyncio.Event]] = []
         self._packet_seq: int = 0
         self._last_delivered_seq: int = 0
@@ -569,6 +573,7 @@ class MediaSidecarManager:
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         sock.settimeout(2.0)
         sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1048576)
         try:
             sock.connect(("127.0.0.1", port))
             sock.settimeout(None)
@@ -599,7 +604,7 @@ class MediaSidecarManager:
 
                     waiters_to_notify: List[Tuple[asyncio.AbstractEventLoop, asyncio.Event]] = []
                     with self._pkt_cond:
-                        # Bounded 12-packet ring (~100ms at 120 FPS): eliminates silent P-frame overwrites
+                        # Bounded 24-packet ring (~166ms at 144 FPS): eliminates silent P-frame overwrites
                         # while flushing stale unread P-frames when a fresh IDR keyframe arrives.
                         self._packet_seq += 1
                         pkt = SidecarPacket(

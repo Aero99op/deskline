@@ -161,6 +161,8 @@ authenticated_clients: Set[web.WebSocketResponse] = set()
 
 # WebRTC P2P session registry & uncompressed frame buffer for WebRTC video track
 WEBRTC_PEER_CONNECTIONS: Set[RTCPeerConnection] = set()
+WEBCODECS_WEBRTC_PEERS: Set[RTCPeerConnection] = set()
+PYTHON_WEBRTC_PEERS: Set[RTCPeerConnection] = set()
 OPEN_CONTROL_CHANNELS: Set[RTCDataChannel] = set()
 AUTHENTICATED_CONTROL_CHANNELS: Set[RTCDataChannel] = set()
 WEBCODECS_WS_CLIENTS: Set[web.WebSocketResponse] = set()
@@ -184,6 +186,8 @@ _CAPTURE_EXECUTOR = concurrent.futures.ThreadPoolExecutor(
 )
 _WEBRTC_PATCH_LOCK = threading.Lock()
 _WEBRTC_PATCHED = False
+_SIDECAR_RECONFIG_LOCK = threading.Lock()
+_PENDING_SIDECAR_CFG: Optional[Dict[str, Any]] = None
 _ADAPTIVE_DOWNSCALE_UNTIL = 0.0
 _ROLLING_FRAME_INTERVAL_MS = 16.7
 
@@ -2156,23 +2160,41 @@ def _resolve_target_dimensions_safe(src_w: int, src_h: int, res_pref: str) -> Tu
 def _reconfigure_live_encoders() -> None:
     """Propagate current SERVER_STATE stream config to WebRTC encoder and native GPU sidecar."""
     try:
+        running_loop = asyncio.get_running_loop()
+        if not running_loop.is_running():
+            running_loop = None
+    except RuntimeError:
+        running_loop = None
+
+    try:
         import webrtc_gaming
-        info = webrtc_gaming.configure_encoder_stream(
-            target_fps=int(SERVER_STATE.get("target_fps", 60) or 60),
-            max_bitrate_mbps=int(SERVER_STATE.get("max_bitrate_mbps", 25) or 25),
-            codec=str(SERVER_STATE.get("preferred_codec", "auto") or "auto"),
-            mode=str(SERVER_STATE.get("stream_mode", "gaming") or "gaming"),
-        )
-        if isinstance(info, dict):
-            engine = str(SERVER_STATE.get("media_engine", "") or "")
-            if engine == "ws_jpeg":
-                SERVER_STATE["video_codec"] = "WS JPEG"
-                SERVER_STATE["codec_hardware"] = False
-            elif WEBRTC_PEER_CONNECTIONS and engine == "python_webrtc" and SERVER_STATE.get("video_codec") == "VP8":
-                SERVER_STATE["codec_hardware"] = False
-            else:
-                SERVER_STATE["video_codec"] = str(info.get("codec", SERVER_STATE.get("video_codec", "VP8")))
-                SERVER_STATE["codec_hardware"] = bool(info.get("hardware", False))
+        fps_v = int(SERVER_STATE.get("target_fps", 60) or 60)
+        mbps_v = int(SERVER_STATE.get("max_bitrate_mbps", 25) or 25)
+        codec_v = str(SERVER_STATE.get("preferred_codec", "auto") or "auto")
+        mode_v = str(SERVER_STATE.get("stream_mode", "gaming") or "gaming")
+
+        def _apply_wg_cfg() -> None:
+            info = webrtc_gaming.configure_encoder_stream(
+                target_fps=fps_v,
+                max_bitrate_mbps=mbps_v,
+                codec=codec_v,
+                mode=mode_v,
+            )
+            if isinstance(info, dict):
+                engine = str(SERVER_STATE.get("media_engine", "") or "")
+                if engine == "ws_jpeg":
+                    SERVER_STATE["video_codec"] = "WS JPEG"
+                    SERVER_STATE["codec_hardware"] = False
+                elif WEBRTC_PEER_CONNECTIONS and engine == "python_webrtc" and SERVER_STATE.get("video_codec") == "VP8":
+                    SERVER_STATE["codec_hardware"] = False
+                else:
+                    SERVER_STATE["video_codec"] = str(info.get("codec", SERVER_STATE.get("video_codec", "VP8")))
+                    SERVER_STATE["codec_hardware"] = bool(info.get("hardware", False))
+
+        if running_loop is not None and not getattr(webrtc_gaming, "_PATCHED", False):
+            running_loop.run_in_executor(None, _apply_wg_cfg)
+        else:
+            _apply_wg_cfg()
     except Exception:
         pass
 
@@ -2189,14 +2211,39 @@ def _reconfigure_live_encoders() -> None:
                 src_w, src_h, str(SERVER_STATE.get("stream_resolution", "native") or "native")
             )
             pref_c = str(SERVER_STATE.get("preferred_codec", "auto") or "auto")
-            mgr.configure({
+            cfg_dict = {
                 "width": out_w,
                 "height": out_h,
                 "fps": int(SERVER_STATE.get("target_fps", 60) or 60),
                 "bitrate_mbps": int(SERVER_STATE.get("max_bitrate_mbps", 25) or 25),
                 "mode": str(SERVER_STATE.get("stream_mode", "gaming") or "gaming"),
                 "codec": "h264" if pref_c == "auto" else pref_c,
-            })
+            }
+            with _SIDECAR_RECONFIG_LOCK:
+                global _PENDING_SIDECAR_CFG
+                cur_m_cfg = dict(getattr(mgr, "_config", {}) or {})
+                matches_live = all(cur_m_cfg.get(k) == v for k, v in cfg_dict.items())
+                matches_pending = (_PENDING_SIDECAR_CFG == cfg_dict)
+                if matches_live or matches_pending:
+                    should_dispatch = False
+                else:
+                    _PENDING_SIDECAR_CFG = dict(cfg_dict)
+                    should_dispatch = True
+
+            if should_dispatch:
+                def _do_mgr_configure(target_cfg: Dict[str, Any] = cfg_dict) -> None:
+                    try:
+                        mgr.configure(target_cfg)
+                    finally:
+                        with _SIDECAR_RECONFIG_LOCK:
+                            global _PENDING_SIDECAR_CFG
+                            if _PENDING_SIDECAR_CFG == target_cfg:
+                                _PENDING_SIDECAR_CFG = None
+
+                if running_loop is not None:
+                    running_loop.run_in_executor(None, _do_mgr_configure)
+                else:
+                    _do_mgr_configure()
     except Exception:
         pass
 
@@ -3059,6 +3106,9 @@ async def handle_system_elevate(request: web.Request) -> web.Response:
 
 async def handle_stream_config(request: web.Request) -> web.Response:
     """Inspect or update stream mode, resolution, target FPS, and bitrate ceiling."""
+    if not is_local_host_request(request):
+        return web.json_response({"error": "Forbidden: host-only local action"}, status=403)
+
     if request.method == "GET":
         _sync_audio_server_state()
         payload = build_stream_config_payload()
@@ -3067,8 +3117,6 @@ async def handle_stream_config(request: web.Request) -> web.Response:
         payload["capture_backend"] = SERVER_STATE.get("capture_backend", "MSS")
         return web.json_response(payload, headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
 
-    if not is_local_host_request(request):
-        return web.json_response({"error": "Forbidden: host-only local action"}, status=403)
     try:
         data = await request.json()
         res = apply_stream_config(data if isinstance(data, dict) else {})
@@ -3626,10 +3674,120 @@ async def cors_middleware(request: web.Request, handler: Callable) -> web.Stream
 # WEBRTC P2P HOST ENGINE (GOOGLE STUN & LOW-LATENCY DATACHANNEL)
 # ============================================================================
 
+def _patch_aioice_proactor_safe_close() -> None:
+    """Prevent Windows ProactorDatagramTransport hang in aioice StunProtocol.close() and stray STUN AssertionError."""
+    try:
+        import aioice.ice as _aioice_ice
+    except Exception:
+        return
+
+    stun_cls = getattr(_aioice_ice, "StunProtocol", None)
+    if stun_cls is not None and not getattr(stun_cls.close, "_opendesk_safe_close_patched", False):
+        async def _safe_stun_close(self) -> None:
+            tr = getattr(self, "transport", None)
+            if tr is not None:
+                try:
+                    tr.close()
+                except Exception:
+                    pass
+            closed_fut = getattr(self, "_StunProtocol__closed", None)
+            if closed_fut is not None and not closed_fut.done():
+                try:
+                    await asyncio.wait_for(asyncio.shield(closed_fut), timeout=0.35)
+                except asyncio.TimeoutError:
+                    if tr is not None:
+                        try:
+                            tr.abort()
+                        except Exception:
+                            pass
+                    if not closed_fut.done():
+                        try:
+                            self.connection_lost(None)
+                        except Exception:
+                            if not closed_fut.done():
+                                closed_fut.set_result(True)
+
+        _safe_stun_close._opendesk_safe_close_patched = True  # type: ignore[attr-defined]
+        stun_cls.close = _safe_stun_close  # type: ignore[method-assign]
+
+    conn_cls = getattr(_aioice_ice, "Connection", None)
+    if conn_cls is not None and hasattr(conn_cls, "check_incoming"):
+        orig_check_incoming = conn_cls.check_incoming
+        if not getattr(orig_check_incoming, "_opendesk_safe_check_patched", False):
+            def _safe_check_incoming(self, message, addr, protocol):
+                try:
+                    return orig_check_incoming(self, message, addr, protocol)
+                except AssertionError:
+                    logger.debug("Ignoring mismatched ICE component STUN check from %s", addr)
+                    return None
+
+            _safe_check_incoming._opendesk_safe_check_patched = True  # type: ignore[attr-defined]
+            conn_cls.check_incoming = _safe_check_incoming  # type: ignore[method-assign]
+
+    if stun_cls is not None and hasattr(stun_cls, "connection_made"):
+        orig_conn_made = stun_cls.connection_made
+        if not getattr(orig_conn_made, "_opendesk_buf_patched", False):
+            def _buffered_connection_made(self, transport):
+                res = orig_conn_made(self, transport)
+                if transport is not None:
+                    sock = transport.get_extra_info("socket")
+                    if sock is not None:
+                        for opt_name in ("SO_RCVBUF", "SO_SNDBUF"):
+                            opt = getattr(socket, opt_name, None)
+                            if opt is not None:
+                                try:
+                                    sock.setsockopt(socket.SOL_SOCKET, opt, 4 * 1024 * 1024)
+                                except Exception:
+                                    pass
+                return res
+
+            _buffered_connection_made._opendesk_buf_patched = True  # type: ignore[attr-defined]
+            stun_cls.connection_made = _buffered_connection_made  # type: ignore[method-assign]
+
+    if conn_cls is not None and hasattr(conn_cls, "query_consent"):
+        orig_query_consent = conn_cls.query_consent
+        if not getattr(orig_query_consent, "_opendesk_consent_patched", False):
+            async def _resilient_query_consent(self) -> None:
+                import random as _random
+                try:
+                    import aioice.stun as _aioice_stun
+                except Exception:
+                    return await orig_query_consent(self)
+                if self.remote_password is None:
+                    return
+                consent_interval = getattr(_aioice_ice, "CONSENT_INTERVAL", 5)
+                consent_failures = getattr(_aioice_ice, "CONSENT_FAILURES", 6)
+                failures = 0
+                while True:
+                    await asyncio.sleep(consent_interval * (0.8 + 0.4 * _random.random()))
+                    for pair in list(self._nominated.values()):
+                        request = self.build_request(pair, nominate=False)
+                        try:
+                            await pair.protocol.request(
+                                request,
+                                pair.remote_addr,
+                                integrity_key=self.remote_password.encode("utf8"),
+                                retransmissions=2,
+                            )
+                            failures = 0
+                        except _aioice_stun.TransactionError:
+                            failures += 1
+                        if failures >= consent_failures:
+                            log_fn = getattr(self, "_Connection__log_info", None)
+                            if callable(log_fn):
+                                log_fn("Consent to send expired")
+                            self._query_consent_task = None
+                            return await self.close()
+
+            _resilient_query_consent._opendesk_consent_patched = True  # type: ignore[attr-defined]
+            conn_cls.query_consent = _resilient_query_consent  # type: ignore[method-assign]
+
+
 def ensure_webrtc_gaming_patched(preferred_fps: int = 60) -> Dict[str, Any]:
     """Safely apply aiortc H.264 60 FPS encoder patch & fast aioice patch once and sync codec metadata."""
     global _WEBRTC_PATCHED
     with _WEBRTC_PATCH_LOCK:
+        _patch_aioice_proactor_safe_close()
         if not _WEBRTC_PATCHED:
             try:
                 import webrtc_gaming
@@ -3637,6 +3795,7 @@ def ensure_webrtc_gaming_patched(preferred_fps: int = 60) -> Dict[str, Any]:
                 mbps = int(SERVER_STATE.get("max_bitrate_mbps", 25) or 25)
                 info = webrtc_gaming.patch_aiortc_h264_encoder(preferred_fps=fps, max_bitrate_mbps=mbps)
                 webrtc_gaming.patch_aioice_fast_candidates(get_all_lan_ips)
+                getattr(webrtc_gaming, "patch_aiortc_sctp_low_latency", lambda: False)()
                 if isinstance(info, dict):
                     SERVER_STATE["video_codec"] = str(info.get("codec", "VP8") or "VP8")
                     SERVER_STATE["codec_hardware"] = bool(info.get("hardware", False))
@@ -3667,6 +3826,8 @@ class DesktopVideoStreamTrack(VideoStreamTrack):
         auth_flag: Optional[List[bool]] = None,
         webcodecs_active_flag: Optional[List[bool]] = None,
         prefer_codec: str = "h264",
+        webcodecs_wanted_flag: Optional[List[bool]] = None,
+        on_python_fallback: Optional[Callable[[], None]] = None,
     ):
         super().__init__()
         self._time_base = fractions.Fraction(1, 90000)
@@ -3675,6 +3836,8 @@ class DesktopVideoStreamTrack(VideoStreamTrack):
         self._last_pts = -1
         self._auth_flag = auth_flag
         self._webcodecs_active_flag = webcodecs_active_flag
+        self._webcodecs_wanted_flag = webcodecs_wanted_flag
+        self._on_python_fallback = on_python_fallback
         self._prefer_codec = str(prefer_codec or "h264").strip().lower()
         self._sidecar_seq = 0
         self._sent_auth_idr = False
@@ -3707,36 +3870,57 @@ class DesktopVideoStreamTrack(VideoStreamTrack):
         self._last_pts = pts
         return pts
 
+    def _build_keepalive_frame(self) -> av.VideoFrame:
+        """Build a cached minimal black VideoFrame with monotonic PTS to keep RTP alive without encoder resets."""
+        if self._keepalive_frame is None:
+            self._keepalive_frame = np.zeros((128, 192, 3), dtype=np.uint8)
+        vf = av.VideoFrame.from_ndarray(self._keepalive_frame, format="bgr24")
+        vf.pts = self._next_pts()
+        vf.time_base = self._time_base
+        return vf
+
     async def recv(self):
         target_fps = max(1, min(240, int(SERVER_STATE.get("target_fps", get_active_preset_config().get("fps", 60)) or 60)))
-        is_auth = True if self._auth_flag is None else bool(self._auth_flag[0])
 
-        if not is_auth:
-            await asyncio.sleep(0.05)
-            blank = np.zeros((360, 640, 3), dtype=np.uint8)
-            vf = av.VideoFrame.from_ndarray(blank, format="bgr24")
-            vf.pts = self._next_pts()
-            vf.time_base = self._time_base
-            return vf
+        # Wait briefly during initial pre-auth handshake so WebCodecs clients never trigger a wasteful
+        # synchronous h264_nvenc ctx.open() (~200ms GIL stall) before dcControl auth enables WebCodecs.
+        if self._auth_flag is not None and not bool(self._auth_flag[0]):
+            wait_deadline = time.monotonic() + 0.35
+            while (
+                getattr(self, "readyState", "live") == "live"
+                and not bool(self._auth_flag[0])
+                and not (self._webcodecs_wanted_flag is not None and bool(self._webcodecs_wanted_flag[0]))
+                and not (self._webcodecs_active_flag is not None and bool(self._webcodecs_active_flag[0]))
+                and time.monotonic() < wait_deadline
+            ):
+                await asyncio.sleep(0.05)
+            if (
+                getattr(self, "readyState", "live") == "live"
+                and not bool(self._auth_flag[0])
+                and not (self._webcodecs_wanted_flag is not None and bool(self._webcodecs_wanted_flag[0]))
+                and not (self._webcodecs_active_flag is not None and bool(self._webcodecs_active_flag[0]))
+            ):
+                await asyncio.sleep(0.20)
+                return self._build_keepalive_frame()
 
-        if self._webcodecs_active_flag is not None and bool(self._webcodecs_active_flag[0]):
-            await asyncio.sleep(0.45)
-            if self._keepalive_frame is None:
-                self._keepalive_frame = np.zeros((128, 192, 3), dtype=np.uint8)
-            vf = av.VideoFrame.from_ndarray(self._keepalive_frame, format="bgr24")
-            vf.pts = self._next_pts()
-            vf.time_base = self._time_base
+        while (
+            getattr(self, "readyState", "live") == "live"
+            and (
+                (self._webcodecs_active_flag is not None and bool(self._webcodecs_active_flag[0]))
+                or (self._webcodecs_wanted_flag is not None and bool(self._webcodecs_wanted_flag[0]))
+            )
+        ):
             self._sent_auth_idr = False
             self._wait_first_key = True
-            return vf
+            await asyncio.sleep(0.05)
 
         if getattr(self, "readyState", "live") != "live":
             await asyncio.sleep(0.05)
-            blank = np.zeros((128, 192, 3), dtype=np.uint8)
-            vf = av.VideoFrame.from_ndarray(blank, format="bgr24")
-            vf.pts = self._next_pts()
-            vf.time_base = self._time_base
-            return vf
+            return self._build_keepalive_frame()
+
+        if self._auth_flag is not None and not bool(self._auth_flag[0]):
+            await asyncio.sleep(0.05)
+            return self._build_keepalive_frame()
 
         # Try Phase 2 Zero-Copy Native GPU Sidecar (`opendesk-media.exe`) for H.264 WebRTC passthrough
         pref_codec = str(SERVER_STATE.get("preferred_codec", "auto") or "auto").lower()
@@ -3849,6 +4033,11 @@ class DesktopVideoStreamTrack(VideoStreamTrack):
                 SERVER_STATE["media_engine"] = "python_webrtc"
 
         # Phase 1 Python fallback path
+        if callable(self._on_python_fallback):
+            try:
+                self._on_python_fallback()
+            except Exception:
+                pass
         SERVER_STATE["media_engine"] = "python_webrtc"
         SERVER_STATE["sidecar_active"] = False
         if self._prefer_codec == "vp8" or not self._is_negotiated_h264():
@@ -4042,6 +4231,8 @@ async def _run_webcodecs_odwc_pump(
     on_fallback: Optional[Callable[[str], None]] = None,
     is_tunnel: bool = False,
     max_chunk_bytes: int = ODWC_MAX_CHUNK_BYTES,
+    get_last_client_rx_fn: Optional[Callable[[], float]] = None,
+    on_dead_peer: Optional[Callable[[], None]] = None,
 ) -> None:
     """Shared zero-copy Sidecar -> ODWC 28B chunked bitstream pump for WebRTC DataChannel & WS."""
     loop = asyncio.get_running_loop()
@@ -4139,7 +4330,6 @@ async def _run_webcodecs_odwc_pump(
             elif cur_active != bitrate_mbps:
                 SERVER_STATE["active_bitrate_mbps"] = bitrate_mbps
                 await loop.run_in_executor(None, mgr.update_bitrate, bitrate_mbps)
-            await loop.run_in_executor(None, mgr.force_keyframe)
 
         last_cfg_fps = target_fps
         last_cfg_res = (out_w, out_h)
@@ -4150,17 +4340,22 @@ async def _run_webcodecs_odwc_pump(
         SERVER_STATE["sidecar_active"] = True
         active_flag[0] = True
         last_kf_req = time.monotonic()
+        backpressure_streak = 0
+        stall_since: Optional[float] = None
+        last_seq = max(last_seq, int(getattr(mgr, "_packet_seq", 0) or 0))
         await loop.run_in_executor(None, mgr.force_keyframe)
 
         pkt_event = asyncio.Event()
         mgr.register_async_waiter(loop, pkt_event)
         try:
             while active_flag[0] and is_open_fn() and bool(auth_flag[0]):
+                waited_in_iter = False
                 pkt, gap_detected = mgr.pop_next_packet_nowait(last_seq)
                 if pkt is None:
                     pkt_event.clear()
                     pkt, gap_detected = mgr.pop_next_packet_nowait(last_seq)
                 if pkt is None:
+                    waited_in_iter = True
                     try:
                         await asyncio.wait_for(pkt_event.wait(), timeout=0.30)
                         pkt, gap_detected = mgr.pop_next_packet_nowait(last_seq)
@@ -4177,9 +4372,13 @@ async def _run_webcodecs_odwc_pump(
                 timeouts = 0
                 last_seq = pkt.seq
                 if not pkt.data:
+                    if not waited_in_iter:
+                        await asyncio.sleep(0)
                     continue
 
                 if pkt.codec not in ("h264", "hevc", "av1"):
+                    if not waited_in_iter:
+                        await asyncio.sleep(0)
                     continue
 
                 if gap_detected and not pkt.is_keyframe:
@@ -4196,34 +4395,70 @@ async def _run_webcodecs_odwc_pump(
                         if (now_kf - last_kf_req) >= 0.25:
                             last_kf_req = now_kf
                             loop.run_in_executor(None, mgr.force_keyframe)
+                        if not waited_in_iter:
+                            await asyncio.sleep(0)
                         continue
                     sent_first_keyframe = True
 
-                # Zero-backlog sender gating: never drop keyframes under 2x ceiling so real-desktop IDRs pass cleanly
+                # Zero-backlog sender gating: yield once before dropping so SCTP can flush, and gate IDR/AIMD on sustained congestion
                 buffered = 0
                 try:
                     buffered = int(get_buffered_bytes_fn() or 0)
                 except Exception:
                     buffered = 0
+                now_bp = time.monotonic()
+                if buffered > 65536:
+                    if stall_since is None:
+                        stall_since = now_bp
+                    if get_last_client_rx_fn is not None and on_dead_peer is not None:
+                        client_silent_s = now_bp - float(get_last_client_rx_fn())
+                        if (now_bp - stall_since) >= 2.0 and client_silent_s >= 2.5:
+                            logger.info(
+                                f"Closing stale WebRTC peer after {now_bp - stall_since:.1f}s SCTP stall and {client_silent_s:.1f}s client silence."
+                            )
+                            active_flag[0] = False
+                            try:
+                                on_dead_peer()
+                            except Exception:
+                                pass
+                            break
+                else:
+                    stall_since = None
                 drop_limit = (max_buffered_bytes * 2) if pkt.is_keyframe else max_buffered_bytes
                 if buffered > drop_limit:
+                    await asyncio.sleep(0)
+                    try:
+                        buffered = int(get_buffered_bytes_fn() or 0)
+                    except Exception:
+                        buffered = 0
+                if buffered > drop_limit:
+                    client_silent_s = (
+                        (now_bp - float(get_last_client_rx_fn()))
+                        if get_last_client_rx_fn is not None
+                        else 0.0
+                    )
+                    backpressure_streak += 1
                     SERVER_STATE["dropped_frames"] = int(SERVER_STATE.get("dropped_frames", 0) or 0) + 1
                     if not need_idr:
                         need_idr = True
-                        now_kf = time.monotonic()
-                        if (now_kf - last_kf_req) >= 0.35:
-                            last_kf_req = now_kf
-                            handle_client_keyframe_request()
-                    new_mbps = CONGESTION_CONTROLLER.record_server_backpressure(is_tunnel=is_tunnel)
-                    if new_mbps is not None:
-                        SERVER_STATE["congestion_state"] = "congested"
-                        _apply_dynamic_bitrate(new_mbps)
-                        asyncio.create_task(_broadcast_control_json({
-                            "type": "stream_config",
-                            "active_bitrate_mbps": new_mbps,
-                            "congestion_state": SERVER_STATE.get("congestion_state", "congested"),
-                        }))
+                    if (
+                        backpressure_streak >= 3
+                        and client_silent_s < 2.5
+                        and len(WEBRTC_PEER_CONNECTIONS) <= 1
+                    ):
+                        new_mbps = CONGESTION_CONTROLLER.record_server_backpressure(is_tunnel=is_tunnel)
+                        if new_mbps is not None:
+                            SERVER_STATE["congestion_state"] = "congested"
+                            _apply_dynamic_bitrate(new_mbps)
+                            asyncio.create_task(_broadcast_control_json({
+                                "type": "stream_config",
+                                "active_bitrate_mbps": new_mbps,
+                                "congestion_state": SERVER_STATE.get("congestion_state", "congested"),
+                            }))
+                    if not waited_in_iter:
+                        await asyncio.sleep(0)
                     continue
+                backpressure_streak = 0
                 if need_idr:
                     if not pkt.is_keyframe:
                         now_kf = time.monotonic()
@@ -4231,6 +4466,8 @@ async def _run_webcodecs_odwc_pump(
                             last_kf_req = now_kf
                             handle_client_keyframe_request()
                         SERVER_STATE["dropped_frames"] = int(SERVER_STATE.get("dropped_frames", 0) or 0) + 1
+                        if not waited_in_iter:
+                            await asyncio.sleep(0)
                         continue
                     need_idr = False
 
@@ -4246,14 +4483,21 @@ async def _run_webcodecs_odwc_pump(
                     pkt.adaptive_idle,
                     max_chunk_bytes=max_chunk_bytes,
                 )
+                yielded_end = False
                 for chunk_idx, chunk in enumerate(chunks):
                     if not is_open_fn() or not active_flag[0]:
                         break
                     res = send_bytes_fn(chunk)
                     if asyncio.iscoroutine(res):
                         await res
-                    if len(chunks) > 1 and (chunk_idx % 4 == 3):
-                        await asyncio.sleep(0)
+                        yielded_end = True
+                    else:
+                        yielded_end = False
+                        if len(chunks) > 1 and (chunk_idx % 2 == 1):
+                            await asyncio.sleep(0)
+                            yielded_end = True
+                if not yielded_end:
+                    await asyncio.sleep(0)
 
                 now_mono = time.monotonic()
                 if (not synced_first_stats) or (now_mono - last_stat_sync) >= 0.35:
@@ -4280,7 +4524,18 @@ async def _run_webcodecs_odwc_pump(
                         src_w, src_h, str(SERVER_STATE.get("stream_resolution", "native") or "native")
                     )
                     st_target_fps = int(st.get("target_fps") or 0)
-                    if (
+                    cfg_cur_live = dict(getattr(mgr, "_config", {}) or {})
+                    cfg_matches = (
+                        int(cfg_cur_live.get("fps") or 0) == want_fps
+                        and int(cfg_cur_live.get("width") or 0) == want_res[0]
+                        and int(cfg_cur_live.get("height") or 0) == want_res[1]
+                        and str(cfg_cur_live.get("mode") or "") == want_mode
+                    )
+                    if cfg_matches:
+                        last_cfg_fps = want_fps
+                        last_cfg_res = want_res
+                        last_cfg_mode = want_mode
+                    elif (
                         want_fps != last_cfg_fps
                         or want_res != last_cfg_res
                         or want_mode != last_cfg_mode
@@ -4364,11 +4619,22 @@ async def create_webrtc_peer_connection(
     client_wc_codecs: Set[str] = {"h264"}
     webcodecs_channel_holder: List[Optional[RTCDataChannel]] = [None]
     webcodecs_task_holder: List[Optional[asyncio.Task]] = [None]
+    last_client_rx_at = [time.monotonic()]
     tracker = _create_session_input_tracker()
+
+    def _on_pc_python_fallback() -> None:
+        if pc in WEBRTC_PEER_CONNECTIONS and pc not in WEBCODECS_WEBRTC_PEERS and not webcodecs_wanted[0]:
+            PYTHON_WEBRTC_PEERS.add(pc)
+
+    if req_codec == "vp8" and is_authenticated[0]:
+        PYTHON_WEBRTC_PEERS.add(pc)
+
     video_track = DesktopVideoStreamTrack(
         auth_flag=is_authenticated,
         webcodecs_active_flag=webcodecs_active,
         prefer_codec=req_codec,
+        webcodecs_wanted_flag=webcodecs_wanted,
+        on_python_fallback=_on_pc_python_fallback,
     )
     video_sender = pc.addTrack(video_track)
     video_track._rtp_sender = video_sender
@@ -4460,17 +4726,45 @@ async def create_webrtc_peer_connection(
 
         def _on_wc_fallback(_reason: str) -> None:
             webcodecs_active[0] = False
+            WEBCODECS_WEBRTC_PEERS.discard(pc)
 
+        WEBCODECS_WEBRTC_PEERS.add(pc)
+        PYTHON_WEBRTC_PEERS.discard(pc)
+
+        def _get_dc_buffered() -> int:
+            ba = int(getattr(ch, "bufferedAmount", 0) or 0)
+            tr = getattr(ch, "transport", None)
+            oq = getattr(tr, "_outbound_queue", None) if tr is not None else None
+            if oq is not None:
+                try:
+                    ba += len(oq) * 1160
+                except Exception:
+                    pass
+            return ba
+
+        remote_max_msg = min(
+            65536,
+            max(16384, int(getattr(getattr(ch, "transport", None), "_remote_max_message_size", 65536) or 65536)),
+        )
+        dc_max_chunk_bytes = max(4096, remote_max_msg - ODWC_HEADER_STRUCT.size)
+
+        is_lan_peer = _is_lan_or_loopback_peer(peer_ip)
+        is_tunnel_peer = (not is_lan_peer) or bool(SERVER_STATE.get("wan_active", False))
+        dc_max_buffered_bytes = 262144
         task = loop.create_task(
             _run_webcodecs_odwc_pump(
                 send_bytes_fn=ch.send,
                 is_open_fn=lambda: getattr(ch, "readyState", "") == "open" and pc in WEBRTC_PEER_CONNECTIONS,
-                get_buffered_bytes_fn=lambda: int(getattr(ch, "bufferedAmount", 0) or 0),
-                max_buffered_bytes=(2 * 1024 * 1024),
+                get_buffered_bytes_fn=_get_dc_buffered,
+                max_buffered_bytes=dc_max_buffered_bytes,
                 auth_flag=is_authenticated,
                 active_flag=webcodecs_active,
                 supported_codecs=client_wc_codecs,
                 on_fallback=_on_wc_fallback,
+                is_tunnel=is_tunnel_peer,
+                max_chunk_bytes=dc_max_chunk_bytes,
+                get_last_client_rx_fn=lambda: last_client_rx_at[0],
+                on_dead_peer=lambda: loop.create_task(_close_pc_safe("dead_peer_sctp_stall")),
             )
         )
         webcodecs_task_holder[0] = task
@@ -4486,6 +4780,8 @@ async def create_webrtc_peer_connection(
         _unregister_active_session(session_id_holder[0])
         session_id_holder[0] = None
         WEBRTC_PEER_CONNECTIONS.discard(pc)
+        WEBCODECS_WEBRTC_PEERS.discard(pc)
+        PYTHON_WEBRTC_PEERS.discard(pc)
         wt = watchdog_task_holder[0]
         if wt is not None and not wt.done():
             try:
@@ -4530,6 +4826,9 @@ async def create_webrtc_peer_connection(
                 pass
             pc_channels.add(channel)
             webcodecs_channel_holder[0] = channel
+            webcodecs_wanted[0] = True
+            WEBCODECS_WEBRTC_PEERS.add(pc)
+            PYTHON_WEBRTC_PEERS.discard(pc)
             logger.info(f"WebRTC DataChannel opened: 'video_webcodecs' from {peer_ip}")
 
             @channel.on("open")
@@ -4541,6 +4840,7 @@ async def create_webrtc_peer_connection(
                 pc_channels.discard(channel)
                 if webcodecs_channel_holder[0] is channel:
                     webcodecs_channel_holder[0] = None
+                WEBCODECS_WEBRTC_PEERS.discard(pc)
                 _stop_webcodecs_pump()
 
             if getattr(channel, "readyState", "") == "open":
@@ -4650,6 +4950,7 @@ async def create_webrtc_peer_connection(
 
         @channel.on("message")
         def on_message(message):
+            last_client_rx_at[0] = time.monotonic()
             try:
                 if isinstance(message, str):
                     data = json.loads(message)
@@ -4694,6 +4995,8 @@ async def create_webrtc_peer_connection(
                     if ev_type == "webcodecs_ready":
                         if bool(data.get("enabled", True)):
                             webcodecs_wanted[0] = True
+                            WEBCODECS_WEBRTC_PEERS.add(pc)
+                            PYTHON_WEBRTC_PEERS.discard(pc)
                             raw_codecs = data.get("codecs")
                             if isinstance(raw_codecs, list) and raw_codecs:
                                 client_wc_codecs.clear()
@@ -4701,14 +5004,18 @@ async def create_webrtc_peer_connection(
                             _maybe_start_webcodecs_pump()
                         else:
                             webcodecs_wanted[0] = False
+                            WEBCODECS_WEBRTC_PEERS.discard(pc)
                             _stop_webcodecs_pump()
                         return
 
                     if ev_type == "renderer_fallback":
                         webcodecs_wanted[0] = False
+                        WEBCODECS_WEBRTC_PEERS.discard(pc)
                         _stop_webcodecs_pump()
                         if data.get("renderer"):
                             SERVER_STATE["client_renderer"] = str(data["renderer"])[:32]
+                        if str(data.get("renderer", "") or "").lower() in ("vp8", "webrtc"):
+                            PYTHON_WEBRTC_PEERS.add(pc)
                         if str(data.get("renderer", "") or "").lower() in ("vp8", "webrtc", "ws_jpeg", "canvas_jpeg") and not WEBCODECS_WS_CLIENTS and len(WEBRTC_PEER_CONNECTIONS) <= 1:
                             try:
                                 import media_sidecar
@@ -4723,12 +5030,17 @@ async def create_webrtc_peer_connection(
                     if ev_type == "auth" and is_control_channel:
                         if bool(data.get("webcodecs")):
                             webcodecs_wanted[0] = True
+                            WEBCODECS_WEBRTC_PEERS.add(pc)
+                            PYTHON_WEBRTC_PEERS.discard(pc)
                             raw_codecs = data.get("webcodecs_codecs")
                             if isinstance(raw_codecs, list) and raw_codecs:
                                 client_wc_codecs.clear()
                                 client_wc_codecs.update(str(c).lower() for c in raw_codecs if str(c).lower() in ("h264", "hevc", "av1"))
                         else:
                             webcodecs_wanted[0] = False
+                            WEBCODECS_WEBRTC_PEERS.discard(pc)
+                            if req_codec == "vp8":
+                                PYTHON_WEBRTC_PEERS.add(pc)
                         client_invite = str(data.get("invite") or data.get("invite_token") or "").strip()
                         client_pin = str(data.get("pin", "")).strip()
                         server_pin = str(SERVER_STATE.get("pin", "")).strip()
@@ -6710,7 +7022,15 @@ async def screen_streaming_worker() -> None:
                 pass
             sct_holder[0] = None
 
-    backend_name, mon_w, mon_h = await loop.run_in_executor(_CAPTURE_EXECUTOR, _init_capture)
+    def _probe_monitor_size() -> Tuple[str, int, int]:
+        try:
+            with mss.mss() as sct:
+                mon = sct.monitors[1]
+                return "MSS", int(mon["width"]), int(mon["height"])
+        except Exception:
+            return "MSS", 1920, 1080
+
+    backend_name, mon_w, mon_h = await loop.run_in_executor(_CAPTURE_EXECUTOR, _probe_monitor_size)
     SERVER_STATE["capture_backend"] = backend_name
     SERVER_STATE["output_resolution"] = f"{mon_w}x{mon_h}"
     def _ws_client_ready(ws: web.WebSocketResponse, now_t: float) -> bool:
@@ -6745,8 +7065,13 @@ async def screen_streaming_worker() -> None:
 
             jpeg_clients = [w for w in list(authenticated_clients) if not w.closed and w not in WEBCODECS_WS_CLIENTS]
             sidecar_running = bool(SERVER_STATE.get("sidecar_active", False))
-            if (not jpeg_clients) and (not LOCAL_GUI_PREVIEW_ACTIVE) and (sidecar_running or not WEBRTC_PEER_CONNECTIONS):
-                if sidecar_running and (cap_holder[0] is not None or sct_holder[0] is not None):
+            need_py_capture = (
+                bool(jpeg_clients)
+                or bool(LOCAL_GUI_PREVIEW_ACTIVE)
+                or (bool(PYTHON_WEBRTC_PEERS & WEBRTC_PEER_CONNECTIONS) and not sidecar_running and not WEBCODECS_WEBRTC_PEERS)
+            )
+            if not need_py_capture:
+                if cap_holder[0] is not None or sct_holder[0] is not None:
                     await loop.run_in_executor(_CAPTURE_EXECUTOR, _close_capture)
                 await asyncio.sleep(0.08)
                 continue
@@ -7180,6 +7505,8 @@ async def main_async(host: str = "0.0.0.0", port: int = 8088, pin: str = "", wan
             except Exception:
                 pass
         WEBRTC_PEER_CONNECTIONS.clear()
+        WEBCODECS_WEBRTC_PEERS.clear()
+        PYTHON_WEBRTC_PEERS.clear()
         await runner.cleanup()
 
 
@@ -7647,6 +7974,8 @@ def main():
                 except Exception:
                     pass
             WEBRTC_PEER_CONNECTIONS.clear()
+            WEBCODECS_WEBRTC_PEERS.clear()
+            PYTHON_WEBRTC_PEERS.clear()
             for task in asyncio.all_tasks(server_loop):
                 task.cancel()
             server_loop.stop()

@@ -34,7 +34,9 @@ RESOLUTION_PRESETS: Dict[str, Optional[Tuple[int, int]]] = {
     "match_client": None,
 }
 
-_PROBE_LOCK = threading.Lock()
+_PROBE_LOCK = threading.RLock()
+_DXGI_FACTORY_LOCK = threading.RLock()
+_DXGI_CAM_REFS: Dict[int, int] = {}
 _PIP_PROBED = False
 _DXGI_MODULE: Optional[ModuleType] = None
 _DXGI_MODULE_NAME: str = ""
@@ -43,6 +45,33 @@ _DXGI_WARMED: bool = False
 _TIMER_LOCK = threading.Lock()
 _TIMER_REFS: Dict[int, int] = {}
 _WINMM = ctypes.windll.winmm if sys.platform == "win32" else None
+_OLE32 = ctypes.WinDLL("ole32") if sys.platform == "win32" else None
+_COINIT_APARTMENTTHREADED = 0x2
+_RPC_E_CHANGED_MODE = -2147417850
+
+
+def _coinit_com() -> bool:
+    """Initialize COM on the current thread (STA matching comtypes); return True iff CoUninitialize is needed."""
+    if sys.platform != "win32" or _OLE32 is None:
+        return False
+    try:
+        hr = int(_OLE32.CoInitializeEx(None, _COINIT_APARTMENTTHREADED))
+        if hr in (0, 1):
+            return True
+        if hr == _RPC_E_CHANGED_MODE or (hr & 0xFFFFFFFF) == 0x80010106:
+            return False
+    except Exception:
+        pass
+    return False
+
+
+def _couninit_com(did_co: bool) -> None:
+    """Uninitialize COM on the current thread only when this thread initialized it."""
+    if did_co and sys.platform == "win32" and _OLE32 is not None:
+        try:
+            _OLE32.CoUninitialize()
+        except Exception:
+            pass
 
 
 def acquire_high_res_timer(period_ms: int = 1) -> bool:
@@ -234,29 +263,32 @@ def warmup_dxgi_before_nvenc() -> bool:
     global _DXGI_WARMED
     if sys.platform != "win32":
         return False
-    with _PROBE_LOCK:
-        if _DXGI_WARMED:
+    with _DXGI_FACTORY_LOCK:
+        if _DXGI_WARMED or _DXGI_CAM_REFS:
+            _DXGI_WARMED = True
             return True
-    mod = probe_dxgi_backend(auto_install=False)
-    if mod is None:
-        return False
-    cam = None
-    try:
-        cam = mod.create(output_idx=0, output_color="BGR")
-        if cam is not None:
-            with _PROBE_LOCK:
+        mod = probe_dxgi_backend(auto_install=False)
+        if mod is None:
+            return False
+        did_co = _coinit_com()
+        cam = None
+        try:
+            cam = mod.create(output_idx=0, output_color="BGR")
+            if cam is not None:
                 _DXGI_WARMED = True
-            return True
-    except Exception as exc:
-        logger.debug("DXGI warmup skipped (%s).", exc)
-    finally:
-        if cam is not None:
-            try:
-                if hasattr(cam, "release"):
-                    cam.release()
-            except Exception:
-                pass
-    return False
+                return True
+        except Exception as exc:
+            logger.debug("DXGI warmup skipped (%s).", exc)
+        finally:
+            if cam is not None:
+                try:
+                    if hasattr(cam, "release"):
+                        cam.release()
+                except Exception:
+                    pass
+                cam = None
+            _couninit_com(did_co)
+        return False
 
 
 class GameScreenCapture:
@@ -287,8 +319,16 @@ class GameScreenCapture:
         self._dxgi_warned: bool = False
 
         self._lock = threading.RLock()
+        self._frame_cond = threading.Condition(self._lock)
         self._closed: bool = False
         self._camera: Any = None
+        self._dxgi_thread: Optional[threading.Thread] = None
+        self._dxgi_stop_event: Optional[threading.Event] = None
+        self._dxgi_worker_gen: int = 0
+        self._dxgi_init_ok: bool = False
+        self._dxgi_latest_frame: Optional[np.ndarray] = None
+        self._dxgi_seq: int = 0
+        self._last_consumed_seq: int = 0
         self._last_frame: Optional[np.ndarray] = None
         self._last_scaled_frame: Optional[np.ndarray] = None
         self._last_scaled_res: str = self.resolution
@@ -338,60 +378,94 @@ class GameScreenCapture:
         except Exception as exc:
             logger.debug("MSS monitor size detection failed: %s", exc)
 
-    def _release_dxgi_camera(self) -> None:
-        cam = self._camera
-        self._camera = None
+    def _release_dxgi_camera(self, cam: Any = None) -> None:
+        if cam is None:
+            cam = self._camera
+            self._camera = None
+        elif self._camera is cam:
+            self._camera = None
         if cam is None:
             return
-        try:
-            if getattr(cam, "is_capturing", False) and hasattr(cam, "stop"):
-                cam.stop()
-        except Exception:
-            pass
-        try:
-            if hasattr(cam, "release"):
-                cam.release()
-        except Exception:
-            pass
-
-    def _init_dxgi(self) -> bool:
-        with self._lock:
-            if self._closed:
-                return False
-            self._dxgi_ever_attempted = True
-
+        with _DXGI_FACTORY_LOCK:
+            cid = id(cam)
+            cnt = _DXGI_CAM_REFS.get(cid, 0)
+            if cnt > 1:
+                _DXGI_CAM_REFS[cid] = cnt - 1
+                return
+            _DXGI_CAM_REFS.pop(cid, None)
             try:
-                mod = probe_dxgi_backend(auto_install=self._auto_install)
-                if mod is None:
-                    self.backend_name = "MSS"
-                    return False
+                if getattr(cam, "is_capturing", False) and hasattr(cam, "stop"):
+                    cam.stop()
+            except Exception:
+                pass
+            try:
+                if hasattr(cam, "release"):
+                    cam.release()
+            except Exception:
+                pass
 
-                self._release_dxgi_camera()
-                try:
+    def _stop_dxgi_worker(self, timeout: float = 2.0) -> None:
+        with self._lock:
+            self._dxgi_worker_gen += 1
+            stop_evt = self._dxgi_stop_event
+            self._dxgi_stop_event = None
+            worker = self._dxgi_thread
+            self._dxgi_thread = None
+            self._frame_cond.notify_all()
+        if stop_evt is not None:
+            stop_evt.set()
+        if worker is not None and worker is not threading.current_thread() and worker.is_alive():
+            worker.join(timeout=timeout)
+
+    def _dxgi_worker_loop(
+        self,
+        mod: ModuleType,
+        gen: int,
+        ready_evt: threading.Event,
+        stop_evt: threading.Event,
+    ) -> None:
+        """Dedicated COM-affine worker thread owning dxcam create, paced grabbing, and release."""
+        did_co = _coinit_com()
+        cam = None
+        try:
+            try:
+                with _DXGI_FACTORY_LOCK:
                     cam = mod.create(output_idx=self.monitor_idx, output_color="BGR")
-                    if cam is None:
-                        self.backend_name = "MSS"
-                        return False
+                    if cam is not None:
+                        cid = id(cam)
+                        _DXGI_CAM_REFS[cid] = _DXGI_CAM_REFS.get(cid, 0) + 1
+                if cam is None:
+                    with self._lock:
+                        if not self._closed and self._dxgi_worker_gen == gen:
+                            self.backend_name = "MSS"
+                            self._dxgi_init_ok = False
+                            self._last_dxgi_attempt = time.monotonic()
+                    return
 
-                    w = int(getattr(cam, "width", 0) or 0)
-                    h = int(getattr(cam, "height", 0) or 0)
+                w = int(getattr(cam, "width", 0) or 0)
+                h = int(getattr(cam, "height", 0) or 0)
+                with self._lock:
+                    if self._closed or self._dxgi_worker_gen != gen:
+                        return
                     if w > 0 and h > 0:
                         self.monitor_size = (w, h)
-
                     self._camera = cam
                     self.backend_name = "DXGI"
                     self._dxgi_warned = False
-                    logger.info(
-                        "DXGI capture initialized via %s (monitor=%d, size=%dx%d, target_fps=%d).",
-                        _DXGI_MODULE_NAME or "dxgi",
-                        self.monitor_idx,
-                        self.monitor_size[0],
-                        self.monitor_size[1],
-                        self.target_fps,
-                    )
-                    return True
-                except Exception as exc:
-                    err_low = str(exc).lower()
+                    self._dxgi_init_ok = True
+                    self._last_dxgi_attempt = time.monotonic()
+                    fps_snapshot = self.target_fps
+                logger.info(
+                    "DXGI capture initialized via %s (monitor=%d, size=%dx%d, target_fps=%d).",
+                    _DXGI_MODULE_NAME or "dxgi",
+                    self.monitor_idx,
+                    self.monitor_size[0],
+                    self.monitor_size[1],
+                    fps_snapshot,
+                )
+            except Exception as exc:
+                err_low = str(exc).lower()
+                with self._lock:
                     if "-2005270524" in err_low or "0x887a0004" in err_low or "not supported" in err_low:
                         self._dxgi_retry_interval = max(self._dxgi_retry_interval, 300.0)
                     if not self._dxgi_warned:
@@ -401,9 +475,124 @@ class GameScreenCapture:
                         logger.debug("DXGI retry init failed (%s); keeping MSS.", exc)
                     self._camera = None
                     self.backend_name = "MSS"
-                    return False
+                    self._dxgi_init_ok = False
+                    self._last_dxgi_attempt = time.monotonic()
+                return
             finally:
+                ready_evt.set()
+
+            next_due = time.perf_counter()
+            while not stop_evt.is_set():
+                with self._lock:
+                    if (
+                        self._closed
+                        or self._dxgi_worker_gen != gen
+                        or self.backend_name != "DXGI"
+                        or self._camera is not cam
+                    ):
+                        break
+                    fps = max(1, min(240, int(self.target_fps)))
+
+                interval = 1.0 / fps
+                now = time.perf_counter()
+                if now < next_due:
+                    rem = next_due - now
+                    if rem > 0.0015:
+                        stop_evt.wait(min(rem - 0.0005, 0.008))
+                        continue
+
+                try:
+                    frame = cam.grab()
+                except Exception as exc:
+                    logger.warning("DXGI grab dropped (%s); switching to MSS fallback.", exc)
+                    with self._lock:
+                        if self._dxgi_worker_gen == gen:
+                            self.backend_name = "MSS"
+                            if self._camera is cam:
+                                self._camera = None
+                            self._last_dxgi_attempt = time.monotonic()
+                            self._frame_cond.notify_all()
+                    break
+
+                if frame is None:
+                    next_due = time.perf_counter() + 0.0015
+                    stop_evt.wait(0.0015)
+                    continue
+
+                raw_bgr = (
+                    frame
+                    if (frame.flags["C_CONTIGUOUS"] and frame.dtype == np.uint8)
+                    else np.ascontiguousarray(frame, dtype=np.uint8)
+                )
+                fh, fw = raw_bgr.shape[:2]
+                with self._frame_cond:
+                    if (
+                        self._closed
+                        or self._dxgi_worker_gen != gen
+                        or self.backend_name != "DXGI"
+                        or self._camera is not cam
+                    ):
+                        break
+                    if fw > 0 and fh > 0:
+                        self.monitor_size = (fw, fh)
+                    self._dxgi_latest_frame = raw_bgr
+                    self._dxgi_seq += 1
+                    self._frame_cond.notify_all()
+
+                tn = time.perf_counter()
+                next_due += interval
+                if next_due < tn - interval:
+                    next_due = tn
+        finally:
+            ready_evt.set()
+            # Release dxcam COM instance on the exact worker thread that created it before CoUninitialize.
+            self._release_dxgi_camera(cam)
+            cam = None
+            _couninit_com(did_co)
+            with self._lock:
+                if self._dxgi_worker_gen == gen:
+                    self._dxgi_thread = None
+                    if self._dxgi_stop_event is stop_evt:
+                        self._dxgi_stop_event = None
+                self._frame_cond.notify_all()
+
+    def _init_dxgi(self) -> bool:
+        with self._lock:
+            if self._closed:
+                return False
+            self._dxgi_ever_attempted = True
+            mod = probe_dxgi_backend(auto_install=self._auto_install)
+            if mod is None:
+                self.backend_name = "MSS"
                 self._last_dxgi_attempt = time.monotonic()
+                return False
+
+        self._stop_dxgi_worker()
+
+        with self._lock:
+            if self._closed:
+                return False
+            self._dxgi_worker_gen += 1
+            gen = self._dxgi_worker_gen
+            ready_evt = threading.Event()
+            stop_evt = threading.Event()
+            self._dxgi_stop_event = stop_evt
+            self._dxgi_init_ok = False
+            self._dxgi_latest_frame = None
+            self._dxgi_seq = 0
+            self._last_consumed_seq = 0
+            worker = threading.Thread(
+                target=self._dxgi_worker_loop,
+                args=(mod, gen, ready_evt, stop_evt),
+                name=f"OpenDesk-DXGI-{self.monitor_idx}",
+                daemon=True,
+            )
+            self._dxgi_thread = worker
+            worker.start()
+
+        ready_evt.wait(timeout=1.5)
+        with self._lock:
+            return bool(self._dxgi_init_ok and self.backend_name == "DXGI" and not self._closed)
 
     def _prepare_scaled_frame(self, bgr: np.ndarray) -> np.ndarray:
         """Scale ``bgr`` to match ``self.resolution`` with even dimensions if needed."""
@@ -447,16 +636,17 @@ class GameScreenCapture:
         changed = True
 
         if backend == "DXGI" and cam is not None:
-            try:
-                frame = cam.grab()
-                if frame is not None:
-                    raw_bgr = frame if (frame.flags["C_CONTIGUOUS"] and frame.dtype == np.uint8) else np.ascontiguousarray(frame, dtype=np.uint8)
-                    h, w = raw_bgr.shape[:2]
-                    if w > 0 and h > 0:
-                        self.monitor_size = (w, h)
-                else:
-                    # DXGI reported zero dirty rects since the prior frame.
-                    with self._lock:
+            with self._frame_cond:
+                if self._dxgi_seq == 0 and self.backend_name == "DXGI" and not self._closed:
+                    self._frame_cond.wait_for(
+                        lambda: self._closed or self._dxgi_seq > 0 or self.backend_name != "DXGI",
+                        timeout=0.1,
+                    )
+                seq = self._dxgi_seq
+                buffered = self._dxgi_latest_frame
+                backend = self.backend_name
+                if backend == "DXGI" and buffered is not None:
+                    if seq == self._last_consumed_seq:
                         if self._last_scaled_frame is not None and self._last_scaled_res == cur_res:
                             elapsed_ms = (time.perf_counter() - t0) * 1000.0
                             self.last_capture_ms = elapsed_ms
@@ -469,17 +659,17 @@ class GameScreenCapture:
                                 "width": ow,
                                 "height": oh,
                             }
-                        if self._last_frame is not None:
-                            raw_bgr = self._last_frame
-                            changed = False
-                    if raw_bgr is None:
-                        raw_bgr = self._grab_mss()
-            except Exception as exc:
-                logger.warning("DXGI grab dropped (%s); switching to MSS fallback.", exc)
-                with self._lock:
-                    self._release_dxgi_camera()
-                    self.backend_name = "MSS"
-                    backend = "MSS"
+                        raw_bgr = buffered
+                        changed = False
+                    else:
+                        self._last_consumed_seq = seq
+                        raw_bgr = buffered
+                        changed = True
+
+            if backend == "DXGI" and raw_bgr is None:
+                # Seed frame 0 cleanly via MSS if DXGI had zero dirty rects on initial startup.
+                raw_bgr = self._grab_mss()
+                changed = True
 
         elif (
             sys.platform == "win32"
@@ -590,18 +780,31 @@ class GameScreenCapture:
                 self.set_mode(mode)
 
     def close(self) -> None:
-        """Release DXGI, MSS, and multimedia timer resources."""
+        """Release DXGI worker thread, MSS, and multimedia timer resources."""
         with self._lock:
             if self._closed:
                 return
             self._closed = True
-            self._release_dxgi_camera()
+            self._dxgi_worker_gen += 1
+            stop_evt = self._dxgi_stop_event
+            self._dxgi_stop_event = None
+            worker = self._dxgi_thread
+            self._dxgi_thread = None
+            self._dxgi_latest_frame = None
             self._last_frame = None
             self._last_scaled_frame = None
             instances = list(self._mss_instances)
             self._mss_instances.clear()
             acquired = self._timer_acquired
             self._timer_acquired = False
+            self._frame_cond.notify_all()
+
+        if stop_evt is not None:
+            stop_evt.set()
+        if worker is not None and worker is not threading.current_thread() and worker.is_alive():
+            worker.join(timeout=2.0)
+        elif worker is None and self._camera is not None:
+            self._release_dxgi_camera()
 
         if acquired:
             release_high_res_timer(1)

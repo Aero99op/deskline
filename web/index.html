@@ -6826,14 +6826,16 @@
                 if (!state.sessionActive || state.webcodecsDisabledForSession || !state.webcodecsSupported) return;
                 if (
                     fromStatsTick
-                    && state.wcFramesRendered > 0
+                    && state.wcFramesRendered >= 45
+                    && state.wcDecodeAttemptedAt > 0
+                    && (performance.now() - state.wcDecodeAttemptedAt) >= 1500
                     && state.wcActive
                 ) {
                     const realFps = getMeasuredRenderFps();
                     const dq = state.wcDecoder ? Number(state.wcDecoder.decodeQueueSize || 0) : 0;
-                    if ((realFps > 0 && realFps < 35 && state.streamMode === 'gaming') || dq >= 4) {
+                    if ((realFps > 0 && realFps < 35 && state.streamMode === 'gaming') || dq >= 7) {
                         state.wcLowFpsStreak += 1;
-                        if (dq >= 4 || state.wcLowFpsStreak >= 2) {
+                        if (dq >= 7 || state.wcLowFpsStreak >= 2) {
                             state.wcLowFpsStreak = 0;
                             state.webcodecsDisabledForSession = false;
                             state.wcWaitingKey = true;
@@ -7017,7 +7019,8 @@
                     return;
                 }
 
-                if (!isKey && decoder.decodeQueueSize >= ODWC_MAX_DECODE_QUEUE) {
+                const maxDecodeQueue = state.wcFramesDecoded < 30 ? 16 : ODWC_MAX_DECODE_QUEUE;
+                if (!isKey && decoder.decodeQueueSize >= maxDecodeQueue) {
                     state.wcDroppedFrames += 1;
                     state.wcWaitingKey = true;
                     requestRemoteKeyframeRateLimited();

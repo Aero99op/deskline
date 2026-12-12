@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import deque
+import asyncio
 import fractions
 import ipaddress
 import logging
@@ -26,12 +27,15 @@ _ENCODER_CANDIDATES: List[Tuple[str, Dict[str, str]]] = [
         {
             "preset": "p1",
             "tune": "ull",
-            "rc": "cbr",
+            "rc": "vbr",
             "bf": "0",
             "zerolatency": "1",
-            "intra-refresh": "1",
             "multipass": "disabled",
             "delay": "0",
+            "spatial-aq": "0",
+            "temporal-aq": "0",
+            "rc-lookahead": "0",
+            "b_ref_mode": "disabled",
         },
     ),
     ("h264_nvenc", {"preset": "p1", "tune": "ull", "zerolatency": "1", "bf": "0", "delay": "0"}),
@@ -49,9 +53,12 @@ _HEVC_CANDIDATES: List[Tuple[str, Dict[str, str]]] = [
             "rc": "cbr",
             "bf": "0",
             "zerolatency": "1",
-            "intra-refresh": "1",
             "multipass": "disabled",
             "delay": "0",
+            "spatial-aq": "0",
+            "temporal-aq": "0",
+            "rc-lookahead": "0",
+            "b_ref_mode": "disabled",
         },
     ),
     ("hevc_nvenc", {"preset": "p1", "tune": "ull", "zerolatency": "1", "bf": "0", "delay": "0"}),
@@ -84,9 +91,37 @@ _ENCODER_TELEMETRY: Dict[str, Any] = {
 _ENCODE_WINDOW: Deque[Tuple[float, int]] = deque(maxlen=240)
 _ACTIVE_ENCODERS: "weakref.WeakSet[Any]" = weakref.WeakSet()
 _PATCHED = False
+_SCTP_PATCH_LOCK = threading.Lock()
+_SCTP_PATCHED = False
+_I420_TLS = threading.local()
 _AIOICE_PATCH_LOCK = threading.Lock()
 _AIOICE_PATCHED = False
 _AIOICE_LAN_IP_PROVIDER: Optional[Callable[[], List[str]]] = None
+
+
+def _get_i420_scratch(even_w: int, even_h: int) -> Tuple[np.ndarray, memoryview, memoryview, memoryview]:
+    """Return a thread-local preallocated uint8 I420 buffer and plane memoryviews for ``(even_w, even_h)``."""
+    cache = getattr(_I420_TLS, "buffers", None)
+    if cache is None:
+        cache = {}
+        _I420_TLS.buffers = cache
+    key = (even_w, even_h)
+    entry = cache.get(key)
+    if entry is None:
+        if len(cache) >= 8:
+            cache.clear()
+        half_w = even_w // 2
+        half_h = even_h // 2
+        y_bytes = even_w * even_h
+        uv_bytes = half_w * half_h
+        buf = np.empty((even_h + half_h, even_w), dtype=np.uint8)
+        mv = memoryview(buf.ravel())
+        mv_y = mv[:y_bytes]
+        mv_u = mv[y_bytes : y_bytes + uv_bytes]
+        mv_v = mv[y_bytes + uv_bytes : y_bytes + 2 * uv_bytes]
+        entry = (buf, mv_y, mv_u, mv_v)
+        cache[key] = entry
+    return entry
 
 
 def bgr_to_yuv420p_frame(
@@ -94,13 +129,26 @@ def bgr_to_yuv420p_frame(
     pts: int,
     time_base: fractions.Fraction,
 ) -> av.VideoFrame:
-    """Convert BGR numpy frame to ``yuv420p`` ``av.VideoFrame`` via SIMD OpenCV I420."""
+    """Convert BGR numpy frame to ``yuv420p`` ``av.VideoFrame`` via SIMD OpenCV I420 with zero-copy scratch."""
     h, w = bgr.shape[:2]
     even_w = max(2, w - (w % 2))
     even_h = max(2, h - (h % 2))
+    half_w = even_w // 2
     src = bgr if (even_w == w and even_h == h) else bgr[:even_h, :even_w]
-    yuv = cv2.cvtColor(src, cv2.COLOR_BGR2YUV_I420)
-    vf = av.VideoFrame.from_ndarray(yuv, format="yuv420p")
+    if src.dtype != np.uint8:
+        src = np.asarray(src, dtype=np.uint8)
+
+    buf, mv_y, mv_u, mv_v = _get_i420_scratch(even_w, even_h)
+    cv2.cvtColor(src, cv2.COLOR_BGR2YUV_I420, dst=buf)
+
+    vf = av.VideoFrame(even_w, even_h, "yuv420p")
+    planes = vf.planes
+    if planes[0].line_size == even_w and planes[1].line_size == half_w and planes[2].line_size == half_w:
+        planes[0].update(mv_y)
+        planes[1].update(mv_u)
+        planes[2].update(mv_v)
+    else:
+        vf = av.VideoFrame.from_ndarray(buf, format="yuv420p")
     vf.pts = pts
     vf.time_base = time_base
     return vf
@@ -480,6 +528,8 @@ def patch_aiortc_h264_encoder(preferred_fps: int = 60, max_bitrate_mbps: int = 2
             _vpx_mod.Vp8Encoder.encode = _patched_vp8_encode  # type: ignore[method-assign]
             _PATCHED = True
 
+    patch_aiortc_sctp_low_latency()
+
     logger.info(
         "WebRTC H.264 encoder configured: codec=%s hardware=%s max_fps=%d max_mbps=%d b_frames=0",
         info["codec"],
@@ -692,4 +742,171 @@ def patch_aioice_fast_candidates(lan_ip_provider: Optional[Callable[[], List[str
         conn_cls.get_component_candidates = _fast_get_component_candidates  # type: ignore[method-assign]
         _AIOICE_PATCHED = True
         logger.info("aioice ICE candidate gathering patched (link-local excluded, physical LAN filter, timeout<=1.0s).")
+        return True
+
+
+def patch_aiortc_sctp_low_latency() -> bool:
+    """Idempotently raise aiortc SCTP cwnd/burst limits and prioritize control/input channels ahead of bulk video."""
+    global _SCTP_PATCHED
+    try:
+        import aiortc.rtcsctptransport as _sctp_mod
+    except Exception as exc:
+        logger.debug("aiortc.rtcsctptransport unavailable for SCTP patch: %s", exc)
+        return False
+
+    sctp_cls = getattr(_sctp_mod, "RTCSctpTransport", None)
+    if sctp_cls is None:
+        return False
+
+    required = ("__init__", "_transmit", "_data_channel_send", "_receive_sack_chunk")
+    if not all(hasattr(sctp_cls, attr) for attr in required):
+        return False
+
+    with _SCTP_PATCH_LOCK:
+        if _SCTP_PATCHED or getattr(sctp_cls.__init__, "_opendesk_sctp_patched", False):
+            _SCTP_PATCHED = True
+            return True
+
+        userdata_max = int(getattr(_sctp_mod, "USERDATA_MAX_LENGTH", 1160) or 1160)
+        initial_cwnd = 262144
+        min_non_loss_cwnd = 65536
+        burst_chunks = 32
+        priority_labels = frozenset(("control", "input_unreliable"))
+        invalid_state_err = getattr(_sctp_mod, "InvalidStateError", Exception)
+
+        orig_init = sctp_cls.__init__
+        orig_receive_sack = sctp_cls._receive_sack_chunk
+
+        def _patched_sctp_init(self: Any, *args: Any, **kwargs: Any) -> None:
+            orig_init(self, *args, **kwargs)
+            self._cwnd = max(int(getattr(self, "_cwnd", 0) or 0), initial_cwnd)
+
+        async def _patched_receive_sack_chunk(self: Any, chunk: Any) -> None:
+            await orig_receive_sack(self, chunk)
+            if getattr(self, "_fast_recovery_exit", None) is None and not getattr(chunk, "gaps", None):
+                if int(getattr(self, "_cwnd", 0) or 0) < min_non_loss_cwnd:
+                    self._cwnd = min_non_loss_cwnd
+
+        async def _safe_send_chunk(transport_self: Any, chunk: Any) -> bool:
+            try:
+                await transport_self._send_chunk(chunk)
+                return True
+            except (ConnectionError, invalid_state_err, OSError) as exc:
+                logger.debug("SCTP transmit stopped while transport closing: %s", exc)
+                return False
+
+        async def _patched_transmit(self: Any) -> None:
+            if getattr(self, "state", None) == "closed" or getattr(self, "_association_state", None) == self.State.CLOSED:
+                return
+
+            if self._forward_tsn_chunk is not None:
+                if not await _safe_send_chunk(self, self._forward_tsn_chunk):
+                    return
+                self._forward_tsn_chunk = None
+                if not self._t3_handle:
+                    self._t3_start()
+
+            if self._fast_recovery_exit is not None:
+                burst_size = 2 * userdata_max
+            else:
+                burst_size = burst_chunks * userdata_max
+            cwnd = min(self._flight_size + burst_size, self._cwnd)
+
+            retransmit_earliest = True
+            for chunk in self._sent_queue:
+                if chunk._retransmit:
+                    if self._fast_recovery_transmit:
+                        self._fast_recovery_transmit = False
+                    elif self._flight_size >= cwnd:
+                        return
+                    self._flight_size_increase(chunk)
+
+                    chunk._misses = 0
+                    chunk._retransmit = False
+                    chunk._sent_count += 1
+                    if not await _safe_send_chunk(self, chunk):
+                        return
+                    if retransmit_earliest:
+                        self._t3_restart()
+                retransmit_earliest = False
+
+            while self._outbound_queue and self._flight_size < cwnd:
+                chunk = self._outbound_queue.popleft()
+                self._sent_queue.append(chunk)
+                self._flight_size_increase(chunk)
+
+                chunk._sent_count += 1
+                chunk._sent_time = time.time()
+
+                if not await _safe_send_chunk(self, chunk):
+                    return
+                if not self._t3_handle:
+                    self._t3_start()
+
+        def _patched_data_channel_send(self: Any, channel: Any, data: Any) -> None:
+            if data == "":
+                pp_id, user_data = _sctp_mod.WEBRTC_STRING_EMPTY, b"\x00"
+            elif isinstance(data, str):
+                pp_id, user_data = _sctp_mod.WEBRTC_STRING, data.encode("utf8")
+            elif data == b"":
+                pp_id, user_data = _sctp_mod.WEBRTC_BINARY_EMPTY, b"\x00"
+            else:
+                pp_id, user_data = _sctp_mod.WEBRTC_BINARY, data
+
+            if self._remote_max_message_size and len(user_data) > self._remote_max_message_size:
+                raise ValueError(
+                    f"Cannot send message of {len(user_data)} bytes, the remote party "
+                    f"only supports messages up to {self._remote_max_message_size} bytes"
+                )
+
+            channel._addBufferedAmount(len(user_data))
+            item = (channel, pp_id, user_data)
+            q = self._data_channel_queue
+            label = str(getattr(channel, "label", "") or "")
+            if label in priority_labels:
+                if not q:
+                    q.appendleft(item)
+                else:
+                    first_ch, first_pp, _ = q[0]
+                    if (
+                        first_pp != _sctp_mod.WEBRTC_DCEP
+                        and str(getattr(first_ch, "label", "") or "") not in priority_labels
+                    ):
+                        q.appendleft(item)
+                    else:
+                        # Preserve strict FIFO ordering among priority/DCEP items while jumping ahead of bulk video.
+                        insert_idx = len(q)
+                        for idx, (q_ch, q_pp, _) in enumerate(q):
+                            if (
+                                q_pp != _sctp_mod.WEBRTC_DCEP
+                                and str(getattr(q_ch, "label", "") or "") not in priority_labels
+                            ):
+                                insert_idx = idx
+                                break
+                        if insert_idx >= len(q):
+                            q.append(item)
+                        else:
+                            q.insert(insert_idx, item)
+            else:
+                q.append(item)
+            asyncio.ensure_future(self._data_channel_flush())
+
+        _patched_sctp_init._opendesk_sctp_patched = True  # type: ignore[attr-defined]
+        _patched_receive_sack_chunk._opendesk_sctp_patched = True  # type: ignore[attr-defined]
+        _patched_transmit._opendesk_sctp_patched = True  # type: ignore[attr-defined]
+        _patched_data_channel_send._opendesk_sctp_patched = True  # type: ignore[attr-defined]
+
+        sctp_cls.__init__ = _patched_sctp_init  # type: ignore[method-assign]
+        sctp_cls._receive_sack_chunk = _patched_receive_sack_chunk  # type: ignore[method-assign]
+        sctp_cls._transmit = _patched_transmit  # type: ignore[method-assign]
+        sctp_cls._data_channel_send = _patched_data_channel_send  # type: ignore[method-assign]
+
+        _SCTP_PATCHED = True
+        logger.info(
+            "aiortc RTCSctpTransport patched (cwnd=%dB, burst=%d*%dB, priority channels=%s).",
+            initial_cwnd,
+            burst_chunks,
+            userdata_max,
+            sorted(priority_labels),
+        )
         return True

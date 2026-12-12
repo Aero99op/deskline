@@ -23,7 +23,7 @@ import subprocess
 import sys
 from typing import List, Optional
 
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.2.0"
 ICON_SIZES = (16, 24, 32, 48, 64, 128, 256)
 RUNTIME_DLLS = ("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll")
 

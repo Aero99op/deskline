@@ -45,6 +45,11 @@ ECONSOLE = 0
 STGM_READ = 0
 CLSCTX_ALL = 23
 COINIT_MULTITHREADED = 0x0
+RPC_E_CHANGED_MODE = -2147417850  # 0x80010106
+
+
+def _is_rpc_changed_mode(hr: int) -> bool:
+    return hr == RPC_E_CHANGED_MODE or (hr & 0xFFFFFFFF) == 0x80010106
 
 
 @dataclasses.dataclass(slots=True)
@@ -75,7 +80,7 @@ def downsample_48k_to_24k_stereo(pcm48k: bytes) -> bytes:
 
 
 if sys.platform == "win32":
-    _OLE32 = ctypes.OleDLL("ole32")
+    _OLE32 = ctypes.WinDLL("ole32")
     _OLE32.CoInitializeEx.argtypes = [c_void_p, c_uint32]
     _OLE32.CoInitializeEx.restype = c_int32
     _OLE32.CoUninitialize.argtypes = []
@@ -208,11 +213,22 @@ class AudioSubscriber:
             self._async_event = asyncio.Event()
         if self._loop is None:
             self._loop = asyncio.get_running_loop()
-        try:
-            await asyncio.wait_for(self._async_event.wait(), timeout=max(0.005, float(timeout)))
-        except asyncio.TimeoutError:
-            return None
-        return self.get_nowait()
+        deadline = time.perf_counter() + max(0.005, float(timeout))
+        while True:
+            rem = deadline - time.perf_counter()
+            if rem <= 0.0:
+                return self.get_nowait()
+            try:
+                await asyncio.wait_for(self._async_event.wait(), timeout=rem)
+            except asyncio.TimeoutError:
+                return self.get_nowait()
+            chunk = self.get_nowait()
+            if chunk is not None:
+                return chunk
+            # Spurious wakeup from a queued call_soon_threadsafe(set) whose chunk was already drained
+            with self._lock:
+                if not self._queue and self._async_event is not None:
+                    self._async_event.clear()
 
     def close(self) -> None:
         with self._lock:
@@ -251,7 +267,7 @@ class WasapiLoopbackCapturer:
         # Probe once synchronously (without holding a capture stream) so status displays real hardware immediately.
         self._probe_default_device()
 
-    def _probe_default_device(self) -> None:
+    def _probe_default_device(self, allow_mta_fallback: bool = True) -> None:
         if sys.platform != "win32" or _OLE32 is None:
             self._available = False
             self._device_name = "Unavailable (non-Windows)"
@@ -259,8 +275,26 @@ class WasapiLoopbackCapturer:
 
         hr_co = _OLE32.CoInitializeEx(None, COINIT_MULTITHREADED)
         did_co = hr_co in (0, 1)
+        changed_mode = _is_rpc_changed_mode(hr_co)
+        if not did_co and not changed_mode:
+            if allow_mta_fallback:
+                t = threading.Thread(
+                    target=self._probe_default_device,
+                    args=(False,),
+                    name="WasapiProbeMTA",
+                    daemon=True,
+                )
+                t.start()
+                t.join(timeout=2.0)
+                return
+            with self._lock:
+                self._available = False
+                self._last_error = f"CoInitializeEx failed: 0x{hr_co & 0xFFFFFFFF:08X}"
+            return
+
         enum_ptr = c_void_p()
         dev_ptr = c_void_p()
+        need_mta_fallback = False
         try:
             hr = _OLE32.CoCreateInstance(
                 byref(_CLSID_MMDEVICE_ENUMERATOR),
@@ -270,21 +304,31 @@ class WasapiLoopbackCapturer:
                 byref(enum_ptr),
             )
             if hr != 0 or not enum_ptr.value:
-                self._available = False
+                if changed_mode and allow_mta_fallback:
+                    need_mta_fallback = True
+                else:
+                    with self._lock:
+                        self._available = False
+                        self._last_error = f"CoCreateInstance failed: 0x{hr & 0xFFFFFFFF:08X}"
                 return
             hr = _vcall(enum_ptr, 4, c_int32, [c_uint32, c_uint32, POINTER(c_void_p)], ERENDER, ECONSOLE, byref(dev_ptr))
             if hr != 0 or not dev_ptr.value:
-                self._available = False
-                self._device_name = "No default audio output"
+                with self._lock:
+                    self._available = False
+                    self._device_name = "No default audio output"
                 return
             dev_id, dev_name = self._read_device_identity(dev_ptr)
             with self._lock:
                 self._available = True
                 self._device_id = dev_id
                 self._device_name = dev_name or "Windows Default Output"
+                self._last_error = ""
         except Exception as exc:
-            self._last_error = str(exc)
-            self._available = False
+            if changed_mode and allow_mta_fallback:
+                need_mta_fallback = True
+            else:
+                self._last_error = str(exc)
+                self._available = False
         finally:
             _safe_release(dev_ptr)
             _safe_release(enum_ptr)
@@ -293,6 +337,16 @@ class WasapiLoopbackCapturer:
                     _OLE32.CoUninitialize()
                 except Exception:
                     pass
+
+        if need_mta_fallback:
+            t = threading.Thread(
+                target=self._probe_default_device,
+                args=(False,),
+                name="WasapiProbeMTA",
+                daemon=True,
+            )
+            t.start()
+            t.join(timeout=2.0)
 
     @staticmethod
     def _read_device_identity(dev_ptr: c_void_p) -> tuple[str, str]:
@@ -424,6 +478,10 @@ class WasapiLoopbackCapturer:
 
         hr_co = _OLE32.CoInitializeEx(None, COINIT_MULTITHREADED)
         did_co = hr_co in (0, 1)
+        if not did_co and not _is_rpc_changed_mode(hr_co):
+            logger.warning("WASAPI CoInitializeEx failed (0x%08X); emitting silence.", hr_co & 0xFFFFFFFF)
+            self._run_fallback_silence_loop()
+            return
 
         enum_ptr = c_void_p()
         dev_ptr = c_void_p()

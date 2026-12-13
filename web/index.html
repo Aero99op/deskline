@@ -1237,6 +1237,18 @@
             animation: none !important;
         }
 
+        body.session-active .modal-backdrop {
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+        }
+
+        body.mobile-light-gpu .vbtn,
+        body.mobile-light-gpu .vstick-base,
+        body.mobile-light-gpu .vstick-knob,
+        body.mobile-light-gpu .vctrl-del-badge {
+            box-shadow: none !important;
+        }
+
         body.session-active #view-home {
             visibility: hidden;
         }
@@ -1415,15 +1427,21 @@
             background: rgba(9, 11, 16, 0.28);
         }
 
+        #game-overlay.editing.tap-place {
+            pointer-events: auto;
+            cursor: crosshair;
+        }
+
         #game-controls-layer {
             position: absolute;
             inset: 0;
             pointer-events: none;
-            transition: opacity 0.35s ease;
+            transition: opacity 0.04s ease-out;
         }
 
         #game-controls-layer.ghost-idle {
             opacity: 0.20;
+            transition: opacity 0.35s ease;
         }
 
         /* Look / Left Touch Zones (PointerEvent capture surfaces) */
@@ -1476,6 +1494,64 @@
         #game-overlay.editing .vctrl.selected {
             outline: 2.5px solid var(--crimson);
             box-shadow: 0 0 22px rgba(239, 68, 68, 0.45);
+        }
+
+        .vctrl-del-badge {
+            position: absolute;
+            top: -9px;
+            right: -9px;
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            background: var(--crimson);
+            color: #ffffff;
+            border: 1.5px solid #090b10;
+            font-size: 0.72rem;
+            font-weight: 800;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.55);
+            cursor: pointer;
+            z-index: 6;
+            line-height: 1;
+        }
+
+        #game-overlay.editing .vctrl .vctrl-del-badge {
+            display: inline-flex;
+        }
+
+        #keymapper-banner {
+            position: absolute;
+            top: calc(52px + var(--safe-top));
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 84;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 6px 8px;
+            max-width: calc(100vw - 20px);
+            padding: 6px 12px;
+            border-radius: 999px;
+            background: rgba(12, 16, 26, 0.94);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(56, 189, 248, 0.48);
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+            pointer-events: auto;
+        }
+
+        #keymapper-banner.open {
+            display: inline-flex;
+        }
+
+        .keymapper-hint {
+            font-size: 0.72rem;
+            font-weight: 700;
+            color: #bae6fd;
+            white-space: nowrap;
         }
 
         /* Floating WASD Thumbstick */
@@ -1896,10 +1972,39 @@
             border-color: var(--sky);
         }
 
+        .rebind-mod-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .rebind-mod-chip {
+            height: 28px;
+            padding: 0 10px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid var(--border-subtle);
+            font-family: var(--font-mono);
+            font-size: 0.72rem;
+            font-weight: 700;
+            color: var(--text-secondary);
+            cursor: pointer;
+        }
+
+        .rebind-mod-chip.active {
+            background: rgba(56, 189, 248, 0.24);
+            border-color: var(--sky);
+            color: #e0f2fe;
+        }
+
         .rebind-grid {
             display: grid;
             grid-template-columns: repeat(6, minmax(0, 1fr));
             gap: 6px;
+            max-height: 40dvh;
+            overflow-y: auto;
+            padding-right: 2px;
         }
 
         .rebind-chip {
@@ -3310,6 +3415,7 @@
                 <button type="button" class="hud-mini-kbd-btn" id="btn-hud-mini-kbd" title="Open mobile keyboard">⌨</button>
                 <button type="button" class="hud-mini-kbd-btn" id="btn-hud-mini-options" title="Session options &amp; disconnect">⚙</button>
                 <button type="button" class="hud-mini-kbd-btn" id="btn-hud-mini-game" title="Toggle Game Touch Overlay">🎮</button>
+                <button type="button" class="hud-mini-kbd-btn" id="btn-hud-mini-keys" title="Custom Keymapper (Tap screen to place any PC key)">✎</button>
             </div>
 
             <!-- Interactive Zoom/Pan Stage (1:1 Aspect-Safe in Game Presets; 1x-4x Zoom in Desktop) -->
@@ -3339,6 +3445,11 @@
             </div>
 
             <!-- Floating Camera Mode Toggle, FPS Sensitivity Slider & Gyro Indicator -->
+            <div id="keymapper-banner" role="region" aria-label="Custom Keymapper Guide">
+                <span class="keymapper-hint" id="keymapper-hint-text">Tap screen to place a key · Drag to move</span>
+                <button type="button" class="hud-btn active" id="btn-tap-place-toggle" title="Tap empty screen to place a custom key button">Tap-to-Place: ON</button>
+                <button type="button" class="hud-btn emerald" id="btn-keymapper-save-top">Done</button>
+            </div>
             <button type="button" class="game-float-widget" id="btn-camera-mode-toggle" title="Toggle Direct Look vs Hold-RMB Drag Look">Look: Direct</button>
 
             <div class="game-float-widget" id="fps-sens-panel">
@@ -3587,6 +3698,20 @@
                         <button type="button" class="sheet-action-btn" id="btn-sheet-ctrl-alt-del">Ctrl+Alt+Del</button>
                     </div>
 
+                    <label class="sheet-toggle-row" for="opt-sharpness">
+                        <span>Crisp Text Filter (GPU CAS)</span>
+                        <select id="opt-sharpness" class="hud-select" aria-label="Crisp text sharpness" style="max-width:165px;">
+                            <option value="auto" selected>Auto (Crisp Text)</option>
+                            <option value="high">High Sharpen</option>
+                            <option value="off">Off</option>
+                        </select>
+                    </label>
+
+                    <label class="sheet-toggle-row" for="toggle-mobile-cool">
+                        <span>Cool Mode (Adaptive Idle + VSync)</span>
+                        <input type="checkbox" id="toggle-mobile-cool">
+                    </label>
+
                     <label class="sheet-toggle-row" for="toggle-auto-scale-res">
                         <span>Auto-Scale Resolution on Congestion</span>
                         <input type="checkbox" id="toggle-auto-scale-res">
@@ -3637,8 +3762,14 @@
             </div>
             <p class="card-caption" id="rebind-target-desc">Press any keyboard key now, or tap a binding below:</p>
             <div style="display:flex; gap:8px; align-items:center;">
-                <input type="text" id="rebind-custom-input" class="input-field" style="height:36px; font-size:0.82rem; font-family:var(--font-mono);" placeholder="Custom combo e.g. Shift+W or Ctrl+C">
+                <input type="text" id="rebind-custom-input" class="input-field" style="height:36px; font-size:0.82rem; font-family:var(--font-mono);" placeholder="Type key or combo e.g. Shift+E, Ctrl+1">
                 <button type="button" class="btn-ghost-sm" id="btn-rebind-custom-apply">Apply</button>
+            </div>
+            <div class="rebind-mod-row" id="rebind-mod-row">
+                <span style="font-size:0.7rem; color:var(--text-secondary); font-weight:700;">Combo:</span>
+                <button type="button" class="rebind-mod-chip" data-mod="shift">+ Shift</button>
+                <button type="button" class="rebind-mod-chip" data-mod="control">+ Ctrl</button>
+                <button type="button" class="rebind-mod-chip" data-mod="alt">+ Alt</button>
             </div>
             <div class="rebind-grid" id="rebind-quick-grid"></div>
         </div>
@@ -3704,6 +3835,8 @@
             const LAYOUT_PROFILES_KEY = 'opendesk_layout_profiles_v1';
             const LAYOUT_PROFILES_V2_KEY = 'deskline_layout_profiles_v2';
             const AUTO_SCALE_RES_KEY = 'deskline_auto_scale_res';
+            const SHARPNESS_MODE_KEY = 'deskline_sharpness_mode';
+            const MOBILE_COOL_KEY = 'deskline_mobile_cool';
             const GAME_SETTINGS_KEY = 'opendesk_game_settings_v1';
             const MAX_RECENT_HOSTS = 8;
             const KBD_SENTINEL = '\u200B';
@@ -3764,7 +3897,7 @@
 
             const PRESET_DEFAULTS = {
                 blank: { cameraMode: 'direct', sensX: 1.2, sensY: 1.2, ghostIdleEnabled: true },
-                roblox: { cameraMode: 'hold_rmb', sensX: 1.2, sensY: 1.2, ghostIdleEnabled: true },
+                roblox: { cameraMode: 'direct', sensX: 1.2, sensY: 1.2, ghostIdleEnabled: true },
                 battleroyale: { cameraMode: 'direct', sensX: 1.2, sensY: 1.2, ghostIdleEnabled: true },
                 fps: { cameraMode: 'direct', sensX: 1.2, sensY: 1.2, ghostIdleEnabled: true },
                 gta: { cameraMode: 'direct', sensX: 1.35, sensY: 1.35, ghostIdleEnabled: true },
@@ -3871,6 +4004,8 @@
                 { label: 'LMB', bind: 'mouse:left' },
                 { label: 'RMB', bind: 'mouse:right' },
                 { label: 'MMB', bind: 'mouse:middle' },
+                { label: 'Whl↑', bind: 'wheel:up' },
+                { label: 'Whl↓', bind: 'wheel:down' },
                 { label: 'Space', bind: 'key:space' },
                 { label: 'Shift', bind: 'key:shift' },
                 { label: 'Ctrl', bind: 'key:control' },
@@ -3878,6 +4013,25 @@
                 { label: 'Tab', bind: 'key:tab' },
                 { label: 'Esc', bind: 'key:escape' },
                 { label: 'Enter', bind: 'key:enter' },
+                { label: 'Bksp', bind: 'key:backspace' },
+                { label: 'Del', bind: 'key:delete' },
+                { label: 'Caps', bind: 'key:capslock' },
+                { label: '↑', bind: 'key:up' },
+                { label: '↓', bind: 'key:down' },
+                { label: '←', bind: 'key:left' },
+                { label: '→', bind: 'key:right' },
+                { label: 'Home', bind: 'key:home' },
+                { label: 'End', bind: 'key:end' },
+                { label: 'PgUp', bind: 'key:pageup' },
+                { label: 'PgDn', bind: 'key:pagedown' },
+                { label: '`', bind: 'key:grave' },
+                { label: '-', bind: 'key:minus' },
+                { label: '=', bind: 'key:equal' },
+                { label: '[', bind: 'key:bracketleft' },
+                { label: ']', bind: 'key:bracketright' },
+                { label: ';', bind: 'key:semicolon' },
+                { label: "'", bind: 'key:quote' },
+                { label: ',', bind: 'key:comma' },
                 { label: 'A', bind: 'key:a' },
                 { label: 'B', bind: 'key:b' },
                 { label: 'C', bind: 'key:c' },
@@ -4014,8 +4168,20 @@
                 streamTargetFps: 60,
                 streamBitrateMbps: 25,
                 autoScaleResolution: localStorage.getItem(AUTO_SCALE_RES_KEY) === 'true',
+                sharpnessMode: (['auto', 'high', 'off'].includes(String(localStorage.getItem(SHARPNESS_MODE_KEY) || '').toLowerCase())
+                    ? String(localStorage.getItem(SHARPNESS_MODE_KEY)).toLowerCase()
+                    : 'auto'),
+                mobileCoolMode: localStorage.getItem(MOBILE_COOL_KEY) === 'true',
                 userPinnedResolution: false,
                 userPinnedFps: false,
+                userPinnedMode: false,
+                pageHiddenPaused: false,
+                wsAudioAutoSuspended: false,
+                wsAudioSilentSkipped: 0,
+                wcGlPowerPref: 'default',
+                wcGlUniformTexelSize: null,
+                wcGlUniformSharpness: null,
+                wcLastAppliedSharpness: 0,
                 lastMatchClientWidth: 0,
                 lastMatchClientHeight: 0,
                 matchClientResizeTimer: null,
@@ -4046,7 +4212,7 @@
                 wcRecoveryAttempts: 0,
                 wcLastRecoveryAt: 0,
                 wcDecodeAttemptedAt: 0,
-                wcHwPrefMode: 'no-preference',
+                wcHwPrefMode: 'prefer-hardware',
                 wcDynamicCodecStr: '',
                 wcSoftRetried: false,
                 wcAltRetried: false,
@@ -4132,6 +4298,8 @@
                 detectedCategory: '',
                 fpsSensitivity: savedGameSettings.fpsSensitivity,
                 cameraMode: 'direct', // 'direct' | 'hold_rmb'
+                cameraModeExplicit: false,
+                tapToPlaceMode: true,
                 sensX: 1.2,
                 sensY: 1.2,
                 ghostIdleEnabled: true,
@@ -4273,8 +4441,15 @@
                 btnHudMiniKbd: document.getElementById('btn-hud-mini-kbd'),
                 btnHudMiniOptions: document.getElementById('btn-hud-mini-options'),
                 btnHudMiniGame: document.getElementById('btn-hud-mini-game'),
+                btnHudMiniKeys: document.getElementById('btn-hud-mini-keys'),
+                keymapperBanner: document.getElementById('keymapper-banner'),
+                btnTapPlaceToggle: document.getElementById('btn-tap-place-toggle'),
+                btnKeymapperSaveTop: document.getElementById('btn-keymapper-save-top'),
+                rebindModRow: document.getElementById('rebind-mod-row'),
                 btnSessionOptions: document.getElementById('btn-session-options'),
                 sessionMenuSheet: document.getElementById('session-menu-sheet'),
+                optSharpness: document.getElementById('opt-sharpness'),
+                toggleMobileCool: document.getElementById('toggle-mobile-cool'),
                 toggleAutoScaleRes: document.getElementById('toggle-auto-scale-res'),
                 sessionSheetTimer: document.getElementById('session-sheet-timer'),
                 sessionSheetTarget: document.getElementById('session-sheet-target'),
@@ -4440,6 +4615,22 @@
             // =========================================================
             function clamp(val, min, max) {
                 return Math.min(max, Math.max(min, val));
+            }
+
+            function isMobileClient() {
+                const uaMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+                const hasTouch = (Number(navigator.maxTouchPoints || 0) > 0) || ('ontouchstart' in window);
+                const smallViewport = Math.min(window.innerWidth || 9999, window.innerHeight || 9999) <= 600;
+                return Boolean(uaMobile || (hasTouch && smallViewport));
+            }
+
+            function getDefaultWebCodecsHwPref() {
+                return 'prefer-hardware';
+            }
+
+            function syncMobileThermalClasses() {
+                const mobileNow = isMobileClient();
+                document.body.classList.toggle('mobile-light-gpu', Boolean(mobileNow || state.mobileCoolMode));
             }
 
             function getClientMatchDimensions() {
@@ -5168,10 +5359,14 @@
                 state.wcLastRecoveryAt = 0;
                 state.userPinnedResolution = false;
                 state.userPinnedFps = false;
+                state.userPinnedMode = false;
+                state.pageHiddenPaused = false;
+                state.wsAudioAutoSuspended = false;
+                state.wsAudioSilentSkipped = 0;
                 state.userManuallyEnabledOverlay = false;
                 state.sprintLocked = false;
                 state.wcDecodeAttemptedAt = 0;
-                state.wcHwPrefMode = 'no-preference';
+                state.wcHwPrefMode = getDefaultWebCodecsHwPref();
                 state.wcDynamicCodecStr = '';
                 state.wcSoftRetried = false;
                 state.wcAltRetried = false;
@@ -5287,7 +5482,7 @@
                 state.wcLastRenderAt = 0;
                 state.wcRenderFps = 0;
                 state.wcDecodeAttemptedAt = 0;
-                state.wcHwPrefMode = 'no-preference';
+                state.wcHwPrefMode = getDefaultWebCodecsHwPref();
                 state.wcDynamicCodecStr = '';
                 state.wcSoftRetried = false;
                 state.wcAltRetried = false;
@@ -6341,7 +6536,10 @@
                     && typeof window.EncodedVideoChunk === 'function'
                     && typeof VideoDecoder.isConfigSupported === 'function'
                 );
-                // Probe WebGL2 cleanly and disable it immediately if backed by an emulated/software renderer
+                // Probe WebGL2 cleanly and disable it immediately if backed by an emulated/software renderer.
+                // On mobile devices use 'low-power' to prevent locking Adreno/Mali/Apple GPUs to thermal boost clocks.
+                const glPowerPref = (isMobileClient() || state.mobileCoolMode) ? 'low-power' : 'high-performance';
+                state.wcGlPowerPref = glPowerPref;
                 try {
                     const glProbe = el.webglCanvas && el.webglCanvas.getContext('webgl2', {
                         alpha: false,
@@ -6349,7 +6547,7 @@
                         depth: false,
                         stencil: false,
                         desynchronized: true,
-                        powerPreference: 'high-performance',
+                        powerPreference: glPowerPref,
                         preserveDrawingBuffer: false
                     });
                     if (glProbe && isEmulatedWebGlRenderer(glProbe)) {
@@ -6378,9 +6576,13 @@
                 const configs = {};
                 const supported = [];
 
+                const hwProbeOrder = getDefaultWebCodecsHwPref() === 'prefer-hardware'
+                    ? ['prefer-hardware', 'no-preference']
+                    : ['no-preference', 'prefer-hardware'];
                 for (const [family, codecStrings] of Object.entries(probeCandidates)) {
                     let chosen = null;
-                    for (const hwMode of ['no-preference', 'prefer-hardware']) {
+                    // On mobile/Cool Mode prefer dedicated hardware decoder (MediaCodec/VideoToolbox) first to avoid CPU overheating
+                    for (const hwMode of hwProbeOrder) {
                         for (const codecStr of codecStrings) {
                             try {
                                 const res = await VideoDecoder.isConfigSupported({
@@ -6419,6 +6621,8 @@
                     state.wcGlLost = true;
                     state.wcGlProgram = null;
                     state.wcGlTex = null;
+                    state.wcGlUniformTexelSize = null;
+                    state.wcGlUniformSharpness = null;
                     if (state.wcActive) {
                         state.rendererMode = 'webcodecs_2d';
                         if (el.statRenderer) el.statRenderer.textContent = 'WebCodecs 2D';
@@ -6432,6 +6636,8 @@
                 if (state.wcGlLost || !el.webglCanvas) return false;
                 let gl = state.wcGl;
                 if (!gl) {
+                    const glPowerPref = (isMobileClient() || state.mobileCoolMode) ? 'low-power' : 'high-performance';
+                    state.wcGlPowerPref = glPowerPref;
                     try {
                         gl = el.webglCanvas.getContext('webgl2', {
                             alpha: false,
@@ -6439,7 +6645,7 @@
                             depth: false,
                             stencil: false,
                             desynchronized: true,
-                            powerPreference: 'high-performance',
+                            powerPreference: glPowerPref,
                             preserveDrawingBuffer: false
                         });
                     } catch (_err) {
@@ -6463,13 +6669,31 @@
                         gl_Position = vec4(pos[gl_VertexID], 0.0, 1.0);
                         v_uv = uv[gl_VertexID];
                     }`;
+                // Single-pass FidelityFX-style Contrast-Adaptive Sharpening (CAS) for razor-sharp UI text
                 const fsSrc = `#version 300 es
-                    precision mediump float;
+                    precision highp float;
                     in vec2 v_uv;
                     uniform sampler2D u_tex;
+                    uniform vec2 u_texelSize;
+                    uniform float u_sharpness;
                     out vec4 outColor;
                     void main() {
-                        outColor = texture(u_tex, v_uv);
+                        vec3 c = texture(u_tex, v_uv).rgb;
+                        if (u_sharpness <= 0.001) {
+                            outColor = vec4(c, 1.0);
+                            return;
+                        }
+                        vec3 a = texture(u_tex, v_uv + vec2(0.0, -u_texelSize.y)).rgb;
+                        vec3 b = texture(u_tex, v_uv + vec2(-u_texelSize.x, 0.0)).rgb;
+                        vec3 d = texture(u_tex, v_uv + vec2(u_texelSize.x, 0.0)).rgb;
+                        vec3 e = texture(u_tex, v_uv + vec2(0.0, u_texelSize.y)).rgb;
+                        vec3 mn = min(min(min(a, b), min(d, e)), c);
+                        vec3 mx = max(max(max(a, b), max(d, e)), c);
+                        vec3 amp = sqrt(clamp(min(mn, 2.0 - mx) / max(mx, vec3(1e-5)), 0.0, 1.0));
+                        float peak = -1.0 / mix(8.0, 5.0, clamp(u_sharpness, 0.0, 1.0));
+                        vec3 w = amp * peak;
+                        vec3 sharp = clamp((c + (a + b + d + e) * w) / (vec3(1.0) + 4.0 * w), 0.0, 1.0);
+                        outColor = vec4(sharp, 1.0);
                     }`;
 
                 const compile = (type, src) => {
@@ -6509,7 +6733,21 @@
                 state.wcGlProgram = prog;
                 state.wcGlVao = vao;
                 state.wcGlTex = tex;
+                state.wcGlUniformTexelSize = gl.getUniformLocation(prog, 'u_texelSize');
+                state.wcGlUniformSharpness = gl.getUniformLocation(prog, 'u_sharpness');
                 return true;
+            }
+
+            function computeEffectiveSharpness(fw, fh) {
+                if (state.sharpnessMode === 'off') return 0.0;
+                if (state.sharpnessMode === 'high') return 0.85;
+                const dpr = clamp(Number(window.devicePixelRatio) || 1, 1, 3);
+                const dispW = Math.max(1, (state.baseW || window.innerWidth || fw) * dpr);
+                const downscale = fw / dispW;
+                if (downscale > 1.05) {
+                    return clamp(0.45 + (downscale - 1.0) * 0.45, 0.45, 0.85);
+                }
+                return 0.42;
             }
 
             function sampleDisplayRefreshHz() {
@@ -6664,13 +6902,35 @@
                     let rendered = false;
                     if (glReady && state.wcGl) {
                         const gl = state.wcGl;
-                        if (el.webglCanvas.width !== fw || el.webglCanvas.height !== fh) {
-                            el.webglCanvas.width = fw;
-                            el.webglCanvas.height = fh;
+                        // Match physical display backing store (1:1 screen pixels, capped at source fw x fh)
+                        // so CAS sharpening lands directly on physical pixels without a second blurry CSS resize
+                        // and cuts mobile/multi-tab GPU fill-rate by 2-4x.
+                        let targetW = fw;
+                        let targetH = fh;
+                        if (state.zoom <= 1.02 && state.baseW > 0 && state.baseH > 0) {
+                            const dpr = clamp(Number(window.devicePixelRatio) || 1, 1, 3);
+                            const physW = Math.round(state.baseW * dpr);
+                            const physH = Math.round(state.baseH * dpr);
+                            if (physW >= 64 && physH >= 64) {
+                                targetW = Math.min(fw, physW);
+                                targetH = Math.min(fh, physH);
+                            }
                         }
-                        gl.viewport(0, 0, fw, fh);
+                        if (el.webglCanvas.width !== targetW || el.webglCanvas.height !== targetH) {
+                            el.webglCanvas.width = targetW;
+                            el.webglCanvas.height = targetH;
+                        }
+                        gl.viewport(0, 0, targetW, targetH);
                         gl.useProgram(state.wcGlProgram);
                         gl.bindVertexArray(state.wcGlVao);
+                        const effSharpness = computeEffectiveSharpness(fw, fh);
+                        state.wcLastAppliedSharpness = effSharpness;
+                        if (state.wcGlUniformTexelSize) {
+                            gl.uniform2f(state.wcGlUniformTexelSize, 1.0 / Math.max(1, fw), 1.0 / Math.max(1, fh));
+                        }
+                        if (state.wcGlUniformSharpness) {
+                            gl.uniform1f(state.wcGlUniformSharpness, effSharpness);
+                        }
                         gl.activeTexture(gl.TEXTURE0);
                         gl.bindTexture(gl.TEXTURE_2D, state.wcGlTex);
                         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, frame);
@@ -6925,25 +7185,41 @@
                     return decCfg;
                 };
 
+                const onDecodedVideoFrame = (videoFrame) => {
+                    if (!state.sessionActive || state.pageHiddenPaused) {
+                        try { videoFrame.close(); } catch (_err) {}
+                        return;
+                    }
+                    if (state.wcPendingFrame) {
+                        try { state.wcPendingFrame.close(); } catch (_err) {}
+                        state.wcPendingFrame = null;
+                        state.wcVsyncCoalesced += 1;
+                    }
+                    state.wcPendingFrame = videoFrame;
+                    // On mobile/Cool Mode, coalesce >displayHz frames on VSync to avoid wasted GPU uploads & overheating
+                    const shouldVsyncCoalesce = (
+                        typeof window.requestAnimationFrame === 'function'
+                        && (
+                            state.mobileCoolMode
+                            || (isMobileClient() && state.streamTargetFps > (state.displayRefreshHz + 5))
+                        )
+                    );
+                    if (shouldVsyncCoalesce) {
+                        if (!state.wcRafId) {
+                            state.wcRafId = requestAnimationFrame(renderPendingVideoFrame);
+                        }
+                    } else {
+                        if (state.wcRafId) {
+                            cancelAnimationFrame(state.wcRafId);
+                            state.wcRafId = 0;
+                        }
+                        renderPendingVideoFrame();
+                    }
+                };
+
                 try {
                     const decoder = new VideoDecoder({
-                        output: (videoFrame) => {
-                            if (!state.sessionActive) {
-                                try { videoFrame.close(); } catch (_err) {}
-                                return;
-                            }
-                            if (state.wcPendingFrame) {
-                                try { state.wcPendingFrame.close(); } catch (_err) {}
-                                state.wcPendingFrame = null;
-                                state.wcVsyncCoalesced += 1;
-                            }
-                            state.wcPendingFrame = videoFrame;
-                            if (state.wcRafId) {
-                                cancelAnimationFrame(state.wcRafId);
-                                state.wcRafId = 0;
-                            }
-                            renderPendingVideoFrame();
-                        },
+                        output: onDecodedVideoFrame,
                         error: (_err) => {
                             attemptWebCodecsDecoderRecovery('videodecoder_error', codecId, dynamicCodecStr, cfgW, cfgH);
                         }
@@ -6962,12 +7238,7 @@
                         state.wcHwPrefMode = altHw;
                         try {
                             const altDecoder = new VideoDecoder({
-                                output: (videoFrame) => {
-                                    if (!state.sessionActive) { try { videoFrame.close(); } catch (_e) {} return; }
-                                    if (state.wcPendingFrame) { try { state.wcPendingFrame.close(); } catch (_e) {} state.wcVsyncCoalesced += 1; }
-                                    state.wcPendingFrame = videoFrame;
-                                    renderPendingVideoFrame();
-                                },
+                                output: onDecodedVideoFrame,
                                 error: () => attemptWebCodecsDecoderRecovery('videodecoder_alt_error', codecId, dynamicCodecStr, cfgW, cfgH)
                             });
                             altDecoder.configure(buildDecCfg(altHw));
@@ -6993,6 +7264,10 @@
 
             function submitEncodedAccessUnit(bytes, isKey, codecId, w, h, ptsUs) {
                 if (!state.sessionActive || state.webcodecsDisabledForSession) return;
+                if (state.pageHiddenPaused) {
+                    state.wcWaitingKey = true;
+                    return;
+                }
                 recordWebCodecsReceivedFrame();
                 if (state.wcWaitingKey && !isKey && !state.wcDecoder) {
                     state.wcDroppedFrames += 1;
@@ -7241,6 +7516,21 @@
                 }
 
                 const pcm16 = new Int16Array(buffer, 16, numSamplesPerCh * channels);
+                // Silent-PCM thermal gate: skip 50Hz AudioBuffer/BufferSource GC churn on mobile during silence
+                let maxAbsSample = 0;
+                for (let i = 0; i < pcm16.length; i += 4) {
+                    const v = pcm16[i] < 0 ? -pcm16[i] : pcm16[i];
+                    if (v > maxAbsSample) {
+                        maxAbsSample = v;
+                        if (maxAbsSample > 2) break;
+                    }
+                }
+                if (maxAbsSample <= 2) {
+                    state.wsAudioPackets += 1;
+                    state.wsAudioSilentSkipped += 1;
+                    state.wsAudioNextTime = 0;
+                    return;
+                }
                 const abuf = actx.createBuffer(channels, numSamplesPerCh, sampleRate);
                 const ch0 = abuf.getChannelData(0);
                 if (channels === 2) {
@@ -7468,8 +7758,8 @@
                 if (Math.abs(state.zoom - 1) < 0.0005) {
                     el.viewportTransform.style.willChange = 'auto';
                     el.viewportTransform.style.transform = 'none';
-                    el.viewportTransform.style.left = `${state.panX.toFixed(1)}px`;
-                    el.viewportTransform.style.top = `${state.panY.toFixed(1)}px`;
+                    el.viewportTransform.style.left = `${Math.round(state.panX)}px`;
+                    el.viewportTransform.style.top = `${Math.round(state.panY)}px`;
                 } else {
                     el.viewportTransform.style.left = '0px';
                     el.viewportTransform.style.top = '0px';
@@ -7617,6 +7907,23 @@
                     '-': 'Minus',
                     equal: 'Equal',
                     '=': 'Equal',
+                    grave: 'Backquote',
+                    backquote: 'Backquote',
+                    '`': 'Backquote',
+                    bracketleft: 'BracketLeft',
+                    '[': 'BracketLeft',
+                    bracketright: 'BracketRight',
+                    ']': 'BracketRight',
+                    semicolon: 'Semicolon',
+                    ';': 'Semicolon',
+                    quote: 'Quote',
+                    "'": 'Quote',
+                    capslock: 'CapsLock',
+                    home: 'Home',
+                    end: 'End',
+                    pageup: 'PageUp',
+                    pagedown: 'PageDown',
+                    insert: 'Insert',
                     up: 'ArrowUp',
                     arrowup: 'ArrowUp',
                     down: 'ArrowDown',
@@ -7637,6 +7944,11 @@
                 if (k === 'comma') return ',';
                 if (k === 'minus') return '-';
                 if (k === 'equal') return '=';
+                if (k === 'grave' || k === 'backquote') return '`';
+                if (k === 'bracketleft') return '[';
+                if (k === 'bracketright') return ']';
+                if (k === 'semicolon') return ';';
+                if (k === 'quote') return "'";
                 return k;
             }
 
@@ -7694,7 +8006,11 @@
 
             function pressBinding(bindStr, sourceId) {
                 if (!bindStr) return;
-                if (bindStr.startsWith('mouse:')) {
+                if (bindStr === 'wheel:up') {
+                    sendControl({ type: 'mouse_scroll', delta: 3 });
+                } else if (bindStr === 'wheel:down') {
+                    sendControl({ type: 'mouse_scroll', delta: -3 });
+                } else if (bindStr.startsWith('mouse:')) {
                     acquireVirtualMouse(bindStr.slice(6), sourceId);
                 } else if (bindStr.startsWith('key:')) {
                     acquireVirtualKey(bindStr.slice(4), sourceId);
@@ -7703,7 +8019,9 @@
                     parts.forEach((p) => {
                         const tok = p.trim();
                         if (!tok) return;
-                        if (tok.startsWith('mouse:')) acquireVirtualMouse(tok.slice(6), sourceId);
+                        if (tok === 'wheel:up') sendControl({ type: 'mouse_scroll', delta: 3 });
+                        else if (tok === 'wheel:down') sendControl({ type: 'mouse_scroll', delta: -3 });
+                        else if (tok.startsWith('mouse:')) acquireVirtualMouse(tok.slice(6), sourceId);
                         else acquireVirtualKey(tok.startsWith('key:') ? tok.slice(4) : tok, sourceId);
                     });
                 }
@@ -7711,7 +8029,9 @@
 
             function releaseBinding(bindStr, sourceId) {
                 if (!bindStr) return;
-                if (bindStr.startsWith('mouse:')) {
+                if (bindStr.startsWith('wheel:')) {
+                    return;
+                } else if (bindStr.startsWith('mouse:')) {
                     releaseVirtualMouse(bindStr.slice(6), sourceId);
                 } else if (bindStr.startsWith('key:')) {
                     releaseVirtualKey(bindStr.slice(4), sourceId);
@@ -7719,7 +8039,7 @@
                     const parts = bindStr.slice(6).split('+').reverse();
                     parts.forEach((p) => {
                         const tok = p.trim();
-                        if (!tok) return;
+                        if (!tok || tok.startsWith('wheel:')) return;
                         if (tok.startsWith('mouse:')) releaseVirtualMouse(tok.slice(6), sourceId);
                         else releaseVirtualKey(tok.startsWith('key:') ? tok.slice(4) : tok, sourceId);
                     });
@@ -8056,6 +8376,7 @@
                     }
                     state.activeSubProfileName = 'Default';
                     state.cameraMode = pDef.cameraMode;
+                    state.cameraModeExplicit = false;
                     state.sensX = pDef.sensX;
                     state.sensY = pDef.sensY;
                     state.ghostIdleEnabled = pDef.ghostIdleEnabled;
@@ -8071,7 +8392,15 @@
                     : (names[0] || 'Default');
                 const sub = bucket.subProfiles[subName] || {};
                 state.activeSubProfileName = subName;
-                state.cameraMode = sub.cameraMode === 'hold_rmb' ? 'hold_rmb' : (sub.cameraMode === 'direct' ? 'direct' : pDef.cameraMode);
+                const explicitCam = sub.cameraModeExplicit === true;
+                state.cameraModeExplicit = explicitCam;
+                if (sub.cameraMode === 'hold_rmb' && explicitCam) {
+                    state.cameraMode = 'hold_rmb';
+                } else if (sub.cameraMode === 'direct') {
+                    state.cameraMode = 'direct';
+                } else {
+                    state.cameraMode = pDef.cameraMode;
+                }
                 state.sensX = typeof sub.sensX === 'number' ? clamp(sub.sensX, 0.4, 3.5) : pDef.sensX;
                 state.sensY = typeof sub.sensY === 'number' ? clamp(sub.sensY, 0.4, 3.5) : pDef.sensY;
                 state.ghostIdleEnabled = typeof sub.ghostIdleEnabled === 'boolean' ? sub.ghostIdleEnabled : pDef.ghostIdleEnabled;
@@ -8095,6 +8424,7 @@
                     bucket.activeSubProfile = subName;
                     bucket.subProfiles[subName] = {
                         cameraMode: state.cameraMode === 'hold_rmb' ? 'hold_rmb' : 'direct',
+                        cameraModeExplicit: Boolean(state.cameraModeExplicit),
                         sensX: clamp(Number(state.sensX) || 1.2, 0.4, 3.5),
                         sensY: clamp(Number(state.sensY) || 1.2, 0.4, 3.5),
                         ghostIdleEnabled: Boolean(state.ghostIdleEnabled),
@@ -8118,6 +8448,8 @@
 
             function formatBindShort(bindStr) {
                 if (!bindStr) return '';
+                if (bindStr === 'wheel:up') return 'WHL↑';
+                if (bindStr === 'wheel:down') return 'WHL↓';
                 if (bindStr.startsWith('mouse:')) {
                     const m = bindStr.slice(6);
                     return m === 'left' ? 'LMB' : (m === 'right' ? 'RMB' : 'MMB');
@@ -8127,11 +8459,33 @@
                     if (k === 'slash') return '/';
                     if (k === 'period') return '.';
                     if (k === 'comma') return ',';
+                    if (k === 'minus') return '-';
+                    if (k === 'equal') return '=';
+                    if (k === 'grave' || k === 'backquote') return '`';
+                    if (k === 'bracketleft') return '[';
+                    if (k === 'bracketright') return ']';
+                    if (k === 'semicolon') return ';';
+                    if (k === 'quote') return "'";
                     if (k === 'escape') return 'ESC';
+                    if (k === 'control') return 'CTRL';
+                    if (k === 'backspace') return 'BKSP';
+                    if (k === 'delete') return 'DEL';
+                    if (k === 'capslock') return 'CAPS';
+                    if (k === 'up' || k === 'arrowup') return '↑';
+                    if (k === 'down' || k === 'arrowdown') return '↓';
+                    if (k === 'left' || k === 'arrowleft') return '←';
+                    if (k === 'right' || k === 'arrowright') return '→';
+                    if (k === 'pageup') return 'PGUP';
+                    if (k === 'pagedown') return 'PGDN';
                     return k.toUpperCase();
                 }
                 if (bindStr.startsWith('combo:')) {
-                    return bindStr.slice(6).toUpperCase();
+                    return bindStr.slice(6).split('+').map((part) => {
+                        const t = part.trim().toLowerCase();
+                        if (t === 'control') return 'CTRL';
+                        if (t === 'escape') return 'ESC';
+                        return t.toUpperCase();
+                    }).join('+');
                 }
                 return bindStr.toUpperCase();
             }
@@ -8275,7 +8629,14 @@
                 el.btnFabKeyboard.classList.toggle('above-dock', !isGame && state.dockOpen);
                 el.gameOverlay.classList.toggle('active', isGame);
                 el.gameOverlay.classList.toggle('editing', isGame && state.editLayoutMode);
+                el.gameOverlay.classList.toggle('tap-place', isGame && state.editLayoutMode && state.tapToPlaceMode);
                 el.customizerToolbar.classList.toggle('open', isGame && state.editLayoutMode);
+                if (el.keymapperBanner) el.keymapperBanner.classList.toggle('open', isGame && state.editLayoutMode);
+                if (el.btnHudMiniKeys) el.btnHudMiniKeys.classList.toggle('active', isGame && state.editLayoutMode);
+                if (el.btnTapPlaceToggle) {
+                    el.btnTapPlaceToggle.classList.toggle('active', Boolean(state.tapToPlaceMode));
+                    el.btnTapPlaceToggle.textContent = state.tapToPlaceMode ? 'Tap-to-Place: ON' : 'Tap-to-Place: OFF';
+                }
                 el.customizerAutoDriveWrap.style.display = state.activePreset === 'gta' ? 'inline-flex' : 'none';
                 el.toggleAutoDriveF.checked = state.autoDriveOnF;
 
@@ -8377,6 +8738,19 @@
                     if (state.editLayoutMode && state.selectedCtrlId === ctrl.id) {
                         node.classList.add('selected');
                     }
+
+                    const delBadge = document.createElement('span');
+                    delBadge.className = 'vctrl-del-badge';
+                    delBadge.setAttribute('role', 'button');
+                    delBadge.setAttribute('aria-label', `Delete ${ctrl.label}`);
+                    delBadge.textContent = '✕';
+                    delBadge.addEventListener('pointerdown', (ev) => {
+                        if (!state.editLayoutMode) return;
+                        ev.preventDefault();
+                        ev.stopPropagation();
+                        deleteControlById(ctrl.id);
+                    });
+                    node.appendChild(delBadge);
 
                     bindControlPointerHandlers(node, ctrl);
                     el.gameControlsLayer.appendChild(node);
@@ -8525,11 +8899,15 @@
                     try { node.setPointerCapture(e.pointerId); } catch (_err) {}
 
                     if (state.editLayoutMode) {
+                        const wasSelected = state.selectedCtrlId === ctrl.id;
                         selectCustomizerControl(ctrl);
                         activePointers.set(e.pointerId, {
                             role: 'edit_drag',
                             ctrl,
                             node,
+                            wasSelected,
+                            tappedKeyBadge: Boolean(e.target && e.target.closest && e.target.closest('.vbtn-key')),
+                            moved: false,
                             startClientX: e.clientX,
                             startClientY: e.clientY,
                             startXPct: ctrl.xPct,
@@ -8615,6 +8993,9 @@
                     e.preventDefault();
                     e.stopPropagation();
                     if (info.role === 'edit_drag') {
+                        if (Math.hypot(e.clientX - info.startClientX, e.clientY - info.startClientY) > 6) {
+                            info.moved = true;
+                        }
                         const stageRect = el.gameOverlay.getBoundingClientRect();
                         if (stageRect.width > 0 && stageRect.height > 0) {
                             const dxPct = ((e.clientX - info.startClientX) / stageRect.width) * 100;
@@ -8643,6 +9024,9 @@
 
                     if (info.role === 'edit_drag') {
                         saveActiveProfileControls();
+                        if (!info.moved && info.ctrl.kind === 'btn' && (info.tappedKeyBadge || info.wasSelected)) {
+                            openRebindModalForControl(info.ctrl);
+                        }
                     } else if (info.role === 'stick') {
                         releaseStickPointer(info, e.pointerId);
                     } else if (info.role === 'dpad') {
@@ -9104,7 +9488,7 @@
 
             function _shouldIgnoreStageTouch(target) {
                 if (!target || typeof target.closest !== 'function') return false;
-                return Boolean(target.closest('.vctrl, #zone-left-stick, #zone-right-look, #radial-wheel-overlay, #btn-camera-mode-toggle, #session-top-hud, #session-dock-wrap, #fps-sens-panel, #gyro-status-pill, #customizer-toolbar, #mobile-kbd-bar, #virtual-laptop-kbd, #btn-fab-keyboard, #btn-hud-mini-kbd, #btn-hud-mini-options, #btn-hud-mini-game, #btn-session-options, #session-menu-sheet, #btn-hud-laptop-kbd, #btn-dock-laptop-kbd, #rebind-modal, #subprofile-modal, #profile-json-modal'));
+                return Boolean(target.closest('.vctrl, .vctrl-del-badge, #zone-left-stick, #zone-right-look, #radial-wheel-overlay, #btn-camera-mode-toggle, #keymapper-banner, #session-top-hud, #session-dock-wrap, #fps-sens-panel, #gyro-status-pill, #customizer-toolbar, #mobile-kbd-bar, #virtual-laptop-kbd, #btn-fab-keyboard, #btn-hud-mini-kbd, #btn-hud-mini-options, #btn-hud-mini-game, #btn-hud-mini-keys, #btn-session-options, #session-menu-sheet, #btn-hud-laptop-kbd, #btn-dock-laptop-kbd, #rebind-modal, #subprofile-modal, #profile-json-modal'));
             }
 
             el.viewportStage.addEventListener('touchstart', (e) => {
@@ -9146,22 +9530,24 @@
                         gesture.dragCandidate = false;
                     }
 
-                    gesture.longPressTimer = setTimeout(() => {
-                        if (!gesture.moved && gesture.activeTouches === 1 && gesture.maxTouches <= 1) {
-                            gesture.longPressFired = true;
-                            gesture.dragCandidate = false;
-                            if (isDesktopPreset && state.inputMode === 'trackpad') {
-                                sendClickAt('right', state.cursorX, state.cursorY);
-                                el.trackpadCursor.classList.add('clicking');
-                                setTimeout(() => el.trackpadCursor.classList.remove('clicking'), 120);
-                            } else {
-                                const coords = clientToNormalized(gesture.startX, gesture.startY);
-                                sendClickAt('right', coords.x, coords.y);
-                                triggerRipple(gesture.startX, gesture.startY, true);
+                    if (isDesktopPreset) {
+                        gesture.longPressTimer = setTimeout(() => {
+                            if (!gesture.moved && gesture.activeTouches === 1 && gesture.maxTouches <= 1 && state.activePreset === 'desktop') {
+                                gesture.longPressFired = true;
+                                gesture.dragCandidate = false;
+                                if (state.inputMode === 'trackpad') {
+                                    sendClickAt('right', state.cursorX, state.cursorY);
+                                    el.trackpadCursor.classList.add('clicking');
+                                    setTimeout(() => el.trackpadCursor.classList.remove('clicking'), 120);
+                                } else {
+                                    const coords = clientToNormalized(gesture.startX, gesture.startY);
+                                    sendClickAt('right', coords.x, coords.y);
+                                    triggerRipple(gesture.startX, gesture.startY, true);
+                                }
+                                if (navigator.vibrate) navigator.vibrate(45);
                             }
-                            if (navigator.vibrate) navigator.vibrate(45);
-                        }
-                    }, 520);
+                        }, 520);
+                    }
                 } else if (e.touches.length === 2) {
                     clearTimeout(gesture.longPressTimer);
                     gesture.dragCandidate = false;
@@ -9687,8 +10073,31 @@
                 if (state.sessionActive) releaseAllInputs(true);
             });
             document.addEventListener('visibilitychange', () => {
-                if (document.hidden && state.sessionActive) {
+                if (!state.sessionActive) return;
+                if (document.hidden) {
                     releaseAllInputs(true);
+                    state.pageHiddenPaused = true;
+                    state.wcWaitingKey = true;
+                    if (state.wcRafId) {
+                        cancelAnimationFrame(state.wcRafId);
+                        state.wcRafId = 0;
+                    }
+                    if (state.wcPendingFrame) {
+                        try { state.wcPendingFrame.close(); } catch (_err) {}
+                        state.wcPendingFrame = null;
+                    }
+                    if (state.wsAudioCtx && state.wsAudioCtx.state === 'running') {
+                        state.wsAudioAutoSuspended = true;
+                        try { state.wsAudioCtx.suspend(); } catch (_err) {}
+                    }
+                } else if (state.pageHiddenPaused) {
+                    state.pageHiddenPaused = false;
+                    state.wcWaitingKey = true;
+                    requestRemoteKeyframeRateLimited();
+                    if (state.wsAudioAutoSuspended && state.wsAudioCtx && !state.audioMuted && !state.hostAudioMuted && !state.hostSessionMuted) {
+                        state.wsAudioAutoSuspended = false;
+                        try { state.wsAudioCtx.resume(); } catch (_err) {}
+                    }
                 }
             });
 
@@ -10385,9 +10794,11 @@
                 el.customizerToolbar,
                 el.radialWheelOverlay,
                 el.btnCameraModeToggle,
+                el.keymapperBanner,
                 el.fpsSensPanel,
                 el.gyroStatusPill,
                 el.btnHudMiniGame,
+                el.btnHudMiniKeys,
                 el.sessionTopHud
             ].forEach(stopOverlayLeak);
 
@@ -10400,14 +10811,30 @@
                     if (s === 'lmb' || s === 'mouse:left') return 'mouse:left';
                     if (s === 'rmb' || s === 'mouse:right') return 'mouse:right';
                     if (s === 'mmb' || s === 'mouse:middle') return 'mouse:middle';
+                    if (s === 'wheelup' || s === 'wheel_up' || s === 'whlup' || s === 'wheel:up') return 'wheel:up';
+                    if (s === 'wheeldown' || s === 'wheel_down' || s === 'whldown' || s === 'wheel:down') return 'wheel:down';
                     if (s === 'ctrl') return 'control';
                     if (s === 'esc') return 'escape';
+                    if (s === 'bksp') return 'backspace';
+                    if (s === 'del') return 'delete';
+                    if (s === 'caps') return 'capslock';
+                    if (s === 'arrowup') return 'up';
+                    if (s === 'arrowdown') return 'down';
+                    if (s === 'arrowleft') return 'left';
+                    if (s === 'arrowright') return 'right';
                     if (s === '/') return 'slash';
                     if (s === '.') return 'period';
                     if (s === ',') return 'comma';
+                    if (s === '-') return 'minus';
+                    if (s === '=') return 'equal';
+                    if (s === '`') return 'grave';
+                    if (s === '[') return 'bracketleft';
+                    if (s === ']') return 'bracketright';
+                    if (s === ';') return 'semicolon';
+                    if (s === "'") return 'quote';
                     return s;
                 };
-                if (raw.startsWith('key:') || raw.startsWith('mouse:') || raw.startsWith('combo:')) {
+                if (raw.startsWith('key:') || raw.startsWith('mouse:') || raw.startsWith('combo:') || raw.startsWith('wheel:')) {
                     return raw.toLowerCase();
                 }
                 if (raw.includes('+')) {
@@ -10416,7 +10843,8 @@
                 }
                 const single = normToken(raw);
                 if (!single) return '';
-                return single.startsWith('mouse:') ? single : `key:${single}`;
+                if (single.startsWith('mouse:') || single.startsWith('wheel:')) return single;
+                return `key:${single}`;
             }
 
             function getSelectedControl() {
@@ -10426,16 +10854,50 @@
                 return state.activeLayoutControls.find((c) => c.id === state.selectedCtrlId) || null;
             }
 
+            const activeRebindMods = new Set();
+
+            function resetRebindMods() {
+                activeRebindMods.clear();
+                if (el.rebindModRow) {
+                    el.rebindModRow.querySelectorAll('.rebind-mod-chip').forEach((chip) => {
+                        chip.classList.remove('active');
+                    });
+                }
+            }
+
+            function openRebindModalForControl(ctrl) {
+                if (!ctrl || ctrl.kind !== 'btn') return;
+                state.rebindCtrlId = ctrl.id;
+                resetRebindMods();
+                el.rebindTargetDesc.textContent = `Map keystroke for "${ctrl.label}" (currently ${formatBindShort(ctrl.bind)}). Tap a key below or type a combo:`;
+                if (el.rebindCustomInput) el.rebindCustomInput.value = '';
+                el.rebindModal.classList.add('open');
+            }
+
             function applyRebindToSelected(newBind) {
                 const ctrl = state.activeLayoutControls.find((c) => c.id === state.rebindCtrlId);
                 if (!ctrl) return;
+                const oldBind = ctrl.bind;
+                const oldShort = formatBindShort(oldBind);
+                const newShort = formatBindShort(newBind);
+                const isAutoName = Boolean(
+                    ctrl.autoLabel
+                    || !ctrl.label
+                    || /^(Key|Btn\s*\d+)$/i.test(String(ctrl.label).trim())
+                    || (oldShort && String(ctrl.label).trim().toUpperCase() === oldShort.toUpperCase())
+                );
                 ctrl.bind = newBind;
+                if (isAutoName && newShort) {
+                    ctrl.label = newShort.slice(0, 20);
+                    ctrl.autoLabel = true;
+                }
                 saveActiveProfileControls();
                 el.rebindModal.classList.remove('open');
+                resetRebindMods();
                 state.rebindCtrlId = null;
                 renderGameControls();
                 selectCustomizerControl(ctrl);
-                showToast(`${ctrl.label} rebound to ${formatBindShort(newBind)}`, 'success', 2000);
+                showToast(`${ctrl.label} mapped to ${newShort}`, 'success', 2000);
             }
 
             function populateRebindModal() {
@@ -10445,8 +10907,34 @@
                     b.type = 'button';
                     b.className = 'rebind-chip';
                     b.textContent = opt.label;
-                    b.addEventListener('click', () => applyRebindToSelected(opt.bind));
+                    b.addEventListener('click', () => {
+                        if (activeRebindMods.size > 0 && !opt.bind.startsWith('wheel:')) {
+                            const baseTok = opt.bind.startsWith('key:') ? opt.bind.slice(4) : opt.bind;
+                            const mods = Array.from(activeRebindMods).filter((m) => m !== baseTok);
+                            if (mods.length > 0) {
+                                applyRebindToSelected(`combo:${mods.join('+')}+${baseTok}`);
+                                return;
+                            }
+                        }
+                        applyRebindToSelected(opt.bind);
+                    });
                     el.rebindQuickGrid.appendChild(b);
+                });
+            }
+
+            if (el.rebindModRow) {
+                el.rebindModRow.querySelectorAll('.rebind-mod-chip').forEach((chip) => {
+                    chip.addEventListener('click', () => {
+                        const mod = chip.dataset.mod;
+                        if (!mod) return;
+                        if (activeRebindMods.has(mod)) {
+                            activeRebindMods.delete(mod);
+                            chip.classList.remove('active');
+                        } else {
+                            activeRebindMods.add(mod);
+                            chip.classList.add('active');
+                        }
+                    });
                 });
             }
 
@@ -10461,17 +10949,31 @@
                 });
             }
 
-            function addCustomControl(kind) {
+            function deleteControlById(ctrlId) {
+                const ctrl = state.activeLayoutControls.find((c) => c.id === ctrlId);
+                if (!ctrl) return;
+                state.activeLayoutControls = state.activeLayoutControls.filter((c) => c.id !== ctrl.id);
+                const nextCtrl = state.activeLayoutControls[0] || null;
+                state.selectedCtrlId = nextCtrl ? nextCtrl.id : null;
+                saveActiveProfileControls();
+                updatePresetUI();
+                selectCustomizerControl(nextCtrl);
+                showToast(`Deleted ${ctrl.label}`, 'info', 1400);
+            }
+
+            function addCustomControl(kind, opts = {}) {
                 const count = state.activeLayoutControls.length + 1;
                 const uid = `custom_${kind}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
+                const placeX = typeof opts.xPct === 'number' && Number.isFinite(opts.xPct) ? clamp(opts.xPct, 5, 95) : null;
+                const placeY = typeof opts.yPct === 'number' && Number.isFinite(opts.yPct) ? clamp(opts.yPct, 10, 92) : null;
                 let newCtrl;
                 if (kind === 'stick') {
-                    newCtrl = { id: uid, kind: 'stick', label: 'Move', sub: 'WASD + Shift', xPct: 18, yPct: 68, scale: 1, opacity: 0.82 };
+                    newCtrl = { id: uid, kind: 'stick', label: 'Move', sub: 'WASD + Shift', xPct: placeX ?? 18, yPct: placeY ?? 68, scale: 1, opacity: 0.82 };
                 } else if (kind === 'dpad') {
-                    newCtrl = { id: uid, kind: 'dpad', label: 'D-Pad', xPct: 20, yPct: 66, scale: 1, opacity: 0.84 };
+                    newCtrl = { id: uid, kind: 'dpad', label: 'D-Pad', xPct: placeX ?? 20, yPct: placeY ?? 66, scale: 1, opacity: 0.84 };
                 } else if (kind === 'radial') {
                     newCtrl = {
-                        id: uid, kind: 'radial', label: `Wheel ${count}`, shape: 'circle', xPct: 54, yPct: 76, scale: 0.94, opacity: 0.82,
+                        id: uid, kind: 'radial', label: `Wheel ${count}`, shape: 'circle', xPct: placeX ?? 54, yPct: placeY ?? 76, scale: 0.94, opacity: 0.82,
                         slices: [
                             { label: 'Slot 1', bind: 'key:1', trigger: 'tap' },
                             { label: 'Slot 2', bind: 'key:2', trigger: 'tap' },
@@ -10482,13 +10984,46 @@
                         ]
                     };
                 } else {
-                    newCtrl = { id: uid, kind: 'btn', label: `Btn ${count}`, bind: 'key:e', trigger: 'hold', shape: 'circle', variant: 'default', xPct: 50, yPct: 52, scale: 1, opacity: 0.84 };
+                    newCtrl = {
+                        id: uid,
+                        kind: 'btn',
+                        label: opts.autoOpenRebind ? 'Key' : `Btn ${count}`,
+                        autoLabel: Boolean(opts.autoOpenRebind),
+                        bind: 'key:e',
+                        trigger: 'hold',
+                        shape: 'circle',
+                        variant: 'default',
+                        xPct: placeX ?? 50,
+                        yPct: placeY ?? 52,
+                        scale: 1,
+                        opacity: 0.84
+                    };
                 }
                 state.activeLayoutControls.push(newCtrl);
                 saveActiveProfileControls();
                 updatePresetUI();
                 selectCustomizerControl(newCtrl);
-                showToast(`Added ${newCtrl.label}`, 'success', 1400);
+                if (opts.autoOpenRebind && newCtrl.kind === 'btn') {
+                    openRebindModalForControl(newCtrl);
+                } else {
+                    showToast(`Added ${newCtrl.label}`, 'success', 1400);
+                }
+                return newCtrl;
+            }
+
+            if (el.gameOverlay) {
+                el.gameOverlay.addEventListener('pointerdown', (e) => {
+                    if (!state.sessionActive || !state.editLayoutMode || !state.tapToPlaceMode) return;
+                    if (el.rebindModal && el.rebindModal.classList.contains('open')) return;
+                    if (e.target !== el.gameOverlay && e.target !== el.gameControlsLayer) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const rect = el.gameOverlay.getBoundingClientRect();
+                    if (rect.width <= 0 || rect.height <= 0) return;
+                    const xPct = clamp(((e.clientX - rect.left) / rect.width) * 100, 5, 95);
+                    const yPct = clamp(((e.clientY - rect.top) / rect.height) * 100, 10, 92);
+                    addCustomControl('btn', { xPct, yPct, autoOpenRebind: true });
+                });
             }
 
             if (el.btnAddBtn) el.btnAddBtn.addEventListener('click', () => addCustomControl('btn'));
@@ -10500,13 +11035,7 @@
                 el.btnDeleteControl.addEventListener('click', () => {
                     const ctrl = getSelectedControl();
                     if (!ctrl) return;
-                    state.activeLayoutControls = state.activeLayoutControls.filter((c) => c.id !== ctrl.id);
-                    const nextCtrl = state.activeLayoutControls[0] || null;
-                    state.selectedCtrlId = nextCtrl ? nextCtrl.id : null;
-                    saveActiveProfileControls();
-                    updatePresetUI();
-                    selectCustomizerControl(nextCtrl);
-                    showToast(`Deleted ${ctrl.label}`, 'info', 1400);
+                    deleteControlById(ctrl.id);
                 });
             }
 
@@ -10515,6 +11044,7 @@
                     const ctrl = getSelectedControl();
                     if (!ctrl) return;
                     ctrl.label = el.customizerLabelInput.value.slice(0, 20) || 'Btn';
+                    ctrl.autoLabel = false;
                     el.customizerSelectedName.textContent = ctrl.label;
                     const node = el.gameControlsLayer.querySelector(`[data-ctrl-id="${ctrl.id}"]`);
                     const lblNode = node && node.querySelector('.vbtn-label');
@@ -10559,10 +11089,11 @@
                     releaseAllInputs(true);
                 }
                 state.cameraMode = mode;
+                state.cameraModeExplicit = true;
                 saveActiveProfileControls();
                 updatePresetUI();
                 if (announce) {
-                    showToast(mode === 'hold_rmb' ? 'Camera: Hold-RMB Drag Look' : 'Camera: Direct Look', 'info', 1600);
+                    showToast(mode === 'hold_rmb' ? 'Camera: Hold-RMB Drag Look (RMB held on swipe)' : 'Camera: Direct Look (No RMB on swipe)', 'info', 1800);
                 }
             }
 
@@ -10799,10 +11330,17 @@
                 });
             }
 
-            el.btnEditLayout.addEventListener('click', () => {
-                state.editLayoutMode = !state.editLayoutMode;
+            function toggleKeymapperMode(forceState) {
+                const next = typeof forceState === 'boolean' ? forceState : !state.editLayoutMode;
+                if (next && state.activePreset === 'desktop') {
+                    const target = (state.lastGamePreset && state.lastGamePreset !== 'desktop') ? state.lastGamePreset : 'blank';
+                    state.userManuallyEnabledOverlay = true;
+                    setActivePreset(target);
+                }
+                state.editLayoutMode = next;
                 let defaultCtrl = null;
                 if (state.editLayoutMode) {
+                    state.tapToPlaceMode = true;
                     releaseAllInputs(true);
                     if (state.kbdActive) {
                         closeMobileKeyboard({ manual: false });
@@ -10811,17 +11349,42 @@
                     if (defaultCtrl) {
                         state.selectedCtrlId = defaultCtrl.id;
                     }
+                } else {
+                    saveActiveProfileControls();
                 }
                 updatePresetUI();
                 if (state.editLayoutMode) {
                     selectCustomizerControl(defaultCtrl);
+                    showToast('Keymapper ON: Tap anywhere to drop a custom key', 'info', 2000);
                 }
-            });
+            }
+
+            el.btnEditLayout.addEventListener('click', () => toggleKeymapperMode());
+
+            if (el.btnHudMiniKeys) {
+                el.btnHudMiniKeys.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    toggleKeymapperMode();
+                });
+            }
+
+            if (el.btnTapPlaceToggle) {
+                el.btnTapPlaceToggle.addEventListener('click', () => {
+                    state.tapToPlaceMode = !state.tapToPlaceMode;
+                    updatePresetUI();
+                    showToast(state.tapToPlaceMode ? 'Tap-to-Place ON: Tap empty screen to add key' : 'Tap-to-Place OFF: Drag/edit existing keys', 'info', 1600);
+                });
+            }
+
+            if (el.btnKeymapperSaveTop) {
+                el.btnKeymapperSaveTop.addEventListener('click', () => {
+                    toggleKeymapperMode(false);
+                    showToast('Custom keymap saved', 'success', 1800);
+                });
+            }
 
             el.btnCustomizerDone.addEventListener('click', () => {
-                state.editLayoutMode = false;
-                saveActiveProfileControls();
-                updatePresetUI();
+                toggleKeymapperMode(false);
                 showToast('Layout saved for this profile', 'success', 1800);
             });
 
@@ -10845,21 +11408,19 @@
 
             el.btnCustomizerRebind.addEventListener('click', () => {
                 const ctrl = getSelectedControl();
-                if (!ctrl || ctrl.kind !== 'btn') return;
-                state.rebindCtrlId = ctrl.id;
-                el.rebindTargetDesc.textContent = `Rebinding "${ctrl.label}" (currently ${formatBindShort(ctrl.bind)}). Press any key or tap below:`;
-                if (el.rebindCustomInput) el.rebindCustomInput.value = '';
-                el.rebindModal.classList.add('open');
+                openRebindModalForControl(ctrl);
             });
 
             el.btnCloseRebindModal.addEventListener('click', () => {
                 el.rebindModal.classList.remove('open');
+                resetRebindMods();
                 state.rebindCtrlId = null;
             });
 
             el.rebindModal.addEventListener('click', (e) => {
                 if (e.target === el.rebindModal) {
                     el.rebindModal.classList.remove('open');
+                    resetRebindMods();
                     state.rebindCtrlId = null;
                 }
             });
@@ -11002,6 +11563,7 @@
                 if (el.btnHudMiniAudio) el.btnHudMiniAudio.classList.add('visible');
                 if (el.btnHudMiniOptions) el.btnHudMiniOptions.classList.add('visible');
                 if (el.btnHudMiniGame) el.btnHudMiniGame.classList.add('visible');
+                if (el.btnHudMiniKeys) el.btnHudMiniKeys.classList.add('visible');
             });
 
             el.hudCollapsedPill.addEventListener('click', () => {
@@ -11012,6 +11574,7 @@
                 if (el.btnHudMiniAudio) el.btnHudMiniAudio.classList.remove('visible');
                 if (el.btnHudMiniOptions) el.btnHudMiniOptions.classList.remove('visible');
                 if (el.btnHudMiniGame) el.btnHudMiniGame.classList.remove('visible');
+                if (el.btnHudMiniKeys) el.btnHudMiniKeys.classList.remove('visible');
             });
 
             if (el.btnHudMiniGame) {
@@ -11131,7 +11694,40 @@
                 }, 200);
             }
 
-            if (el.optStreamMode) el.optStreamMode.addEventListener('change', () => sendStreamConfig());
+            if (el.optStreamMode) {
+                el.optStreamMode.addEventListener('change', () => {
+                    state.userPinnedMode = true;
+                    sendStreamConfig();
+                });
+            }
+            if (el.optSharpness) {
+                el.optSharpness.value = state.sharpnessMode;
+                el.optSharpness.addEventListener('change', () => {
+                    const nextSharp = String(el.optSharpness.value || 'auto').toLowerCase();
+                    state.sharpnessMode = ['auto', 'high', 'off'].includes(nextSharp) ? nextSharp : 'auto';
+                    try { localStorage.setItem(SHARPNESS_MODE_KEY, state.sharpnessMode); } catch (_err) {}
+                    showToast(`Crisp Text (CAS): ${state.sharpnessMode.toUpperCase()}`, 'info', 1400);
+                });
+            }
+            if (el.toggleMobileCool) {
+                el.toggleMobileCool.checked = Boolean(state.mobileCoolMode);
+                el.toggleMobileCool.addEventListener('change', () => {
+                    state.mobileCoolMode = Boolean(el.toggleMobileCool.checked);
+                    try { localStorage.setItem(MOBILE_COOL_KEY, state.mobileCoolMode ? 'true' : 'false'); } catch (_err) {}
+                    syncMobileThermalClasses();
+                    if (state.sessionActive && state.authenticated) {
+                        const targetMode = state.mobileCoolMode ? 'work' : 'gaming';
+                        state.streamMode = targetMode;
+                        if (el.optStreamMode) el.optStreamMode.value = targetMode;
+                        sendStreamConfig({ silent: true });
+                    }
+                    showToast(
+                        state.mobileCoolMode ? 'Cool Mode ON (Adaptive Idle + VSync)' : 'Cool Mode OFF (Continuous Gaming)',
+                        'info',
+                        1800
+                    );
+                });
+            }
             if (el.optResolution) {
                 el.optResolution.addEventListener('change', () => {
                     state.userPinnedResolution = true;
@@ -11717,6 +12313,14 @@
                     hostAudioMuted: state.hostAudioMuted,
                     webrtcAudioActive: state.webrtcAudioActive,
                     wsAudioPackets: state.wsAudioPackets,
+                    wsAudioSilentSkipped: state.wsAudioSilentSkipped,
+                    sharpnessMode: state.sharpnessMode,
+                    effectiveSharpness: Number(state.wcLastAppliedSharpness || 0),
+                    mobileCoolMode: Boolean(state.mobileCoolMode),
+                    wcHwPrefMode: state.wcHwPrefMode,
+                    wcGlPowerPref: state.wcGlPowerPref,
+                    pageHiddenPaused: Boolean(state.pageHiddenPaused),
+                    isMobileClient: isMobileClient(),
                     remoteW: state.remoteW,
                     remoteH: state.remoteH
                 };
@@ -11727,6 +12331,7 @@
             // =========================================================
             // BOOTSTRAP
             // =========================================================
+            syncMobileThermalClasses();
             webcodecsProbePromise = detectWebCodecsSupport();
             buildVirtualLaptopKeyboard();
             updateAutoKeyboardUI();

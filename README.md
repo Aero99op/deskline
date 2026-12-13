@@ -5,8 +5,15 @@ Enterprise-grade, ultra-low-latency remote desktop, system audio streaming, and 
 ## Download (Windows x64 — Zero Setup / No Commands Required)
 
 - **Windows Installer (Recommended):** [`Deskline-Setup.exe` (105.39 MB)](https://github.com/Aero99op/deskline/releases/latest/download/Deskline-Setup.exe) — Double-click to install with zero Python, runtime downloads, or terminal commands required. Creates Desktop & Start Menu shortcuts and launches Deskline automatically.
-- **Release Page & Checksums:** [Deskline v1.2.0 Release](https://github.com/Aero99op/deskline/releases/tag/v1.2.0)
-- **SHA-256 (`Deskline-Setup.exe`):** `3905ED8EACCC4CDE1F0ED0A4CCD6F9068723F74AF05D650F9B88CEB0F9630429`
+- **Release Page & Checksums:** [Deskline v1.2.1 Release](https://github.com/Aero99op/deskline/releases/tag/v1.2.1)
+- **SHA-256 (`Deskline-Setup.exe`):** `99E69FDCD9A9128EC99AA5C3C8223B6FA392C44CDAA50CB488B2E46904CFFCFA`
+
+## What's New in v1.2.1
+
+- **Razor-Sharp Text Clarity (H.264 High Profile + BT.709 VUI + WebGL2 CAS):** Upgraded NVENC and `libx264` from Baseline to **High Profile** (CABAC + 8x8 DCT + Spatial AQ) with explicit BT.709 color signaling, added a single-pass GPU **Contrast-Adaptive Sharpening (CAS)** filter (`Auto` / `High` / `Off` in ⚙ Session), matched `#webgl-canvas` 1:1 to physical display pixels, and integer-aligned viewport positioning.
+- **Mobile Anti-Overheating Engine:** Prioritized dedicated phone hardware decoding (`prefer-hardware`), switched mobile WebGL2 to `low-power` (cutting GPU fill-rate 2–4x), added VSync `requestAnimationFrame` coalescing, automatic background decode/audio pause on `document.hidden`, a silent-PCM audio gate, and a 1-tap **Cool Mode (Adaptive Idle + VSync)** toggle in ⚙ Session.
+- **BlueStacks-Style Tap-to-Place Custom Keymapper:** One-tap `✎` button on the collapsed mobile HUD lets you tap anywhere on screen to drop custom key buttons, bind combos (`+ Shift`, `+ Ctrl`, `+ Alt`), mouse wheel (`Whl↑`/`Whl↓`), arrows, and punctuation, or delete inline with `✕`.
+- **Accidental Scope / Right-Click Fix:** Defaulted Roblox & mobile camera swipe to Direct Look (migrating legacy cached `hold_rmb` profiles unless explicitly enabled) and restricted long-press right-click strictly to Desktop preset.
 
 ## What's New in v1.2.0
 
@@ -96,6 +103,7 @@ Outputs `dist/Deskline.exe` (and syncs to `dist/Deskline/Deskline.exe`).
 ## Verification
 
 ```bash
+python test_text_clarity_and_mobile_thermal.py
 python test_gaming_fps_and_res_lock.py
 python test_mobile_gaming_builder.py
 python test_deskline_sessions.py

@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import socket
 import time
 from typing import Any, Dict, List, Optional
@@ -372,9 +373,34 @@ async def run_mobile_builder_e2e() -> Dict[str, Any]:
                 await page.wait_for_function("() => document.getElementById('game-overlay').classList.contains('active')")
 
                 st_roblox = await _get_state(page)
-                assert st_roblox.get("cameraMode") == "hold_rmb", (
-                    f"Roblox default cameraMode must be 'hold_rmb': {st_roblox}"
+                assert st_roblox.get("cameraMode") == "direct", (
+                    f"Roblox default cameraMode must be 'direct' (no accidental RMB/Scope on swipe): {st_roblox}"
                 )
+
+                # Verify default Direct Look emits mouse_move_rel with ZERO accidental RMB down on right swipe
+                await page.evaluate("""
+                () => {
+                    window.__sentPackets = [];
+                    const rz = document.getElementById('zone-right-look');
+                    const rr = rz.getBoundingClientRect();
+                    const rx = rr.left + rr.width * 0.4;
+                    const ry = rr.top + rr.height * 0.5;
+                    rz.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 110, pointerType: 'touch', clientX: rx, clientY: ry }));
+                    rz.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, cancelable: true, pointerId: 110, pointerType: 'touch', clientX: rx + 35, clientY: ry - 12 }));
+                    rz.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 110, pointerType: 'touch', clientX: rx + 35, clientY: ry - 12 }));
+                }
+                """)
+                await page.wait_for_timeout(80)
+                dir_pkts = await page.evaluate("() => window.__sentPackets")
+                assert any(p.get("type") == "mouse_move_rel" for p in dir_pkts), f"Direct Look missing mouse_move_rel: {dir_pkts}"
+                assert not any(p.get("button") == "right" or p.get("type") == "rmb_drag_start" for p in dir_pkts), (
+                    f"Default Direct Look unexpectedly held RMB/Scope: {dir_pkts}"
+                )
+
+                # Explicitly toggle to Hold-RMB Drag Look via #btn-camera-mode-toggle
+                await page.click("#btn-camera-mode-toggle")
+                st_rmb = await _get_state(page)
+                assert st_rmb.get("cameraMode") == "hold_rmb", f"Toggle did not switch to hold_rmb: {st_rmb}"
 
                 # Test Hold-RMB Drag Look + simultaneous Left Stick >80% Sprint + Jump Hold button
                 await page.evaluate("() => { window.__sentPackets = []; }")
@@ -456,30 +482,10 @@ async def run_mobile_builder_e2e() -> Dict[str, Any]:
                     for p in cancel_pkts
                 ), f"pointercancel did not guarantee RMB release: {cancel_pkts}"
 
-                # Switch camera mode to Direct Look via #btn-camera-mode-toggle and verify zero RMB down during swipe
+                # Switch camera mode back to Direct Look via #btn-camera-mode-toggle
                 await page.click("#btn-camera-mode-toggle")
                 st_dir = await _get_state(page)
-                assert st_dir.get("cameraMode") == "direct", f"Toggle did not switch to direct look: {st_dir}"
-                await page.evaluate("""
-                () => {
-                    window.__sentPackets = [];
-                    const rz = document.getElementById('zone-right-look');
-                    const rr = rz.getBoundingClientRect();
-                    const rx = rr.left + rr.width * 0.4;
-                    const ry = rr.top + rr.height * 0.5;
-                    rz.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 110, pointerType: 'touch', clientX: rx, clientY: ry }));
-                    rz.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, cancelable: true, pointerId: 110, pointerType: 'touch', clientX: rx + 35, clientY: ry - 12 }));
-                    rz.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 110, pointerType: 'touch', clientX: rx + 35, clientY: ry - 12 }));
-                }
-                """)
-                await page.wait_for_timeout(80)
-                dir_pkts = await page.evaluate("() => window.__sentPackets")
-                assert any(p.get("type") == "mouse_move_rel" for p in dir_pkts), f"Direct Look missing mouse_move_rel: {dir_pkts}"
-                assert not any(p.get("button") == "right" or p.get("type") == "rmb_drag_start" for p in dir_pkts), (
-                    f"Direct Look unexpectedly held RMB: {dir_pkts}"
-                )
-                # Switch back to Hold-RMB
-                await page.click("#btn-camera-mode-toggle")
+                assert st_dir.get("cameraMode") == "direct", f"Toggle did not switch back to direct look: {st_dir}"
 
                 # Sprint Lock: drag left stick straight up > 125% radius, release -> w + shift stay held until next stick touch
                 await page.evaluate("""
@@ -727,12 +733,13 @@ async def run_mobile_builder_e2e() -> Dict[str, Any]:
                 await page.click("#btn-edit-layout")
                 await page.wait_for_function("() => document.getElementById('customizer-toolbar').classList.contains('open')")
 
-                # Create "Blox Fruits" sub-profile
+                # Create "Blox Fruits" sub-profile (explicitly opt into hold_rmb for 3rd-person orbit)
                 await page.click("#btn-new-subprofile")
                 await page.wait_for_function("() => document.getElementById('subprofile-modal').classList.contains('open')")
                 await page.fill("#subprofile-name-input", "Blox Fruits")
                 await page.click("#btn-confirm-subprofile")
                 await page.wait_for_function("() => !document.getElementById('subprofile-modal').classList.contains('open')")
+                await page.select_option("#sel-camera-mode", "hold_rmb")
                 await page.click("#btn-add-btn")
                 await page.fill("#customizer-label-input", "Fruit Z")
                 await page.locator("#customizer-label-input").dispatch_event("input")
@@ -873,6 +880,120 @@ async def run_mobile_builder_e2e() -> Dict[str, Any]:
                 # Tap 🎮 again -> cleanly returns to desktop
                 await page.click("#btn-hud-mini-game")
                 await page.wait_for_function("() => !document.getElementById('game-overlay').classList.contains('active')", timeout=5000)
+
+                # --------------------------------------------------------------
+                # 6) BlueStacks-Style 1-Tap Keymapper (✎): Tap Screen to Place Custom Key,
+                #    Modifier Combo Chips, Wheel Binding, Inline Delete, & Key Execution
+                # --------------------------------------------------------------
+                print("--- [E2E 6] BlueStacks Tap-to-Place Custom Keymapper + Combo Chips + Wheel + Inline Delete ---")
+                await page.wait_for_selector("#btn-hud-mini-keys", state="visible", timeout=5000)
+                await page.click("#btn-hud-mini-keys")
+                await page.wait_for_function(
+                    "() => document.getElementById('game-overlay').classList.contains('editing') && document.getElementById('keymapper-banner').classList.contains('open')",
+                    timeout=5000,
+                )
+                overflow_km = await page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
+                assert overflow_km <= 0, f"Keymapper mode 844x390 horizontal overflow: {overflow_km}px"
+
+                # Tap empty screen spot (66%, 40%) -> immediately places button & opens key picker
+                await page.evaluate("""
+                () => {
+                    const ov = document.getElementById('game-overlay');
+                    const r = ov.getBoundingClientRect();
+                    ov.dispatchEvent(new PointerEvent('pointerdown', {
+                        bubbles: true, cancelable: true, pointerId: 201, pointerType: 'touch',
+                        clientX: r.left + r.width * 0.66, clientY: r.top + r.height * 0.40
+                    }));
+                }
+                """)
+                await page.wait_for_function("() => document.getElementById('rebind-modal').classList.contains('open')", timeout=5000)
+                await page.locator("#rebind-quick-grid .rebind-chip", has_text=re.compile(r"^G$")).first.click()
+                await page.wait_for_function("() => !document.getElementById('rebind-modal').classList.contains('open')")
+
+                placed_g = await page.evaluate("""
+                () => {
+                    const n = document.querySelector('#game-controls-layer .vbtn.selected');
+                    return n ? { id: n.dataset.ctrlId, label: n.querySelector('.vbtn-label')?.textContent?.trim(), key: n.querySelector('.vbtn-key')?.textContent?.trim(), left: parseFloat(n.style.left), top: parseFloat(n.style.top) } : null;
+                }
+                """)
+                assert placed_g and placed_g["label"] == "G" and abs(placed_g["left"] - 66.0) < 4.0 and abs(placed_g["top"] - 40.0) < 4.0, (
+                    f"Tap-to-place key G failed: {placed_g}"
+                )
+
+                # Tap another spot (56%, 40%) -> build Shift+F via modifier chip + key chip
+                await page.evaluate("""
+                () => {
+                    const ov = document.getElementById('game-overlay');
+                    const r = ov.getBoundingClientRect();
+                    ov.dispatchEvent(new PointerEvent('pointerdown', {
+                        bubbles: true, cancelable: true, pointerId: 202, pointerType: 'touch',
+                        clientX: r.left + r.width * 0.56, clientY: r.top + r.height * 0.40
+                    }));
+                }
+                """)
+                await page.wait_for_function("() => document.getElementById('rebind-modal').classList.contains('open')", timeout=5000)
+                await page.click('#rebind-mod-row .rebind-mod-chip[data-mod="shift"]')
+                await page.locator("#rebind-quick-grid .rebind-chip", has_text=re.compile(r"^F$")).first.click()
+                await page.wait_for_function("() => !document.getElementById('rebind-modal').classList.contains('open')")
+                placed_combo = await page.evaluate("() => document.querySelector('#game-controls-layer .vbtn.selected .vbtn-label')?.textContent?.trim()")
+                assert placed_combo == "SHIFT+F", f"Combo chip tap-to-place failed: {placed_combo}"
+
+                # Tap another spot (46%, 40%) -> bind Wheel Up (Whl↑)
+                await page.evaluate("""
+                () => {
+                    const ov = document.getElementById('game-overlay');
+                    const r = ov.getBoundingClientRect();
+                    ov.dispatchEvent(new PointerEvent('pointerdown', {
+                        bubbles: true, cancelable: true, pointerId: 203, pointerType: 'touch',
+                        clientX: r.left + r.width * 0.46, clientY: r.top + r.height * 0.40
+                    }));
+                }
+                """)
+                await page.wait_for_function("() => document.getElementById('rebind-modal').classList.contains('open')", timeout=5000)
+                await page.locator("#rebind-quick-grid .rebind-chip", has_text="Whl↑").first.click()
+                await page.wait_for_function("() => !document.getElementById('rebind-modal').classList.contains('open')")
+                placed_whl_id = await page.evaluate("() => document.querySelector('#game-controls-layer .vbtn.selected')?.dataset?.ctrlId || ''")
+                assert placed_whl_id, "Wheel Up control not placed"
+
+                # Exit Keymapper via top Done button and test pressing placed G & Wheel Up buttons
+                await page.click("#btn-keymapper-save-top")
+                await page.wait_for_function("() => !document.getElementById('game-overlay').classList.contains('editing')")
+                await page.evaluate("""
+                ([gid, wid]) => {
+                    window.__sentPackets = [];
+                    const gBtn = document.querySelector(`[data-ctrl-id="${gid}"]`);
+                    const wBtn = document.querySelector(`[data-ctrl-id="${wid}"]`);
+                    if (!gBtn || !wBtn) throw new Error('Placed custom buttons missing');
+                    const tap = (el, pid) => {
+                        const r = el.getBoundingClientRect();
+                        el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: pid, pointerType: 'touch', clientX: r.left + r.width/2, clientY: r.top + r.height/2 }));
+                        el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: pid, pointerType: 'touch', clientX: r.left + r.width/2, clientY: r.top + r.height/2 }));
+                    };
+                    tap(gBtn, 210);
+                    tap(wBtn, 211);
+                }
+                """, [placed_g["id"], placed_whl_id])
+                await page.wait_for_timeout(80)
+                km_pkts = await page.evaluate("() => window.__sentPackets")
+                assert any(p.get("type") == "key_down" and p.get("key") == "g" for p in km_pkts), f"Placed G key_down missing: {km_pkts}"
+                assert any(p.get("type") == "key_up" and p.get("key") == "g" for p in km_pkts), f"Placed G key_up missing: {km_pkts}"
+                assert any(p.get("type") == "mouse_scroll" and p.get("delta") == 3 for p in km_pkts), f"Placed Wheel Up mouse_scroll missing: {km_pkts}"
+
+                # Re-enter Keymapper and delete placed Wheel button via inline ✕ badge
+                await page.click("#btn-hud-mini-keys")
+                await page.wait_for_function("() => document.getElementById('game-overlay').classList.contains('editing')")
+                await page.evaluate("""
+                (wid) => {
+                    const badge = document.querySelector(`[data-ctrl-id="${wid}"] .vctrl-del-badge`);
+                    if (!badge) throw new Error('Missing inline delete badge');
+                    badge.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 215, pointerType: 'touch' }));
+                }
+                """, placed_whl_id)
+                await page.wait_for_timeout(60)
+                whl_exists = await page.evaluate("(wid) => Boolean(document.querySelector(`[data-ctrl-id=\"${wid}\"]`))", placed_whl_id)
+                assert whl_exists is False, "Inline ✕ badge did not delete custom key control"
+                await page.click("#btn-keymapper-save-top")
+                await page.wait_for_function("() => !document.getElementById('game-overlay').classList.contains('editing')")
 
                 # Verify 0px horizontal overflow & 0 console/page errors
                 overflow_final = await page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")

@@ -27,6 +27,7 @@ _ENCODER_CANDIDATES: List[Tuple[str, Dict[str, str]]] = [
         {
             "preset": "p1",
             "tune": "ull",
+            "profile": "high",
             "rc": "vbr",
             "bf": "0",
             "zerolatency": "1",
@@ -225,7 +226,14 @@ def _create_video_codec_context(
     ctx.time_base = fractions.Fraction(1, max(1, int(fps)))
     ctx.options = dict(options)
     if codec_name == "libx264":
-        ctx.profile = "Baseline"
+        ctx.profile = "High"
+    try:
+        if ctx.height >= 720:
+            ctx.color_primaries = 1  # BT.709
+            ctx.color_trc = 1        # BT.709
+            ctx.colorspace = 1       # BT.709
+    except Exception:
+        pass
     ctx.open()
     return ctx
 

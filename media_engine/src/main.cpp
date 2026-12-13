@@ -668,7 +668,8 @@ public:
 
         encCfg.gopLength = gop;
         encCfg.frameIntervalP = 1; // Strictly IPPP (zero B-frames, zero reorder delay)
-        uint32_t avgBps = std::max<uint32_t>(1500000u, static_cast<uint32_t>((uint64_t(bps) * 65ULL) / 100ULL));
+        const uint64_t avgPct = (fps <= 100) ? 82ULL : 65ULL;
+        uint32_t avgBps = std::max<uint32_t>(1800000u, static_cast<uint32_t>((uint64_t(bps) * avgPct) / 100ULL));
         uint32_t vbvVbr = std::max<uint32_t>(bps / static_cast<uint32_t>(std::max(10, fps / 2)), 131072u);
         encCfg.rcParams.rateControlMode = NV_ENC_PARAMS_RC_VBR;
         encCfg.rcParams.averageBitRate = avgBps;
@@ -677,9 +678,12 @@ public:
         encCfg.rcParams.vbvInitialDelay = vbvVbr;
         encCfg.rcParams.zeroReorderDelay = 1;
         encCfg.rcParams.multiPass = NV_ENC_MULTI_PASS_DISABLED;
-        encCfg.rcParams.enableAQ = 0;
+        // Spatial AQ shifts quantization bits onto crisp text/UI edges (zero reorder latency)
+        encCfg.rcParams.enableAQ = (fps <= 100 && width <= 2560) ? 1u : 0u;
+        encCfg.rcParams.aqStrength = (encCfg.rcParams.enableAQ != 0u) ? 6u : 0u;
         encCfg.rcParams.enableLookahead = 0;
 
+        const bool isHdColor = (height >= 720);
         if (codec == "h264") {
             encCfg.encodeCodecConfig.h264Config.repeatSPSPPS = 1;
             encCfg.encodeCodecConfig.h264Config.disableSPSPPS = 0;
@@ -688,11 +692,18 @@ public:
             encCfg.encodeCodecConfig.h264Config.idrPeriod = gop;
             encCfg.encodeCodecConfig.h264Config.level = NV_ENC_LEVEL_AUTOSELECT;
             encCfg.encodeCodecConfig.h264Config.chromaFormatIDC = 1;
-            encCfg.encodeCodecConfig.h264Config.h264VUIParameters.bitstreamRestrictionFlag = 1;
-            encCfg.encodeCodecConfig.h264Config.h264VUIParameters.timingInfoPresentFlag = 1;
-            encCfg.encodeCodecConfig.h264Config.h264VUIParameters.numUnitInTicks = 1;
-            encCfg.encodeCodecConfig.h264Config.h264VUIParameters.timeScale =
-                static_cast<uint32_t>(std::max(1, fps) * 2);
+            auto& vui = encCfg.encodeCodecConfig.h264Config.h264VUIParameters;
+            vui.videoSignalTypePresentFlag = 1;
+            vui.videoFormat = NV_ENC_VUI_VIDEO_FORMAT_UNSPECIFIED;
+            vui.videoFullRangeFlag = 0; // Matches D3D11VideoProcessor 16..235 YCbCr output
+            vui.colourDescriptionPresentFlag = 1;
+            vui.colourPrimaries = isHdColor ? NV_ENC_VUI_COLOR_PRIMARIES_BT709 : NV_ENC_VUI_COLOR_PRIMARIES_SMPTE170M;
+            vui.transferCharacteristics = isHdColor ? NV_ENC_VUI_TRANSFER_CHARACTERISTIC_BT709 : NV_ENC_VUI_TRANSFER_CHARACTERISTIC_SMPTE170M;
+            vui.colourMatrix = isHdColor ? NV_ENC_VUI_MATRIX_COEFFS_BT709 : NV_ENC_VUI_MATRIX_COEFFS_SMPTE170M;
+            vui.bitstreamRestrictionFlag = 1;
+            vui.timingInfoPresentFlag = 1;
+            vui.numUnitInTicks = 1;
+            vui.timeScale = static_cast<uint32_t>(std::max(1, fps) * 2);
         } else if (codec == "hevc") {
             encCfg.encodeCodecConfig.hevcConfig.repeatSPSPPS = 1;
             encCfg.encodeCodecConfig.hevcConfig.disableSPSPPS = 0;
@@ -701,6 +712,14 @@ public:
             encCfg.encodeCodecConfig.hevcConfig.idrPeriod = gop;
             encCfg.encodeCodecConfig.hevcConfig.level = NV_ENC_LEVEL_AUTOSELECT;
             encCfg.encodeCodecConfig.hevcConfig.chromaFormatIDC = 1;
+            auto& vui = encCfg.encodeCodecConfig.hevcConfig.hevcVUIParameters;
+            vui.videoSignalTypePresentFlag = 1;
+            vui.videoFormat = NV_ENC_VUI_VIDEO_FORMAT_UNSPECIFIED;
+            vui.videoFullRangeFlag = 0;
+            vui.colourDescriptionPresentFlag = 1;
+            vui.colourPrimaries = isHdColor ? NV_ENC_VUI_COLOR_PRIMARIES_BT709 : NV_ENC_VUI_COLOR_PRIMARIES_SMPTE170M;
+            vui.transferCharacteristics = isHdColor ? NV_ENC_VUI_TRANSFER_CHARACTERISTIC_BT709 : NV_ENC_VUI_TRANSFER_CHARACTERISTIC_SMPTE170M;
+            vui.colourMatrix = isHdColor ? NV_ENC_VUI_MATRIX_COEFFS_BT709 : NV_ENC_VUI_MATRIX_COEFFS_SMPTE170M;
         } else if (codec == "av1") {
             encCfg.encodeCodecConfig.av1Config.repeatSeqHdr = 1;
             encCfg.encodeCodecConfig.av1Config.enableBitstreamPadding = 0;
@@ -725,15 +744,27 @@ public:
         initParams.tuningInfo = NV_ENC_TUNING_INFO_ULTRA_LOW_LATENCY;
 
         if (codec == "h264") {
+            // Prefer High Profile (CABAC + 8x8 DCT) for razor-sharp UI/text edges at identical bitrate
             GUID origProf = encCfg.profileGUID;
             GUID h264Profiles[] = {
-                NV_ENC_H264_PROFILE_BASELINE_GUID,
+                NV_ENC_H264_PROFILE_HIGH_GUID,
                 NV_ENC_H264_PROFILE_MAIN_GUID,
+                NV_ENC_H264_PROFILE_BASELINE_GUID,
                 origProf
             };
             st = NV_ENC_ERR_GENERIC;
             for (const GUID& prof : h264Profiles) {
                 encCfg.profileGUID = prof;
+                if (IsEqualGUID(prof, NV_ENC_H264_PROFILE_HIGH_GUID)) {
+                    encCfg.encodeCodecConfig.h264Config.entropyCodingMode = NV_ENC_H264_ENTROPY_CODING_MODE_CABAC;
+                    encCfg.encodeCodecConfig.h264Config.adaptiveTransformMode = NV_ENC_H264_ADAPTIVE_TRANSFORM_ENABLE;
+                } else if (IsEqualGUID(prof, NV_ENC_H264_PROFILE_MAIN_GUID)) {
+                    encCfg.encodeCodecConfig.h264Config.entropyCodingMode = NV_ENC_H264_ENTROPY_CODING_MODE_CABAC;
+                    encCfg.encodeCodecConfig.h264Config.adaptiveTransformMode = NV_ENC_H264_ADAPTIVE_TRANSFORM_AUTOSELECT;
+                } else {
+                    encCfg.encodeCodecConfig.h264Config.entropyCodingMode = NV_ENC_H264_ENTROPY_CODING_MODE_CAVLC;
+                    encCfg.encodeCodecConfig.h264Config.adaptiveTransformMode = NV_ENC_H264_ADAPTIVE_TRANSFORM_DISABLE;
+                }
                 st = m_fn.nvEncInitializeEncoder(m_encoder, &initParams);
                 if (st == NV_ENC_SUCCESS) break;
             }
@@ -810,7 +841,8 @@ public:
         if (!m_initialized || !m_encoder || !m_fn.nvEncReconfigureEncoder) return false;
         int clamped = std::max(2, std::min(120, bitrateMbps));
         uint32_t bps = static_cast<uint32_t>(std::min<int64_t>(120000000, int64_t(clamped) * 1000000LL));
-        uint32_t avgBps = std::max<uint32_t>(1500000u, static_cast<uint32_t>((uint64_t(bps) * 65ULL) / 100ULL));
+        const uint64_t avgPct = (m_fps <= 100) ? 82ULL : 65ULL;
+        uint32_t avgBps = std::max<uint32_t>(1800000u, static_cast<uint32_t>((uint64_t(bps) * avgPct) / 100ULL));
         uint32_t vbv = std::max<uint32_t>(bps / static_cast<uint32_t>(std::max(10, m_fps / 2)), 131072u);
         m_encCfg.rcParams.rateControlMode = NV_ENC_PARAMS_RC_VBR;
         m_encCfg.rcParams.averageBitRate = avgBps;
@@ -826,7 +858,8 @@ public:
         int clampedBr = std::max(2, std::min(120, bitrateMbps));
         uint32_t gop = static_cast<uint32_t>(std::max(30, clampedFps * 2));
         uint32_t bps = static_cast<uint32_t>(std::min<int64_t>(120000000, int64_t(clampedBr) * 1000000LL));
-        uint32_t avgBps = std::max<uint32_t>(1500000u, static_cast<uint32_t>((uint64_t(bps) * 65ULL) / 100ULL));
+        const uint64_t avgPct = (clampedFps <= 100) ? 82ULL : 65ULL;
+        uint32_t avgBps = std::max<uint32_t>(1800000u, static_cast<uint32_t>((uint64_t(bps) * avgPct) / 100ULL));
         uint32_t vbv = std::max<uint32_t>(bps / static_cast<uint32_t>(std::max(10, clampedFps / 2)), 131072u);
 
         m_fps = clampedFps;

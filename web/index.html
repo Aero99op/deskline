@@ -1172,13 +1172,13 @@
             pointer-events: auto;
             display: inline-flex;
             align-items: center;
-            gap: 7px;
-            padding: 5px 10px;
+            gap: 5px;
+            padding: 3px 8px;
             border-radius: 999px;
             background: rgba(10, 13, 22, 0.92);
             border: 1px solid rgba(255, 255, 255, 0.14);
             box-shadow: 0 8px 26px rgba(0, 0, 0, 0.55);
-            font-size: 0.72rem;
+            font-size: 0.70rem;
             font-weight: 700;
             color: var(--text-primary);
             max-width: 100%;
@@ -1299,6 +1299,14 @@
             border-color: rgba(167, 139, 250, 0.28);
         }
 
+        .hud-chip.diag {
+            opacity: 0.72;
+            font-size: 0.64rem;
+            padding: 1px 6px;
+            background: rgba(255, 255, 255, 0.04);
+            border-color: rgba(255, 255, 255, 0.08);
+        }
+
         .hud-chip.hz-cap {
             display: none;
             color: #fde68a;
@@ -1340,13 +1348,13 @@
         }
 
         .hud-select {
-            height: 26px;
+            height: 24px;
             padding: 0 7px;
             border-radius: 999px;
             background: rgba(255, 255, 255, 0.09);
             border: 1px solid rgba(255, 255, 255, 0.14);
             color: var(--text-primary);
-            font-size: 0.71rem;
+            font-size: 0.69rem;
             font-weight: 700;
             outline: none;
             flex-shrink: 0;
@@ -1358,20 +1366,20 @@
         }
 
         .hud-btn {
-            height: 26px;
-            padding: 0 9px;
+            height: 24px;
+            padding: 0 8px;
             border-radius: 999px;
             background: rgba(255, 255, 255, 0.08);
             border: 1px solid rgba(255, 255, 255, 0.12);
             color: var(--text-primary);
-            font-size: 0.71rem;
+            font-size: 0.69rem;
             font-weight: 700;
             display: inline-flex;
             align-items: center;
             gap: 4px;
             white-space: nowrap;
             flex-shrink: 0;
-            transition: background 0.14s ease, border-color 0.14s ease;
+            transition: background 0.10s ease, border-color 0.10s ease;
         }
 
         .hud-btn:hover {
@@ -1481,7 +1489,7 @@
             z-index: 3;
             user-select: none;
             -webkit-user-select: none;
-            transition: box-shadow 0.08s ease;
+            -webkit-tap-highlight-color: transparent;
         }
 
         #game-overlay.editing .vctrl {
@@ -1523,24 +1531,31 @@
 
         #keymapper-banner {
             position: absolute;
-            top: calc(52px + var(--safe-top));
+            top: calc(44px + var(--safe-top));
             left: 50%;
             transform: translateX(-50%);
             z-index: 84;
             display: none;
             align-items: center;
             justify-content: center;
-            flex-wrap: wrap;
-            gap: 6px 8px;
-            max-width: calc(100vw - 20px);
-            padding: 6px 12px;
+            flex-wrap: nowrap;
+            gap: 6px;
+            max-width: calc(100vw - 16px);
+            padding: 3px 9px;
             border-radius: 999px;
             background: rgba(12, 16, 26, 0.94);
             backdrop-filter: blur(14px);
             -webkit-backdrop-filter: blur(14px);
             border: 1px solid rgba(56, 189, 248, 0.48);
-            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.65);
+            white-space: nowrap;
+            overflow-x: auto;
+            scrollbar-width: none;
             pointer-events: auto;
+        }
+
+        #keymapper-banner::-webkit-scrollbar {
+            display: none;
         }
 
         #keymapper-banner.open {
@@ -1548,7 +1563,7 @@
         }
 
         .keymapper-hint {
-            font-size: 0.72rem;
+            font-size: 0.66rem;
             font-weight: 700;
             color: #bae6fd;
             white-space: nowrap;
@@ -1632,6 +1647,15 @@
             justify-content: center;
             gap: 2px;
             color: #f8fafc;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        #game-overlay:not(.editing) .vbtn::before,
+        #game-overlay:not(.editing) .vwheel-trigger::before {
+            content: '';
+            position: absolute;
+            inset: -8px;
+            border-radius: inherit;
         }
 
         .vbtn.pill {
@@ -1654,11 +1678,25 @@
             border-color: rgba(56, 189, 248, 0.58);
         }
 
+        .vbtn.rmb-swipe-pad {
+            background: rgba(139, 92, 246, 0.24);
+            border: 2px dashed rgba(167, 139, 250, 0.75);
+            color: #ede9fe;
+        }
+
         .vbtn.pressed {
-            transform: translate(-50%, -50%) scale(calc(var(--ctrl-scale, 1) * 0.90));
-            background: rgba(239, 68, 68, 0.58);
+            transition: none;
+            transform: translate(-50%, -50%) scale(calc(var(--ctrl-scale, 1) * 0.94));
+            background: rgba(239, 68, 68, 0.62);
             border-color: #ffffff;
-            box-shadow: 0 0 20px rgba(239, 68, 68, 0.75);
+            box-shadow: 0 0 18px rgba(239, 68, 68, 0.78);
+        }
+
+        .vbtn.rmb-swipe-pad.pressed {
+            background: rgba(139, 92, 246, 0.58);
+            border-style: solid;
+            border-color: #ffffff;
+            box-shadow: 0 0 18px rgba(167, 139, 250, 0.80);
         }
 
         .vbtn.toggled {
@@ -1682,6 +1720,7 @@
             justify-content: center;
             gap: 2px;
             color: #f5f3ff;
+            -webkit-tap-highlight-color: transparent;
         }
 
         .vwheel-trigger.pill {
@@ -1691,8 +1730,9 @@
         }
 
         .vwheel-trigger.pressed {
-            transform: translate(-50%, -50%) scale(calc(var(--ctrl-scale, 1) * 0.92));
-            background: rgba(139, 92, 246, 0.52);
+            transition: none;
+            transform: translate(-50%, -50%) scale(calc(var(--ctrl-scale, 1) * 0.94));
+            background: rgba(139, 92, 246, 0.56);
             border-color: #ffffff;
             box-shadow: 0 0 20px rgba(167, 139, 250, 0.75);
         }
@@ -1857,14 +1897,14 @@
             z-index: 72;
             display: none;
             align-items: center;
-            gap: 8px;
-            padding: 6px 12px;
+            gap: 6px;
+            padding: 4px 10px;
             border-radius: 999px;
             background: rgba(12, 16, 26, 0.78);
             backdrop-filter: blur(10px);
             -webkit-backdrop-filter: blur(10px);
             border: 1px solid rgba(255, 255, 255, 0.14);
-            font-size: 0.72rem;
+            font-size: 0.68rem;
             font-weight: 700;
             color: var(--text-primary);
         }
@@ -1874,19 +1914,19 @@
         }
 
         #fps-sens-panel {
-            top: calc(46px + var(--safe-top));
+            top: calc(40px + var(--safe-top));
             right: calc(14px + var(--safe-right));
         }
 
         #gyro-status-pill {
-            top: calc(46px + var(--safe-top));
+            top: calc(40px + var(--safe-top));
             left: calc(14px + var(--safe-left));
             border-color: rgba(16, 185, 129, 0.45);
             color: #a7f3d0;
         }
 
         #btn-camera-mode-toggle {
-            top: calc(46px + var(--safe-top));
+            top: calc(40px + var(--safe-top));
             left: calc(14px + var(--safe-left));
             cursor: pointer;
             border-color: rgba(56, 189, 248, 0.48);
@@ -1899,71 +1939,77 @@
             color: #ede9fe;
         }
 
-        /* Interactive Overlay Customizer Toolbar */
+        /* Interactive Overlay Customizer Toolbar (Single Slim Strip) */
         #customizer-toolbar {
             position: absolute;
-            bottom: calc(10px + var(--safe-bottom));
+            bottom: calc(6px + var(--safe-bottom));
             left: 50%;
             transform: translateX(-50%);
             z-index: 82;
             display: none;
-            flex-wrap: wrap;
+            flex-wrap: nowrap;
             align-items: center;
-            justify-content: center;
-            gap: 7px 9px;
+            justify-content: flex-start;
+            gap: 5px;
             width: max-content;
-            max-width: calc(100vw - 20px);
-            max-height: 48dvh;
-            overflow-y: auto;
-            overflow-x: hidden;
+            max-width: calc(100vw - 16px);
+            max-height: 44px;
+            overflow-x: auto;
+            overflow-y: hidden;
+            scrollbar-width: none;
+            -webkit-overflow-scrolling: touch;
             box-sizing: border-box;
-            padding: 8px 12px;
-            border-radius: 16px;
+            padding: 4px 8px;
+            border-radius: 999px;
             background: rgba(12, 16, 26, 0.95);
             backdrop-filter: blur(16px);
             -webkit-backdrop-filter: blur(16px);
             border: 1px solid rgba(56, 189, 248, 0.42);
-            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.75);
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.72);
             pointer-events: auto;
+        }
+
+        #customizer-toolbar::-webkit-scrollbar {
+            display: none;
         }
 
         #customizer-toolbar.open {
             display: flex;
         }
 
-        .customizer-row {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            justify-content: center;
-            gap: 6px 8px;
-            width: 100%;
-            max-width: 100%;
+        #customizer-toolbar .customizer-row {
+            display: contents;
+        }
+
+        #customizer-toolbar > *,
+        #customizer-toolbar .customizer-row > * {
+            flex-shrink: 0;
         }
 
         .customizer-field {
             display: inline-flex;
             align-items: center;
-            gap: 5px;
-            font-size: 0.72rem;
+            gap: 4px;
+            font-size: 0.68rem;
             font-weight: 600;
             color: var(--text-secondary);
+            white-space: nowrap;
         }
 
         .customizer-field input[type="range"] {
-            width: 72px;
+            width: 56px;
             accent-color: var(--sky);
         }
 
         .customizer-text-input {
-            height: 26px;
-            width: 96px;
-            padding: 0 8px;
-            border-radius: 8px;
+            height: 24px;
+            width: 78px;
+            padding: 0 7px;
+            border-radius: 999px;
             background: rgba(255, 255, 255, 0.08);
             border: 1px solid rgba(255, 255, 255, 0.16);
             color: var(--text-primary);
-            font-size: 0.72rem;
+            font-size: 0.69rem;
             font-weight: 600;
             outline: none;
         }
@@ -2001,26 +2047,45 @@
         .rebind-grid {
             display: grid;
             grid-template-columns: repeat(6, minmax(0, 1fr));
-            gap: 6px;
-            max-height: 40dvh;
+            gap: 5px;
+            max-height: 44dvh;
             overflow-y: auto;
             padding-right: 2px;
         }
 
         .rebind-chip {
-            height: 30px;
-            border-radius: 8px;
+            height: 28px;
+            border-radius: 7px;
             background: rgba(255, 255, 255, 0.06);
             border: 1px solid var(--border-subtle);
             font-family: var(--font-mono);
-            font-size: 0.72rem;
+            font-size: 0.70rem;
             font-weight: 700;
             color: var(--text-primary);
+        }
+
+        .rebind-chip.rebind-chip-mouse {
+            background: rgba(56, 189, 248, 0.14);
+            border-color: rgba(56, 189, 248, 0.38);
+            color: #bae6fd;
+        }
+
+        .rebind-chip.rebind-chip-swipe {
+            grid-column: span 2;
+            background: rgba(139, 92, 246, 0.22);
+            border-color: rgba(167, 139, 250, 0.58);
+            color: #ede9fe;
         }
 
         .rebind-chip:hover {
             border-color: var(--sky);
             background: rgba(56, 189, 248, 0.16);
+        }
+
+        #rebind-modal .modal-box {
+            padding: 12px 14px;
+            gap: 8px;
+            max-width: 460px;
         }
 
         /* =========================================================
@@ -2327,6 +2392,40 @@
             padding: 0 10px;
         }
 
+        .kbd-chip-btn.lkbd-nav-key {
+            touch-action: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .kbd-chip-btn.lkbd-rmb-btn {
+            border-color: rgba(56, 189, 248, 0.45);
+            color: #bae6fd;
+            touch-action: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .kbd-chip-btn.lkbd-rmb-btn.pressed,
+        .kbd-chip-btn.lkbd-rmb-btn.active {
+            background: rgba(56, 189, 248, 0.34);
+            border-color: #38bdf8;
+            color: #ffffff;
+        }
+
+        .kbd-chip-btn.lkbd-rmb-swipe-btn {
+            background: rgba(139, 92, 246, 0.22);
+            border-color: rgba(167, 139, 250, 0.65);
+            color: #ede9fe;
+            touch-action: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .kbd-chip-btn.lkbd-rmb-swipe-btn.pressed,
+        .kbd-chip-btn.lkbd-rmb-swipe-btn.active {
+            background: rgba(139, 92, 246, 0.56);
+            border-color: #ffffff;
+            color: #ffffff;
+        }
+
         .hud-mini-kbd-btn {
             pointer-events: auto;
             display: none;
@@ -2485,7 +2584,7 @@
             touch-action: none;
             user-select: none;
             -webkit-user-select: none;
-            transition: transform 0.05s ease, background 0.08s ease;
+            -webkit-tap-highlight-color: transparent;
         }
 
         #virtual-laptop-kbd.tall .lkbd-key {
@@ -2802,6 +2901,15 @@
             color: #fecaca;
         }
 
+        .sheet-sec-label {
+            font-size: 0.66rem;
+            font-weight: 800;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            margin-top: 2px;
+        }
+
         .sheet-toggle-row {
             display: flex;
             align-items: center;
@@ -2898,6 +3006,17 @@
             max-width: min(360px, calc(100vw - 28px));
         }
 
+        body.session-active .toast-stack {
+            top: auto;
+            bottom: calc(58px + var(--safe-bottom));
+            left: 50%;
+            right: auto;
+            transform: translateX(-50%);
+            align-items: center;
+            z-index: 76;
+            max-width: min(360px, calc(100vw - 40px));
+        }
+
         .toast {
             pointer-events: auto;
             padding: 10px 14px;
@@ -2912,6 +3031,14 @@
             align-items: center;
             gap: 9px;
             animation: toast-in 0.18s ease-out;
+        }
+
+        body.session-active .toast {
+            pointer-events: none;
+            padding: 5px 12px;
+            border-radius: 999px;
+            font-size: 0.72rem;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
         }
 
         .toast.success { border-color: var(--emerald-border); color: #a7f3d0; }
@@ -3308,24 +3435,10 @@
                     <span class="pulse-dot" id="session-live-dot" style="color: var(--emerald);"></span>
                     <span class="hud-target-label" id="session-target-label">Remote PC</span>
                     <span class="hud-metric" id="stat-fps">-- FPS</span>
-                    <span class="hud-chip hz-cap" id="stat-hz-cap" title="Display refresh rate caps browser paint FPS while WebCodecs decodes at full stream FPS">60Hz cap</span>
                     <span class="hud-metric rtt" id="stat-rtt">-- ms</span>
-                    <svg id="stat-sparkline" viewBox="0 0 44 16" preserveAspectRatio="none" aria-hidden="true">
-                        <polyline id="sparkline-path" fill="none" stroke="#38bdf8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" points="0,8 44,8"/>
-                    </svg>
-                    <span class="hud-chip codec" id="stat-codec">WEBRTC</span>
-                    <span class="hud-chip backend" id="stat-backend">MSS</span>
-                    <span class="hud-chip" id="stat-res">--</span>
-                    <span class="hud-chip" id="stat-encode-ms">Enc: -- ms</span>
-                    <span class="hud-chip" id="stat-bitrate">25 Mbps</span>
-                    <span class="hud-chip" id="stat-transport">P2P</span>
-                    <span class="hud-chip" id="stat-renderer">Auto</span>
-                    <span class="hud-chip" id="stat-drops">Drop: 0</span>
-                    <span class="hud-zoom-badge" id="hud-zoom-badge">1.0x</span>
-
                     <span class="hud-sep"></span>
 
-                    <!-- Active Preset Selector -->
+                    <!-- Primary Session Actions -->
                     <select id="opt-preset" class="hud-select" aria-label="Control Preset">
                         <option value="blank">Blank (Custom)</option>
                         <option value="roblox">Roblox</option>
@@ -3336,33 +3449,26 @@
                         <option value="action">Action / RPG</option>
                         <option value="desktop">Desktop</option>
                     </select>
-
-                    <!-- Prominent Soft Keyboard, 1:1 Virtual Laptop Keyboard & Audio Mute -->
+                    <button type="button" class="hud-btn" id="btn-edit-layout" title="Customize overlay layout &amp; keybindings">Edit Layout</button>
                     <button type="button" class="hud-btn" id="btn-soft-keyboard" title="Open mobile soft keyboard">⌨ Keyboard</button>
                     <button type="button" class="hud-btn" id="btn-hud-laptop-kbd" title="Open 1:1 Virtual Laptop Keyboard">💻 Laptop</button>
                     <button type="button" class="hud-btn" id="btn-audio-mute" aria-pressed="false" title="Mute or unmute remote PC audio">🔊 Sound</button>
+                    <button type="button" class="hud-btn" id="btn-session-options" title="Active session options, view-only, audio &amp; disconnect">⚙ Session</button>
+                    <button type="button" class="hud-btn danger" id="btn-disconnect" title="End remote session">Disconnect</button>
+                    <button type="button" class="hud-btn" id="btn-hud-collapse" title="Minimize HUD pill">▲</button>
 
-                    <!-- Manual Preset Lock -->
+                    <span class="hud-sep"></span>
+
+                    <!-- Mode & Stream Controls -->
                     <button type="button" class="hud-btn" id="btn-preset-lock" title="Lock preset against auto game switching">Unlock</button>
-
-                    <!-- GTA Drive/Foot Quick Switch (shown only in GTA preset) -->
                     <button type="button" class="hud-btn amber hidden" id="btn-gta-submode" title="Switch On-Foot / Driving controls">Mode: Foot</button>
-
-                    <!-- Gyroscope Tilt Steering Toggle (shown only in GTA Driving or Racing) -->
                     <button type="button" class="hud-btn hidden" id="btn-gyro-toggle" title="Toggle Gyroscope tilt steering">Gyro: OFF</button>
-
-                    <!-- Edit Layout Customizer -->
-                    <button type="button" class="hud-btn" id="btn-edit-layout" title="Customize overlay layout & keybindings">Edit Layout</button>
-
-                    <!-- Stream Quality Selector -->
                     <select id="opt-quality" class="hud-select" aria-label="Stream quality preset">
                         <option value="game" selected>Game (60+ FPS)</option>
                         <option value="fast">Fast (60 FPS)</option>
                         <option value="balanced">Balanced (60 FPS)</option>
                         <option value="crisp">Crisp (60 FPS)</option>
                     </select>
-
-                    <!-- High-FPS / 4K Stream Engine Selectors -->
                     <select id="opt-stream-mode" class="hud-select" aria-label="Stream pacing mode">
                         <option value="gaming" selected>Gaming</option>
                         <option value="work">Work (Adaptive)</option>
@@ -3396,12 +3502,22 @@
                         <option value="100">100 Mbps</option>
                     </select>
 
-                    <!-- Session Options & Disconnect -->
-                    <button type="button" class="hud-btn" id="btn-session-options" title="Active session options, view-only, audio &amp; disconnect">⚙ Session</button>
-                    <button type="button" class="hud-btn danger" id="btn-disconnect" title="End remote session">Disconnect</button>
+                    <span class="hud-sep"></span>
 
-                    <!-- Collapse HUD -->
-                    <button type="button" class="hud-btn" id="btn-hud-collapse" title="Minimize HUD pill">▲</button>
+                    <!-- Muted Telemetry Diagnostics -->
+                    <span class="hud-chip hz-cap" id="stat-hz-cap" title="Display refresh rate caps browser paint FPS while WebCodecs decodes at full stream FPS">60Hz cap</span>
+                    <svg id="stat-sparkline" viewBox="0 0 44 16" preserveAspectRatio="none" aria-hidden="true">
+                        <polyline id="sparkline-path" fill="none" stroke="#38bdf8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" points="0,8 44,8"/>
+                    </svg>
+                    <span class="hud-chip codec diag" id="stat-codec">WEBRTC</span>
+                    <span class="hud-chip backend diag" id="stat-backend">MSS</span>
+                    <span class="hud-chip diag" id="stat-res">--</span>
+                    <span class="hud-chip diag" id="stat-encode-ms">Enc: -- ms</span>
+                    <span class="hud-chip diag" id="stat-bitrate">25 Mbps</span>
+                    <span class="hud-chip diag" id="stat-transport">P2P</span>
+                    <span class="hud-chip diag" id="stat-renderer">Auto</span>
+                    <span class="hud-chip diag" id="stat-drops">Drop: 0</span>
+                    <span class="hud-zoom-badge" id="hud-zoom-badge">1.0x</span>
                 </div>
 
                 <!-- Tiny Collapsed HUD Pill -->
@@ -3446,7 +3562,7 @@
 
             <!-- Floating Camera Mode Toggle, FPS Sensitivity Slider & Gyro Indicator -->
             <div id="keymapper-banner" role="region" aria-label="Custom Keymapper Guide">
-                <span class="keymapper-hint" id="keymapper-hint-text">Tap screen to place a key · Drag to move</span>
+                <span class="keymapper-hint" id="keymapper-hint-text">Tap screen to add key · Drag to move</span>
                 <button type="button" class="hud-btn active" id="btn-tap-place-toggle" title="Tap empty screen to place a custom key button">Tap-to-Place: ON</button>
                 <button type="button" class="hud-btn emerald" id="btn-keymapper-save-top">Done</button>
             </div>
@@ -3463,36 +3579,24 @@
                 <span id="gyro-steer-readout" style="font-family:var(--font-mono);">CENTER</span>
             </div>
 
-            <!-- Interactive Overlay Customizer Toolbar -->
+            <!-- Interactive Overlay Customizer Toolbar (Single Slim Scrollable Strip) -->
             <div id="customizer-toolbar" role="region" aria-label="Layout Customizer">
                 <div class="customizer-row">
-                    <span style="font-size:0.74rem; font-weight:800; color:#7dd3fc;" id="customizer-selected-name">Tap a button/stick</span>
-                    <select id="sel-subprofile" class="hud-select" aria-label="Layout Sub-Profile"></select>
-                    <button type="button" class="hud-btn" id="btn-new-subprofile" title="New Sub-Profile">+ Sub</button>
-                    <button type="button" class="hud-btn" id="btn-rename-subprofile" title="Rename Sub-Profile">Rename</button>
-                    <button type="button" class="hud-btn danger" id="btn-del-subprofile" title="Delete Sub-Profile">Del Sub</button>
-                    <button type="button" class="hud-btn" id="btn-export-profile" title="Export Layout JSON">Export</button>
-                    <button type="button" class="hud-btn" id="btn-import-profile" title="Import Layout JSON">Import</button>
-                </div>
-                <div class="customizer-row">
+                    <span style="font-size:0.70rem; font-weight:800; color:#7dd3fc;" id="customizer-selected-name">Tap control</span>
                     <button type="button" class="hud-btn" id="btn-add-btn">+ Add Button</button>
-                    <button type="button" class="hud-btn" id="btn-add-stick">+ Joystick</button>
-                    <button type="button" class="hud-btn" id="btn-add-dpad">+ D-Pad</button>
-                    <button type="button" class="hud-btn" id="btn-add-wheel">+ Radial Wheel</button>
+                    <button type="button" class="hud-btn active" id="btn-customizer-rebind">Rebind Key</button>
                     <button type="button" class="hud-btn danger" id="btn-delete-control">✕ Delete</button>
+                    <button type="button" class="hud-btn emerald" id="btn-customizer-done">Done</button>
                     <label class="customizer-field">
                         Label
                         <input type="text" id="customizer-label-input" class="customizer-text-input" maxlength="20" placeholder="Label">
                     </label>
-                    <button type="button" class="hud-btn active" id="btn-customizer-rebind">Rebind Key</button>
                     <select id="sel-ctrl-trigger" class="hud-select" aria-label="Control Trigger Mode">
                         <option value="hold">Hold</option>
                         <option value="toggle">Toggle</option>
                         <option value="tap">Tap</option>
                     </select>
                     <button type="button" class="hud-btn" id="btn-ctrl-shape" title="Toggle Circle / Pill shape">Shape: Circle</button>
-                </div>
-                <div class="customizer-row">
                     <label class="customizer-field">
                         Scale
                         <input type="range" id="customizer-scale-slider" min="0.6" max="1.8" step="0.05" value="1.0">
@@ -3505,6 +3609,15 @@
                         <option value="direct">Look: Direct</option>
                         <option value="hold_rmb">Look: Hold-RMB</option>
                     </select>
+                    <button type="button" class="hud-btn" id="btn-add-stick">+ Joystick</button>
+                    <button type="button" class="hud-btn" id="btn-add-dpad">+ D-Pad</button>
+                    <button type="button" class="hud-btn" id="btn-add-wheel">+ Radial Wheel</button>
+                </div>
+                <div class="customizer-row">
+                    <select id="sel-subprofile" class="hud-select" aria-label="Layout Sub-Profile"></select>
+                    <button type="button" class="hud-btn" id="btn-new-subprofile" title="New Sub-Profile">+ Sub</button>
+                    <button type="button" class="hud-btn" id="btn-rename-subprofile" title="Rename Sub-Profile">Rename</button>
+                    <button type="button" class="hud-btn danger" id="btn-del-subprofile" title="Delete Sub-Profile">Del Sub</button>
                     <label class="customizer-field">
                         Sens X <span id="customizer-sens-x-val" style="font-family:var(--font-mono);">1.2x</span>
                         <input type="range" id="customizer-sens-x" min="0.4" max="3.5" step="0.1" value="1.2">
@@ -3521,8 +3634,9 @@
                         <input type="checkbox" id="toggle-auto-drive-f">
                         Auto Driving on F
                     </label>
+                    <button type="button" class="hud-btn" id="btn-export-profile" title="Export Layout JSON">Export</button>
+                    <button type="button" class="hud-btn" id="btn-import-profile" title="Import Layout JSON">Import</button>
                     <button type="button" class="hud-btn danger" id="btn-customizer-reset">Reset Defaults</button>
-                    <button type="button" class="hud-btn emerald" id="btn-customizer-done">Done</button>
                 </div>
             </div>
 
@@ -3566,6 +3680,8 @@
                         <button type="button" class="kbd-chip-btn lkbd-nav-key" data-nav-key="PageUp" data-nav-code="PageUp">PgUp</button>
                         <button type="button" class="kbd-chip-btn lkbd-nav-key" data-nav-key="PageDown" data-nav-code="PageDown">PgDn</button>
                         <button type="button" class="kbd-chip-btn lkbd-nav-key" data-nav-key="PrintScreen" data-nav-code="PrintScreen">PrtSc</button>
+                        <button type="button" class="kbd-chip-btn lkbd-rmb-btn" id="btn-lkbd-rmb" title="Hold Right Mouse Button">RMB</button>
+                        <button type="button" class="kbd-chip-btn lkbd-rmb-swipe-btn" id="btn-lkbd-rmb-swipe" title="Hold &amp; drag to swipe camera with Right Mouse Button held">RMB Swipe</button>
                     </div>
                     <input type="range" id="lkbd-opacity-slider" min="0.45" max="0.98" step="0.05" value="0.90" title="Keyboard Opacity" style="width:54px; accent-color:#38bdf8;">
                     <button type="button" class="kbd-chip-btn" id="btn-lkbd-size" title="Toggle Compact / Tall Keys">Tall</button>
@@ -3685,6 +3801,7 @@
                         <div class="policy-banner" id="session-sheet-policy-badge">View-Only Active</div>
                     </div>
 
+                    <div class="sheet-sec-label">Quick Actions</div>
                     <div class="session-sheet-grid">
                         <button type="button" class="sheet-action-btn" id="btn-sheet-sound">🔊 Sound: ON</button>
                         <button type="button" class="sheet-action-btn" id="btn-sheet-viewonly">🔒 View-Only: OFF</button>
@@ -3698,6 +3815,7 @@
                         <button type="button" class="sheet-action-btn" id="btn-sheet-ctrl-alt-del">Ctrl+Alt+Del</button>
                     </div>
 
+                    <div class="sheet-sec-label">Display &amp; Performance</div>
                     <label class="sheet-toggle-row" for="opt-sharpness">
                         <span>Crisp Text Filter (GPU CAS)</span>
                         <select id="opt-sharpness" class="hud-select" aria-label="Crisp text sharpness" style="max-width:165px;">
@@ -4001,9 +4119,10 @@
             };
 
             const REBIND_OPTIONS = [
-                { label: 'LMB', bind: 'mouse:left' },
-                { label: 'RMB', bind: 'mouse:right' },
-                { label: 'MMB', bind: 'mouse:middle' },
+                { label: 'LMB', bind: 'mouse:left', variant: 'mouse' },
+                { label: 'RMB', bind: 'mouse:right', variant: 'mouse' },
+                { label: 'RMB Swipe', bind: 'mouse:rmb_swipe', variant: 'swipe' },
+                { label: 'MMB', bind: 'mouse:middle', variant: 'mouse' },
                 { label: 'Whl↑', bind: 'wheel:up' },
                 { label: 'Whl↓', bind: 'wheel:down' },
                 { label: 'Space', bind: 'key:space' },
@@ -4315,6 +4434,8 @@
                 activeLayoutControls: [],
                 relAccumX: 0,
                 relAccumY: 0,
+                rmbSwipeActiveCount: 0,
+                lastHapticAt: 0,
                 hostIsAdmin: true,
                 inputPrivilege: 'STANDARD',
                 inputBlocked: false,
@@ -4427,6 +4548,8 @@
                 virtualLaptopKbd: document.getElementById('virtual-laptop-kbd'),
                 lkbdRows: document.getElementById('lkbd-rows'),
                 btnSwitchToNativeKbd: document.getElementById('btn-switch-to-native-kbd'),
+                btnLkbdRmb: document.getElementById('btn-lkbd-rmb'),
+                btnLkbdRmbSwipe: document.getElementById('btn-lkbd-rmb-swipe'),
                 lkbdOpacitySlider: document.getElementById('lkbd-opacity-slider'),
                 btnLkbdSize: document.getElementById('btn-lkbd-size'),
                 btnLkbdClose: document.getElementById('btn-lkbd-close'),
@@ -4669,6 +4792,13 @@
             }
 
             function showToast(message, level = 'info', durationMs = 3000) {
+                const maxToasts = document.body.classList.contains('session-active') ? 1 : 3;
+                while (el.toastStack.children.length >= maxToasts && el.toastStack.firstElementChild) {
+                    el.toastStack.firstElementChild.remove();
+                }
+                const effectiveMs = document.body.classList.contains('session-active')
+                    ? Math.min(durationMs, 1800)
+                    : durationMs;
                 const node = document.createElement('div');
                 node.className = `toast ${level}`;
                 node.textContent = message;
@@ -4678,7 +4808,7 @@
                     node.style.transform = 'translateY(-6px)';
                     node.style.transition = 'opacity 0.18s ease, transform 0.18s ease';
                     setTimeout(() => node.remove(), 200);
-                }, durationMs);
+                }, effectiveMs);
             }
 
             async function copyText(text, successMsg) {
@@ -7979,6 +8109,16 @@
                 }
             }
 
+            function triggerLightHaptic(ms = 8) {
+                if (!navigator || typeof navigator.vibrate !== 'function') return;
+                const now = performance.now();
+                if (now - (state.lastHapticAt || 0) < 35) return;
+                state.lastHapticAt = now;
+                setTimeout(() => {
+                    try { navigator.vibrate(ms); } catch (_err) {}
+                }, 0);
+            }
+
             function acquireVirtualMouse(button, sourceId) {
                 const b = String(button || 'left').toLowerCase();
                 let refs = heldMouseRefs.get(b);
@@ -7988,7 +8128,7 @@
                     heldMouseRefs.set(b, refs);
                 }
                 refs.add(sourceId);
-                if (wasEmpty) {
+                if (wasEmpty && !(b === 'right' && (state.rmbSwipeActiveCount || 0) > 0)) {
                     sendControl({ type: 'mouse_down', button: b });
                 }
             }
@@ -8000,7 +8140,30 @@
                 refs.delete(sourceId);
                 if (refs.size === 0) {
                     heldMouseRefs.delete(b);
-                    sendControl({ type: 'mouse_up', button: b });
+                    if (!(b === 'right' && (state.rmbSwipeActiveCount || 0) > 0)) {
+                        sendControl({ type: 'mouse_up', button: b });
+                    }
+                }
+            }
+
+            function startRmbSwipeDrag() {
+                const wasIdle = (state.rmbSwipeActiveCount || 0) === 0;
+                state.rmbSwipeActiveCount = (state.rmbSwipeActiveCount || 0) + 1;
+                if (wasIdle && !(heldMouseRefs.get('right') && heldMouseRefs.get('right').size > 0)) {
+                    sendControl({ type: 'rmb_drag_start' });
+                }
+            }
+
+            function moveRmbSwipeDrag(dx, dy) {
+                if (dx !== 0 || dy !== 0) {
+                    sendUnreliable({ type: 'rmb_drag_move', dx, dy });
+                }
+            }
+
+            function endRmbSwipeDrag() {
+                state.rmbSwipeActiveCount = Math.max(0, (state.rmbSwipeActiveCount || 0) - 1);
+                if (state.rmbSwipeActiveCount === 0 && !(heldMouseRefs.get('right') && heldMouseRefs.get('right').size > 0)) {
+                    sendControl({ type: 'rmb_drag_end' });
                 }
             }
 
@@ -8010,6 +8173,8 @@
                     sendControl({ type: 'mouse_scroll', delta: 3 });
                 } else if (bindStr === 'wheel:down') {
                     sendControl({ type: 'mouse_scroll', delta: -3 });
+                } else if (bindStr === 'mouse:rmb_swipe') {
+                    startRmbSwipeDrag();
                 } else if (bindStr.startsWith('mouse:')) {
                     acquireVirtualMouse(bindStr.slice(6), sourceId);
                 } else if (bindStr.startsWith('key:')) {
@@ -8021,6 +8186,7 @@
                         if (!tok) return;
                         if (tok === 'wheel:up') sendControl({ type: 'mouse_scroll', delta: 3 });
                         else if (tok === 'wheel:down') sendControl({ type: 'mouse_scroll', delta: -3 });
+                        else if (tok === 'mouse:rmb_swipe') startRmbSwipeDrag();
                         else if (tok.startsWith('mouse:')) acquireVirtualMouse(tok.slice(6), sourceId);
                         else acquireVirtualKey(tok.startsWith('key:') ? tok.slice(4) : tok, sourceId);
                     });
@@ -8031,6 +8197,8 @@
                 if (!bindStr) return;
                 if (bindStr.startsWith('wheel:')) {
                     return;
+                } else if (bindStr === 'mouse:rmb_swipe') {
+                    endRmbSwipeDrag();
                 } else if (bindStr.startsWith('mouse:')) {
                     releaseVirtualMouse(bindStr.slice(6), sourceId);
                 } else if (bindStr.startsWith('key:')) {
@@ -8040,14 +8208,15 @@
                     parts.forEach((p) => {
                         const tok = p.trim();
                         if (!tok || tok.startsWith('wheel:')) return;
-                        if (tok.startsWith('mouse:')) releaseVirtualMouse(tok.slice(6), sourceId);
+                        if (tok === 'mouse:rmb_swipe') endRmbSwipeDrag();
+                        else if (tok.startsWith('mouse:')) releaseVirtualMouse(tok.slice(6), sourceId);
                         else releaseVirtualKey(tok.startsWith('key:') ? tok.slice(4) : tok, sourceId);
                     });
                 }
             }
 
             let tapCounterSeq = 0;
-            function triggerTapBinding(bindStr, durationMs = 45) {
+            function triggerTapBinding(bindStr, durationMs = 35) {
                 if (!bindStr) return;
                 tapCounterSeq += 1;
                 const srcId = `tap:${tapCounterSeq}`;
@@ -8074,6 +8243,11 @@
                     if (notifyServer) sendControl({ type: 'key_up', key: wireKeyName(k), code: keyToCode(k) });
                 });
                 heldKeyRefs.clear();
+
+                if ((state.rmbSwipeActiveCount || 0) > 0) {
+                    state.rmbSwipeActiveCount = 0;
+                    if (notifyServer) sendControl({ type: 'rmb_drag_end' });
+                }
 
                 heldMouseRefs.forEach((_refs, b) => {
                     if (notifyServer) sendControl({ type: 'mouse_up', button: b });
@@ -8450,6 +8624,7 @@
                 if (!bindStr) return '';
                 if (bindStr === 'wheel:up') return 'WHL↑';
                 if (bindStr === 'wheel:down') return 'WHL↓';
+                if (bindStr === 'mouse:rmb_swipe') return 'RMB⇄';
                 if (bindStr.startsWith('mouse:')) {
                     const m = bindStr.slice(6);
                     return m === 'left' ? 'LMB' : (m === 'right' ? 'RMB' : 'MMB');
@@ -8714,7 +8889,8 @@
                         node.type = 'button';
                         const shapeCls = (ctrl.shape === 'pill' || ctrl.variant === 'pill') ? 'pill' : '';
                         const varCls = (ctrl.variant && ctrl.variant !== 'default' && ctrl.variant !== 'pill') ? ctrl.variant : '';
-                        node.className = `vctrl vbtn ${varCls} ${shapeCls}`.trim();
+                        const swipeCls = ctrl.bind === 'mouse:rmb_swipe' ? 'rmb-swipe-pad' : '';
+                        node.className = `vctrl vbtn ${varCls} ${shapeCls} ${swipeCls}`.trim();
                         if (state.toggledControls && state.toggledControls.has(ctrl.id)) {
                             node.classList.add('toggled');
                         }
@@ -8874,8 +9050,8 @@
                 }
                 if (executeSlice && info && info.activeSlice >= 0 && info.slices[info.activeSlice]) {
                     const slice = info.slices[info.activeSlice];
-                    triggerTapBinding(slice.bind, 45);
-                    if (navigator.vibrate) navigator.vibrate(14);
+                    triggerTapBinding(slice.bind, 35);
+                    triggerLightHaptic(12);
                 }
             }
 
@@ -8891,14 +9067,16 @@
             }
 
             function bindControlPointerHandlers(node, ctrl) {
+                node.addEventListener('contextmenu', (e) => e.preventDefault());
+
                 node.addEventListener('pointerdown', (e) => {
                     if (!state.sessionActive) return;
                     e.preventDefault();
                     e.stopPropagation();
-                    resetGhostIdleTimer();
-                    try { node.setPointerCapture(e.pointerId); } catch (_err) {}
 
                     if (state.editLayoutMode) {
+                        resetGhostIdleTimer();
+                        try { node.setPointerCapture(e.pointerId); } catch (_err) {}
                         const wasSelected = state.selectedCtrlId === ctrl.id;
                         selectCustomizerControl(ctrl);
                         activePointers.set(e.pointerId, {
@@ -8922,7 +9100,7 @@
                         const cx = rect.left + rect.width / 2;
                         const cy = rect.top + rect.height / 2;
                         const radius = Math.max(36, rect.width / 2);
-                        activePointers.set(e.pointerId, {
+                        const info = {
                             role: 'stick',
                             ctrl,
                             node,
@@ -8932,19 +9110,24 @@
                             radius,
                             activeDirs: new Set(),
                             sprinting: false
-                        });
-                        updateStickFromPointer(activePointers.get(e.pointerId), e.clientX, e.clientY);
+                        };
+                        activePointers.set(e.pointerId, info);
+                        updateStickFromPointer(info, e.clientX, e.clientY);
                     } else if (ctrl.kind === 'dpad') {
-                        activePointers.set(e.pointerId, {
+                        const rect = node.getBoundingClientRect();
+                        const info = {
                             role: 'dpad',
                             ctrl,
                             node,
+                            centerX: rect.left + rect.width / 2,
+                            centerY: rect.top + rect.height / 2,
+                            radius: Math.max(30, rect.width / 2),
                             activeDirs: new Set()
-                        });
-                        updateDpadFromPointer(activePointers.get(e.pointerId), e.clientX, e.clientY);
+                        };
+                        activePointers.set(e.pointerId, info);
+                        updateDpadFromPointer(info, e.clientX, e.clientY);
                     } else if (ctrl.kind === 'radial') {
                         node.classList.add('pressed');
-                        if (navigator.vibrate) navigator.vibrate(10);
                         const slices = openRadialWheelOverlay(ctrl);
                         activePointers.set(e.pointerId, {
                             role: 'radial',
@@ -8955,9 +9138,22 @@
                             startY: e.clientY,
                             activeSlice: -1
                         });
+                        triggerLightHaptic(8);
+                    } else if (ctrl.bind === 'mouse:rmb_swipe') {
+                        startRmbSwipeDrag();
+                        node.classList.add('pressed');
+                        activePointers.set(e.pointerId, {
+                            role: 'rmb_swipe',
+                            ctrl,
+                            node,
+                            lastX: e.clientX,
+                            lastY: e.clientY,
+                            remX: 0,
+                            remY: 0
+                        });
+                        triggerLightHaptic(8);
                     } else {
                         const trig = ctrl.trigger || 'hold';
-                        if (navigator.vibrate) navigator.vibrate(10);
                         if (trig === 'toggle') {
                             if (state.toggledControls.has(ctrl.id)) {
                                 const entry = state.toggledControls.get(ctrl.id);
@@ -8972,19 +9168,23 @@
                             }
                             activePointers.set(e.pointerId, { role: 'button_noop', ctrl, node });
                         } else if (trig === 'tap') {
+                            triggerTapBinding(ctrl.bind, 35);
                             node.classList.add('pressed');
-                            triggerTapBinding(ctrl.bind, 45);
                             activePointers.set(e.pointerId, { role: 'button_tap', ctrl, node });
                         } else {
+                            pressBinding(ctrl.bind, `btn:${e.pointerId}`);
                             node.classList.add('pressed');
                             activePointers.set(e.pointerId, {
                                 role: 'button',
                                 ctrl,
                                 node
                             });
-                            pressBinding(ctrl.bind, `btn:${e.pointerId}`);
                         }
+                        triggerLightHaptic(8);
                     }
+
+                    try { node.setPointerCapture(e.pointerId); } catch (_err) {}
+                    resetGhostIdleTimer();
                 });
 
                 node.addEventListener('pointermove', (e) => {
@@ -9011,6 +9211,25 @@
                         updateDpadFromPointer(info, e.clientX, e.clientY);
                     } else if (info.role === 'radial') {
                         updateRadialWheelFromPointer(info, e.clientX, e.clientY);
+                    } else if (info.role === 'rmb_swipe') {
+                        const sx = clamp(Number(state.activePreset === 'fps' ? state.fpsSensitivity : state.sensX) || 1.2, 0.4, 3.5);
+                        const sy = clamp(Number(state.activePreset === 'fps' ? state.fpsSensitivity : state.sensY) || 1.2, 0.4, 3.5);
+                        const events = (typeof e.getCoalescedEvents === 'function') ? e.getCoalescedEvents() : [e];
+                        const list = (events && events.length > 0) ? events : [e];
+                        for (let i = 0; i < list.length; i += 1) {
+                            const pt = list[i];
+                            info.remX += (pt.clientX - info.lastX) * sx;
+                            info.remY += (pt.clientY - info.lastY) * sy;
+                            info.lastX = pt.clientX;
+                            info.lastY = pt.clientY;
+                        }
+                        const sendDx = Math.trunc(info.remX);
+                        const sendDy = Math.trunc(info.remY);
+                        if (sendDx !== 0 || sendDy !== 0) {
+                            info.remX -= sendDx;
+                            info.remY -= sendDy;
+                            moveRmbSwipeDrag(sendDx, sendDy);
+                        }
                     }
                 });
 
@@ -9018,8 +9237,10 @@
                     const info = activePointers.get(e.pointerId);
                     if (!info) return;
                     activePointers.delete(e.pointerId);
-                    e.preventDefault();
-                    e.stopPropagation();
+                    if (e.type !== 'lostpointercapture') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                    }
                     try { node.releasePointerCapture(e.pointerId); } catch (_err) {}
 
                     if (info.role === 'edit_drag') {
@@ -9034,6 +9255,9 @@
                     } else if (info.role === 'radial') {
                         info.node.classList.remove('pressed');
                         closeRadialWheelOverlay(e.type === 'pointerup', info);
+                    } else if (info.role === 'rmb_swipe') {
+                        info.node.classList.remove('pressed');
+                        endRmbSwipeDrag();
                     } else if (info.role === 'button_tap') {
                         info.node.classList.remove('pressed');
                     } else if (info.role === 'button_noop') {
@@ -9050,6 +9274,11 @@
 
                 node.addEventListener('pointerup', finishPointer);
                 node.addEventListener('pointercancel', finishPointer);
+                node.addEventListener('lostpointercapture', finishPointer);
+            }
+
+            if (el.gameOverlay) {
+                el.gameOverlay.addEventListener('contextmenu', (e) => e.preventDefault());
             }
 
             // Floating left-half WASD stick zone (spawns floating origin wherever thumb lands)
@@ -9111,6 +9340,7 @@
             };
             el.zoneLeftStick.addEventListener('pointerup', finishFloatingStick);
             el.zoneLeftStick.addEventListener('pointercancel', finishFloatingStick);
+            el.zoneLeftStick.addEventListener('lostpointercapture', finishFloatingStick);
 
             // Right-half relative camera/aim look pad (Direct Look or Hold-RMB Drag Look; quick stationary tap sends 1:1 Direct Touch click)
             el.zoneRightLook.addEventListener('pointerdown', (e) => {
@@ -9145,13 +9375,15 @@
                 }
                 const sx = clamp(Number(state.activePreset === 'fps' ? state.fpsSensitivity : state.sensX) || 1.2, 0.4, 3.5);
                 const sy = clamp(Number(state.activePreset === 'fps' ? state.fpsSensitivity : state.sensY) || 1.2, 0.4, 3.5);
-                const rawDx = (e.clientX - info.lastX) * sx;
-                const rawDy = (e.clientY - info.lastY) * sy;
-                info.lastX = e.clientX;
-                info.lastY = e.clientY;
-
-                state.relAccumX += rawDx;
-                state.relAccumY += rawDy;
+                const events = (typeof e.getCoalescedEvents === 'function') ? e.getCoalescedEvents() : [e];
+                const list = (events && events.length > 0) ? events : [e];
+                for (let i = 0; i < list.length; i += 1) {
+                    const pt = list[i];
+                    state.relAccumX += (pt.clientX - info.lastX) * sx;
+                    state.relAccumY += (pt.clientY - info.lastY) * sy;
+                    info.lastX = pt.clientX;
+                    info.lastY = pt.clientY;
+                }
                 const sendDx = Math.trunc(state.relAccumX);
                 const sendDy = Math.trunc(state.relAccumY);
                 if (sendDx !== 0 || sendDy !== 0) {
@@ -9165,8 +9397,10 @@
                 const info = activePointers.get(e.pointerId);
                 if (!info || info.role !== 'look') return;
                 activePointers.delete(e.pointerId);
-                e.preventDefault();
-                e.stopPropagation();
+                if (e.type !== 'lostpointercapture') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                }
                 try { el.zoneRightLook.releasePointerCapture(e.pointerId); } catch (_err) {}
                 if (info.rmbHeld) {
                     info.rmbHeld = false;
@@ -9185,6 +9419,7 @@
             };
             el.zoneRightLook.addEventListener('pointerup', finishLook);
             el.zoneRightLook.addEventListener('pointercancel', finishLook);
+            el.zoneRightLook.addEventListener('lostpointercapture', finishLook);
 
             function updateStickFromPointer(info, clientX, clientY) {
                 const dx = clientX - info.centerX;
@@ -9268,13 +9503,21 @@
             }
 
             function updateDpadFromPointer(info, clientX, clientY) {
-                const rect = info.node.getBoundingClientRect();
-                const cx = rect.left + rect.width / 2;
-                const cy = rect.top + rect.height / 2;
+                let cx = info.centerX;
+                let cy = info.centerY;
+                let radius = info.radius;
+                if (typeof cx !== 'number' || typeof cy !== 'number' || !radius) {
+                    const rect = info.node.getBoundingClientRect();
+                    cx = rect.left + rect.width / 2;
+                    cy = rect.top + rect.height / 2;
+                    radius = Math.max(30, rect.width / 2);
+                    info.centerX = cx;
+                    info.centerY = cy;
+                    info.radius = radius;
+                }
                 const dx = clientX - cx;
                 const dy = clientY - cy;
                 const dist = Math.hypot(dx, dy);
-                const radius = Math.max(30, rect.width / 2);
 
                 const nextDirs = new Set();
                 if (dist > radius * 0.18) {
@@ -10476,6 +10719,8 @@
             const lkbdKeySpecByCode = new Map();
             const lkbdNodesByCode = new Map();
             const lkbdPointers = new Map();
+            const lkbdRmbPointers = new Set();
+            const lkbdRmbSwipePointers = new Map();
             const lkbdActiveKeys = new Set();
             const lkbdArmedMods = new Set();
             const lkbdLockedMods = new Set();
@@ -10555,6 +10800,20 @@
                 });
                 lkbdPointers.clear();
 
+                if (lkbdRmbPointers.size > 0) {
+                    lkbdRmbPointers.forEach((pid) => {
+                        releaseVirtualMouse('right', `lkbd:rmb:${pid}`);
+                    });
+                    lkbdRmbPointers.clear();
+                }
+                if (el.btnLkbdRmb) el.btnLkbdRmb.classList.remove('pressed', 'active');
+
+                if (lkbdRmbSwipePointers.size > 0) {
+                    lkbdRmbSwipePointers.forEach(() => endRmbSwipeDrag());
+                    lkbdRmbSwipePointers.clear();
+                }
+                if (el.btnLkbdRmbSwipe) el.btnLkbdRmbSwipe.classList.remove('pressed', 'active');
+
                 if (notifyServer && state.sessionActive) {
                     lkbdActiveKeys.forEach((code) => {
                         const spec = lkbdKeySpecByCode.get(code);
@@ -10633,7 +10892,7 @@
                             if (spec.isFn) {
                                 lkbdFn = !lkbdFn;
                                 updateLaptopKbdLegends();
-                                if (navigator.vibrate) navigator.vibrate(10);
+                                triggerLightHaptic(8);
                                 return;
                             }
 
@@ -10660,12 +10919,12 @@
                                     updateLaptopKbdLegends();
                                     return;
                                 }
+                                sendControl({ type: 'key_down', key: spec.key, code: spec.code });
                                 lkbdActiveKeys.add(spec.code);
                                 btn.classList.add('pressed');
-                                sendControl({ type: 'key_down', key: spec.key, code: spec.code });
                                 lkbdPointers.set(e.pointerId, { spec, node: btn, usedAsChord: false });
                                 updateLaptopKbdLegends();
-                                if (navigator.vibrate) navigator.vibrate(10);
+                                triggerLightHaptic(8);
                                 return;
                             }
 
@@ -10677,10 +10936,10 @@
                             });
 
                             const resolved = _resolveLaptopKeyEvent(spec);
+                            sendControl({ type: 'key_down', key: resolved.key, code: resolved.code });
                             lkbdActiveKeys.add(resolved.code);
                             btn.classList.add('pressed');
-                            sendControl({ type: 'key_down', key: resolved.key, code: resolved.code });
-                            if (navigator.vibrate) navigator.vibrate(8);
+                            triggerLightHaptic(6);
 
                             const info = { spec, resolved, node: btn, repeatDelayTimer: null, repeatInterval: null };
                             if (spec.repeat) {
@@ -10704,7 +10963,7 @@
                             btn.classList.remove('pressed');
 
                             if (info.spec.isMod) {
-                                if (info.usedAsChord || e.type === 'pointercancel') {
+                                if (info.usedAsChord || e.type === 'pointercancel' || e.type === 'lostpointercapture') {
                                     lkbdActiveKeys.delete(info.spec.code);
                                     sendControl({ type: 'key_up', key: info.spec.key, code: info.spec.code });
                                 } else {
@@ -10738,6 +10997,7 @@
 
                         btn.addEventListener('pointerup', finishLaptopKey);
                         btn.addEventListener('pointercancel', finishLaptopKey);
+                        btn.addEventListener('lostpointercapture', finishLaptopKey);
 
                         rowEl.appendChild(btn);
                         lkbdNodesByCode.set(spec.code, btn);
@@ -10747,23 +11007,31 @@
                 });
 
                 document.querySelectorAll('.lkbd-nav-key').forEach((navBtn) => {
+                    navBtn.addEventListener('contextmenu', (e) => e.preventDefault());
                     navBtn.addEventListener('pointerdown', (e) => {
                         if (!state.sessionActive) return;
                         e.preventDefault();
+                        e.stopPropagation();
                         const k = navBtn.dataset.navKey;
                         const c = navBtn.dataset.navCode;
                         if (!k || !c) return;
+                        sendControl({ type: 'key_down', key: k, code: c });
                         lkbdPointers.forEach((pInfo) => {
                             if (pInfo.spec && pInfo.spec.isMod) pInfo.usedAsChord = true;
                         });
                         navBtn.classList.add('active');
-                        sendControl({ type: 'key_down', key: k, code: c });
+                        try { navBtn.setPointerCapture(e.pointerId); } catch (_err) {}
+                        triggerLightHaptic(6);
                     });
                     const finishNav = (e) => {
-                        e.preventDefault();
+                        if (e.type !== 'lostpointercapture') {
+                            e.preventDefault();
+                        }
+                        if (!navBtn.classList.contains('active')) return;
                         const k = navBtn.dataset.navKey;
                         const c = navBtn.dataset.navCode;
                         navBtn.classList.remove('active');
+                        try { navBtn.releasePointerCapture(e.pointerId); } catch (_err) {}
                         if (!k || !c || !state.sessionActive) return;
                         sendControl({ type: 'key_up', key: k, code: c });
                         if (lkbdArmedMods.size > 0) {
@@ -10778,7 +11046,103 @@
                     };
                     navBtn.addEventListener('pointerup', finishNav);
                     navBtn.addEventListener('pointercancel', finishNav);
+                    navBtn.addEventListener('lostpointercapture', finishNav);
                 });
+
+                if (el.btnLkbdRmb) {
+                    el.btnLkbdRmb.addEventListener('contextmenu', (e) => e.preventDefault());
+                    el.btnLkbdRmb.addEventListener('pointerdown', (e) => {
+                        if (!state.sessionActive) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        if (lkbdRmbPointers.has(e.pointerId)) return;
+                        lkbdRmbPointers.add(e.pointerId);
+                        acquireVirtualMouse('right', `lkbd:rmb:${e.pointerId}`);
+                        el.btnLkbdRmb.classList.add('pressed', 'active');
+                        try { el.btnLkbdRmb.setPointerCapture(e.pointerId); } catch (_err) {}
+                        triggerLightHaptic(8);
+                    });
+                    const finishLkbdRmb = (e) => {
+                        if (!lkbdRmbPointers.has(e.pointerId)) return;
+                        lkbdRmbPointers.delete(e.pointerId);
+                        if (e.type !== 'lostpointercapture') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                        }
+                        try { el.btnLkbdRmb.releasePointerCapture(e.pointerId); } catch (_err) {}
+                        if (lkbdRmbPointers.size === 0) {
+                            el.btnLkbdRmb.classList.remove('pressed', 'active');
+                        }
+                        releaseVirtualMouse('right', `lkbd:rmb:${e.pointerId}`);
+                    };
+                    el.btnLkbdRmb.addEventListener('pointerup', finishLkbdRmb);
+                    el.btnLkbdRmb.addEventListener('pointercancel', finishLkbdRmb);
+                    el.btnLkbdRmb.addEventListener('lostpointercapture', finishLkbdRmb);
+                }
+
+                if (el.btnLkbdRmbSwipe) {
+                    el.btnLkbdRmbSwipe.addEventListener('contextmenu', (e) => e.preventDefault());
+                    el.btnLkbdRmbSwipe.addEventListener('pointerdown', (e) => {
+                        if (!state.sessionActive) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        if (lkbdRmbSwipePointers.has(e.pointerId)) return;
+                        startRmbSwipeDrag();
+                        lkbdRmbSwipePointers.set(e.pointerId, {
+                            lastX: e.clientX,
+                            lastY: e.clientY,
+                            remX: 0,
+                            remY: 0
+                        });
+                        el.btnLkbdRmbSwipe.classList.add('pressed', 'active');
+                        try { el.btnLkbdRmbSwipe.setPointerCapture(e.pointerId); } catch (_err) {}
+                        triggerLightHaptic(8);
+                    });
+                    el.btnLkbdRmbSwipe.addEventListener('pointermove', (e) => {
+                        const info = lkbdRmbSwipePointers.get(e.pointerId);
+                        if (!info) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        const sx = clamp(Number(state.activePreset === 'fps' ? state.fpsSensitivity : state.sensX) || 1.2, 0.4, 3.5);
+                        const sy = clamp(Number(state.activePreset === 'fps' ? state.fpsSensitivity : state.sensY) || 1.2, 0.4, 3.5);
+                        const events = (typeof e.getCoalescedEvents === 'function') ? e.getCoalescedEvents() : [e];
+                        const list = (events && events.length > 0) ? events : [e];
+                        for (let i = 0; i < list.length; i += 1) {
+                            const pt = list[i];
+                            info.remX += (pt.clientX - info.lastX) * sx;
+                            info.remY += (pt.clientY - info.lastY) * sy;
+                            info.lastX = pt.clientX;
+                            info.lastY = pt.clientY;
+                        }
+                        const sendDx = Math.trunc(info.remX);
+                        const sendDy = Math.trunc(info.remY);
+                        if (sendDx !== 0 || sendDy !== 0) {
+                            info.remX -= sendDx;
+                            info.remY -= sendDy;
+                            moveRmbSwipeDrag(sendDx, sendDy);
+                        }
+                    });
+                    const finishLkbdRmbSwipe = (e) => {
+                        if (!lkbdRmbSwipePointers.has(e.pointerId)) return;
+                        lkbdRmbSwipePointers.delete(e.pointerId);
+                        if (e.type !== 'lostpointercapture') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                        }
+                        try { el.btnLkbdRmbSwipe.releasePointerCapture(e.pointerId); } catch (_err) {}
+                        if (lkbdRmbSwipePointers.size === 0) {
+                            el.btnLkbdRmbSwipe.classList.remove('pressed', 'active');
+                        }
+                        endRmbSwipeDrag();
+                    };
+                    el.btnLkbdRmbSwipe.addEventListener('pointerup', finishLkbdRmbSwipe);
+                    el.btnLkbdRmbSwipe.addEventListener('pointercancel', finishLkbdRmbSwipe);
+                    el.btnLkbdRmbSwipe.addEventListener('lostpointercapture', finishLkbdRmbSwipe);
+                }
+
+                if (el.virtualLaptopKbd) {
+                    el.virtualLaptopKbd.addEventListener('contextmenu', (e) => e.preventDefault());
+                }
             }
 
             // =========================================================
@@ -10810,6 +11174,7 @@
                     if (!s) return '';
                     if (s === 'lmb' || s === 'mouse:left') return 'mouse:left';
                     if (s === 'rmb' || s === 'mouse:right') return 'mouse:right';
+                    if (s === 'rmb swipe' || s === 'rmbswipe' || s === 'rmb_swipe' || s === 'rmb-swipe' || s === 'mouse:rmb_swipe') return 'mouse:rmb_swipe';
                     if (s === 'mmb' || s === 'mouse:middle') return 'mouse:middle';
                     if (s === 'wheelup' || s === 'wheel_up' || s === 'whlup' || s === 'wheel:up') return 'wheel:up';
                     if (s === 'wheeldown' || s === 'wheel_down' || s === 'whldown' || s === 'wheel:down') return 'wheel:down';
@@ -10906,9 +11271,11 @@
                     const b = document.createElement('button');
                     b.type = 'button';
                     b.className = 'rebind-chip';
+                    if (opt.variant === 'swipe') b.classList.add('rebind-chip-swipe');
+                    else if (opt.variant === 'mouse') b.classList.add('rebind-chip-mouse');
                     b.textContent = opt.label;
                     b.addEventListener('click', () => {
-                        if (activeRebindMods.size > 0 && !opt.bind.startsWith('wheel:')) {
+                        if (activeRebindMods.size > 0 && !opt.bind.startsWith('wheel:') && opt.bind !== 'mouse:rmb_swipe') {
                             const baseTok = opt.bind.startsWith('key:') ? opt.bind.slice(4) : opt.bind;
                             const mods = Array.from(activeRebindMods).filter((m) => m !== baseTok);
                             if (mods.length > 0) {

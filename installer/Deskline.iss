@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "1.2.1"
+  #define AppVersion "2026.0.1"
 #endif
 #ifndef PayloadDir
   #define PayloadDir "..\dist\installer_payload\Deskline"

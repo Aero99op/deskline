@@ -568,7 +568,15 @@ _LAST_KEYFRAME_REQ_MONO: float = 0.0
 _INVITE_LOCK = threading.Lock()
 _LAST_TEXT_FOCUS_KEY: Tuple[bool, str, bool] = (False, "", False)
 _CLICK_TEXT_PROBE_TASK: Optional[asyncio.Task] = None
+_LAST_CLICK_TEXT_PROBE_TS: float = 0.0
 _LAST_INPUT_ACTIVITY_TS: float = time.monotonic()
+
+_FAST_INLINE_INPUT_EVENTS = frozenset({
+    "key_down", "key_up", "mouse_down", "mouse_up",
+    "mouse_move", "mouse_move_rel",
+    "rmb_drag_start", "rmb_drag_move", "rmb_drag_end",
+    "mouse_scroll", "combo_down", "combo_up", "release_all",
+})
 
 
 def _refresh_invite_expiry_locked() -> None:
@@ -5169,7 +5177,7 @@ async def create_webrtc_peer_connection(
                             ev_type == "mouse_up"
                             and str(data.get("button", "left") or "left").lower() in ("left", "lmb", "primary", "0")
                         ):
-                            _schedule_click_text_probe(loop)
+                            _schedule_click_text_probe(loop, explicit_tap=(ev_type == "touch_tap"))
             except Exception as e:
                 logger.debug(f"WebRTC DataChannel dispatch error: {e}")
 
@@ -5993,12 +6001,17 @@ async def handle_ws(request: web.Request) -> web.WebSocketResponse:
                 else:
                     if session_input_locked[0]:
                         continue
-                    await loop.run_in_executor(None, execute_client_event, data, monitor["width"], monitor["height"], tracker)
+                    if ev_type in _FAST_INLINE_INPUT_EVENTS and not (
+                        ev_type in ("mouse_down", "mouse_up") and data.get("x") is not None
+                    ):
+                        execute_client_event(data, monitor["width"], monitor["height"], tracker=tracker)
+                    else:
+                        await loop.run_in_executor(None, execute_client_event, data, monitor["width"], monitor["height"], tracker)
                     if ev_type == "touch_tap" or (
                         ev_type == "mouse_up"
                         and str(data.get("button", "left") or "left").lower() in ("left", "lmb", "primary", "0")
                     ):
-                        _schedule_click_text_probe(loop)
+                        _schedule_click_text_probe(loop, explicit_tap=(ev_type == "touch_tap"))
 
             elif msg.type == WSMsgType.BINARY and len(msg.data) >= 4:
                 ack_seq = int.from_bytes(msg.data[:4], "little")
@@ -6781,11 +6794,17 @@ async def _check_and_broadcast_text_input(triggered_by_click: bool = False) -> N
         })
 
 
-def _schedule_click_text_probe(loop: asyncio.AbstractEventLoop) -> None:
+def _schedule_click_text_probe(loop: asyncio.AbstractEventLoop, explicit_tap: bool = False) -> None:
     """Schedule a debounced 75ms post-click probe to detect newly opened/clicked text fields."""
-    global _CLICK_TEXT_PROBE_TASK
+    global _CLICK_TEXT_PROBE_TASK, _LAST_CLICK_TEXT_PROBE_TS
     if HOST_OS != "win32":
         return
+    if not explicit_tap and str(SERVER_STATE.get("foreground_category", "desktop") or "desktop").lower() != "desktop":
+        return
+    now_mono = time.monotonic()
+    if (now_mono - _LAST_CLICK_TEXT_PROBE_TS) < 0.45:
+        return
+    _LAST_CLICK_TEXT_PROBE_TS = now_mono
 
     async def _probe_after_click() -> None:
         try:

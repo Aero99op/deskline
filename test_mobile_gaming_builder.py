@@ -31,8 +31,10 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import re
 import socket
+import tempfile
 import time
 from typing import Any, Dict, List, Optional
 
@@ -994,6 +996,180 @@ async def run_mobile_builder_e2e() -> Dict[str, Any]:
                 assert whl_exists is False, "Inline ✕ badge did not delete custom key control"
                 await page.click("#btn-keymapper-save-top")
                 await page.wait_for_function("() => !document.getElementById('game-overlay').classList.contains('editing')")
+
+                # --------------------------------------------------------------
+                # 7) Decluttered HUD Ordering, Compact Keymapper Chrome,
+                #    Separate RMB vs RMB Swipe (Keymapper & Laptop 1:1 Kbd)
+                # --------------------------------------------------------------
+                print("--- [E2E 7] Clean HUD Ordering, Compact Keymapper Chrome, & Separate RMB vs RMB Swipe ---")
+                await page.click("#hud-collapsed-pill")
+                await page.wait_for_selector("#hud-main-pill:not(.hidden)", timeout=5000)
+
+                hud_order = await page.evaluate("""
+                () => {
+                    const pill = document.getElementById('hud-main-pill');
+                    const ids = Array.from(pill.querySelectorAll('[id]')).map((el) => el.id);
+                    return {
+                        editIdx: ids.indexOf('btn-edit-layout'),
+                        kbdIdx: ids.indexOf('btn-soft-keyboard'),
+                        lkpIdx: ids.indexOf('btn-hud-laptop-kbd'),
+                        muteIdx: ids.indexOf('btn-audio-mute'),
+                        discIdx: ids.indexOf('btn-disconnect'),
+                        codecIdx: ids.indexOf('stat-codec'),
+                        encIdx: ids.indexOf('stat-encode-ms'),
+                        dropsIdx: ids.indexOf('stat-drops'),
+                        diagMuted: document.getElementById('stat-codec').classList.contains('diag')
+                    };
+                }
+                """)
+                assert hud_order["diagMuted"] is True, f"Secondary telemetry chips missing diag muted class: {hud_order}"
+                assert hud_order["editIdx"] >= 0 and hud_order["discIdx"] >= 0 and hud_order["codecIdx"] >= 0
+                assert hud_order["editIdx"] < hud_order["codecIdx"] and hud_order["discIdx"] < hud_order["encIdx"], (
+                    f"Primary HUD controls must appear before diagnostic telemetry chips: {hud_order}"
+                )
+                shot_dir = os.environ.get("DESKLINE_TEST_SCREENSHOT_DIR") or tempfile.gettempdir()
+                await page.screenshot(path=os.path.join(shot_dir, "mobile_hud_clean_844.png"))
+
+                # Open Keymapper and verify compact heights on 844x390 landscape
+                await page.click("#btn-edit-layout")
+                await page.wait_for_function(
+                    "() => document.getElementById('customizer-toolbar').classList.contains('open') && document.getElementById('keymapper-banner').classList.contains('open')",
+                    timeout=5000,
+                )
+                km_rects = await page.evaluate("""
+                () => {
+                    const tb = document.getElementById('customizer-toolbar').getBoundingClientRect();
+                    const bn = document.getElementById('keymapper-banner').getBoundingClientRect();
+                    return { tbH: tb.height, bnH: bn.height, tbTop: tb.top, bnBottom: bn.bottom };
+                }
+                """)
+                assert km_rects["tbH"] <= 52, f"Keymapper toolbar too tall (>52px): {km_rects}"
+                assert km_rects["bnH"] <= 36, f"Keymapper banner too tall (>36px): {km_rects}"
+                assert km_rects["tbTop"] > km_rects["bnBottom"] + 180, f"Center viewport cramped by keymapper UI: {km_rects}"
+
+                # Place separate RMB Swipe button (74%, 42%)
+                await page.evaluate("""
+                () => {
+                    const ov = document.getElementById('game-overlay');
+                    const r = ov.getBoundingClientRect();
+                    ov.dispatchEvent(new PointerEvent('pointerdown', {
+                        bubbles: true, cancelable: true, pointerId: 301, pointerType: 'touch',
+                        clientX: r.left + r.width * 0.74, clientY: r.top + r.height * 0.42
+                    }));
+                }
+                """)
+                await page.wait_for_function("() => document.getElementById('rebind-modal').classList.contains('open')", timeout=5000)
+                await page.locator("#rebind-quick-grid .rebind-chip", has_text="RMB Swipe").first.click()
+                await page.wait_for_function("() => !document.getElementById('rebind-modal').classList.contains('open')")
+                rmb_swipe_id = await page.evaluate("() => document.querySelector('#game-controls-layer .vbtn.selected')?.dataset?.ctrlId || ''")
+                assert rmb_swipe_id, "RMB Swipe custom button not created"
+                rmb_swipe_meta = await page.evaluate(
+                    "(cid) => { const n = document.querySelector(`[data-ctrl-id=\"${cid}\"]`); return n ? { hasCls: n.classList.contains('rmb-swipe-pad'), sub: n.querySelector('.vbtn-key')?.textContent?.trim() } : null; }",
+                    rmb_swipe_id,
+                )
+                assert rmb_swipe_meta and rmb_swipe_meta["hasCls"] and "RMB⇄" in rmb_swipe_meta["sub"], (
+                    f"RMB Swipe button styling/sub-label wrong: {rmb_swipe_meta}"
+                )
+
+                # Place separate plain RMB button (85%, 42%)
+                await page.evaluate("""
+                () => {
+                    const ov = document.getElementById('game-overlay');
+                    const r = ov.getBoundingClientRect();
+                    ov.dispatchEvent(new PointerEvent('pointerdown', {
+                        bubbles: true, cancelable: true, pointerId: 302, pointerType: 'touch',
+                        clientX: r.left + r.width * 0.85, clientY: r.top + r.height * 0.42
+                    }));
+                }
+                """)
+                await page.wait_for_function("() => document.getElementById('rebind-modal').classList.contains('open')", timeout=5000)
+                await page.locator("#rebind-quick-grid .rebind-chip", has_text=re.compile(r"^RMB$")).first.click()
+                await page.wait_for_function("() => !document.getElementById('rebind-modal').classList.contains('open')")
+                rmb_plain_id = await page.evaluate("() => document.querySelector('#game-controls-layer .vbtn.selected')?.dataset?.ctrlId || ''")
+                assert rmb_plain_id and rmb_plain_id != rmb_swipe_id, "Plain RMB custom button not created separately"
+
+                await page.screenshot(path=os.path.join(shot_dir, "mobile_keymapper_compact_844.png"))
+
+                # Exit Keymapper and verify plain RMB vs RMB Swipe packets + pointercancel/lostpointercapture safety
+                await page.click("#btn-keymapper-save-top")
+                await page.wait_for_function("() => !document.getElementById('game-overlay').classList.contains('editing')")
+                await page.evaluate("""
+                ([rmbId, swipeId]) => {
+                    const rmbEl = document.querySelector(`[data-ctrl-id="${rmbId}"]`);
+                    const swipeEl = document.querySelector(`[data-ctrl-id="${swipeId}"]`);
+                    if (!rmbEl || !swipeEl) throw new Error('Custom RMB / RMB Swipe elements missing');
+
+                    window.__sentPackets = [];
+                    const rr = rmbEl.getBoundingClientRect();
+                    rmbEl.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 310, pointerType: 'touch', clientX: rr.left + rr.width/2, clientY: rr.top + rr.height/2 }));
+                    rmbEl.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 310, pointerType: 'touch', clientX: rr.left + rr.width/2, clientY: rr.top + rr.height/2 }));
+                    window.__plainRmbPkts = window.__sentPackets.slice();
+
+                    window.__sentPackets = [];
+                    const sr = swipeEl.getBoundingClientRect();
+                    const cx = sr.left + sr.width / 2;
+                    const cy = sr.top + sr.height / 2;
+                    swipeEl.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 311, pointerType: 'touch', clientX: cx, clientY: cy }));
+                    swipeEl.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, cancelable: true, pointerId: 311, pointerType: 'touch', clientX: cx + 22, clientY: cy - 12 }));
+                    swipeEl.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 311, pointerType: 'touch', clientX: cx + 22, clientY: cy - 12 }));
+                    window.__swipeUpPkts = window.__sentPackets.slice();
+
+                    window.__sentPackets = [];
+                    swipeEl.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 312, pointerType: 'touch', clientX: cx, clientY: cy }));
+                    swipeEl.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, cancelable: true, pointerId: 312, pointerType: 'touch' }));
+                    window.__swipeCancelPkts = window.__sentPackets.slice();
+
+                    window.__sentPackets = [];
+                    swipeEl.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 313, pointerType: 'touch', clientX: cx, clientY: cy }));
+                    swipeEl.dispatchEvent(new PointerEvent('lostpointercapture', { bubbles: false, cancelable: false, pointerId: 313, pointerType: 'touch' }));
+                    window.__swipeLostPkts = window.__sentPackets.slice();
+                }
+                """, [rmb_plain_id, rmb_swipe_id])
+                await page.wait_for_timeout(60)
+                km_rmb_res = await page.evaluate("() => ({ plain: window.__plainRmbPkts, swipe: window.__swipeUpPkts, cancel: window.__swipeCancelPkts, lost: window.__swipeLostPkts })")
+                assert any(p.get("type") == "mouse_down" and p.get("button") == "right" for p in km_rmb_res["plain"]), f"Plain RMB missing mouse_down(right): {km_rmb_res['plain']}"
+                assert any(p.get("type") == "mouse_up" and p.get("button") == "right" for p in km_rmb_res["plain"]), f"Plain RMB missing mouse_up(right): {km_rmb_res['plain']}"
+                assert not any(p.get("type") == "rmb_drag_start" for p in km_rmb_res["plain"]), f"Plain RMB must not emit rmb_drag_start: {km_rmb_res['plain']}"
+                assert any(p.get("type") == "rmb_drag_start" for p in km_rmb_res["swipe"]), f"RMB Swipe missing rmb_drag_start: {km_rmb_res['swipe']}"
+                assert any(p.get("type") == "rmb_drag_move" and p.get("dx", 0) > 0 and p.get("dy", 0) < 0 for p in km_rmb_res["swipe"]), f"RMB Swipe missing rmb_drag_move: {km_rmb_res['swipe']}"
+                assert any(p.get("type") == "rmb_drag_end" for p in km_rmb_res["swipe"]), f"RMB Swipe missing rmb_drag_end: {km_rmb_res['swipe']}"
+                assert any(p.get("type") == "rmb_drag_end" for p in km_rmb_res["cancel"]), f"RMB Swipe pointercancel leaked RMB: {km_rmb_res['cancel']}"
+                assert any(p.get("type") == "rmb_drag_end" for p in km_rmb_res["lost"]), f"RMB Swipe lostpointercapture leaked RMB: {km_rmb_res['lost']}"
+
+                # Open 1:1 Virtual Laptop Keyboard and verify separate RMB vs RMB Swipe buttons
+                await page.click("#btn-hud-laptop-kbd")
+                await page.wait_for_function("() => document.getElementById('virtual-laptop-kbd').classList.contains('open')", timeout=5000)
+                await page.wait_for_selector("#btn-lkbd-rmb", state="visible", timeout=5000)
+                await page.wait_for_selector("#btn-lkbd-rmb-swipe", state="visible", timeout=5000)
+                await page.evaluate("""
+                () => {
+                    const bRmb = document.getElementById('btn-lkbd-rmb');
+                    const bSwipe = document.getElementById('btn-lkbd-rmb-swipe');
+
+                    window.__sentPackets = [];
+                    const rr = bRmb.getBoundingClientRect();
+                    bRmb.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 320, pointerType: 'touch', clientX: rr.left + rr.width/2, clientY: rr.top + rr.height/2 }));
+                    bRmb.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 320, pointerType: 'touch', clientX: rr.left + rr.width/2, clientY: rr.top + rr.height/2 }));
+                    window.__lkbdRmbPkts = window.__sentPackets.slice();
+
+                    window.__sentPackets = [];
+                    const sr = bSwipe.getBoundingClientRect();
+                    const cx = sr.left + sr.width / 2;
+                    const cy = sr.top + sr.height / 2;
+                    bSwipe.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 321, pointerType: 'touch', clientX: cx, clientY: cy }));
+                    bSwipe.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, cancelable: true, pointerId: 321, pointerType: 'touch', clientX: cx + 18, clientY: cy - 10 }));
+                    bSwipe.dispatchEvent(new PointerEvent('lostpointercapture', { bubbles: false, cancelable: false, pointerId: 321, pointerType: 'touch' }));
+                    window.__lkbdSwipePkts = window.__sentPackets.slice();
+                }
+                """)
+                await page.wait_for_timeout(60)
+                lkbd_res = await page.evaluate("() => ({ rmb: window.__lkbdRmbPkts, swipe: window.__lkbdSwipePkts })")
+                assert any(p.get("type") == "mouse_down" and p.get("button") == "right" for p in lkbd_res["rmb"]), f"Laptop kbd RMB missing mouse_down(right): {lkbd_res['rmb']}"
+                assert any(p.get("type") == "mouse_up" and p.get("button") == "right" for p in lkbd_res["rmb"]), f"Laptop kbd RMB missing mouse_up(right): {lkbd_res['rmb']}"
+                assert any(p.get("type") == "rmb_drag_start" for p in lkbd_res["swipe"]), f"Laptop kbd RMB Swipe missing rmb_drag_start: {lkbd_res['swipe']}"
+                assert any(p.get("type") == "rmb_drag_move" and p.get("dx", 0) > 0 for p in lkbd_res["swipe"]), f"Laptop kbd RMB Swipe missing rmb_drag_move: {lkbd_res['swipe']}"
+                assert any(p.get("type") == "rmb_drag_end" for p in lkbd_res["swipe"]), f"Laptop kbd RMB Swipe missing rmb_drag_end: {lkbd_res['swipe']}"
+                await page.click("#btn-lkbd-close")
 
                 # Verify 0px horizontal overflow & 0 console/page errors
                 overflow_final = await page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")

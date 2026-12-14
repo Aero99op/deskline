@@ -4,9 +4,16 @@ Enterprise-grade, ultra-low-latency remote desktop, system audio streaming, and 
 
 ## Download (Windows x64 — Zero Setup / No Commands Required)
 
-- **Windows Installer (Recommended):** [`Deskline-Setup.exe` (105.39 MB)](https://github.com/Aero99op/deskline/releases/latest/download/Deskline-Setup.exe) — Double-click to install with zero Python, runtime downloads, or terminal commands required. Creates Desktop & Start Menu shortcuts and launches Deskline automatically.
-- **Release Page & Checksums:** [Deskline v1.2.1 Release](https://github.com/Aero99op/deskline/releases/tag/v1.2.1)
-- **SHA-256 (`Deskline-Setup.exe`):** `99E69FDCD9A9128EC99AA5C3C8223B6FA392C44CDAA50CB488B2E46904CFFCFA`
+- **Windows Installer (Recommended):** [`Deskline-Setup.exe` (105.37 MB)](https://github.com/Aero99op/deskline/releases/latest/download/Deskline-Setup.exe) — Double-click to install with zero Python, runtime downloads, or terminal commands required. Creates Desktop & Start Menu shortcuts and launches Deskline automatically.
+- **Release Page & Checksums:** [Deskline v2026.0.1 Release](https://github.com/Aero99op/deskline/releases/tag/v2026.0.1)
+- **SHA-256 (`Deskline-Setup.exe`):** `31F83DCA75D70C15E1F80FEB8ECA222966BB80E0428C9CC25CE3EE512B738FD2`
+
+## What's New in v2026.0.1
+
+- **Separate `RMB` vs `RMB Swipe` Controls:** Added distinct `RMB` (`mouse:right`) and `RMB Swipe` (`mouse:rmb_swipe`, emits `rmb_drag_start` / `rmb_drag_move` / `rmb_drag_end`) controls across both the BlueStacks Keymapper picker and the 1:1 Virtual Laptop Keyboard (`#btn-lkbd-rmb`, `#btn-lkbd-rmb-swipe`), with ref-counted right-mouse protection and guaranteed `pointercancel` / `lostpointercapture` release.
+- **Decluttered Session HUD & Options Sheet:** Reordered `#hud-main-pill` with primary actions on the left and subdued diagnostic chips on the right, added `.sheet-sec-label` dividers inside `#session-menu-sheet`, and moved in-session toasts into a single compact centered bottom pill.
+- **Compact Mobile Keymapper UI:** Collapsed `#customizer-toolbar` into a single slim scrollable pill bar (`max-height: 44px`), slimmed `#keymapper-banner`, and tightened `#rebind-modal` for landscape mobile viewports (`844x390`).
+- **Faster Touch & Button Responsiveness:** Dispatched wire packets before `setPointerCapture` / DOM updates, added `+8px` play-mode touch hit-slop, cached D-Pad bounds, adopted `getCoalescedEvents()` delta batching, throttled async haptics, enabled inline asyncio WS `SendInput` dispatch, and throttled UIA text probing outside desktop mode.
 
 ## What's New in v1.2.1
 

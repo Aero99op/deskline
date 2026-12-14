@@ -3860,11 +3860,20 @@
     <div class="modal-backdrop" id="clipboard-modal" role="dialog" aria-modal="true" aria-labelledby="clip-modal-title">
         <div class="modal-box">
             <div class="modal-head">
-                <h3 class="modal-title" id="clip-modal-title">Sync Clipboard to Host</h3>
+                <h3 class="modal-title" id="clip-modal-title">Two-Way Clipboard Sync</h3>
                 <button type="button" class="btn-ghost-sm" id="btn-close-clip-modal">Close</button>
             </div>
-            <textarea id="clipboard-textarea" class="modal-textarea" placeholder="Paste or type text to send to the remote PC clipboard..."></textarea>
-            <div style="display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+                <span class="card-caption" id="clip-sync-status" style="margin:0;">Ready — Ctrl+C on remote PC syncs automatically</span>
+                <label class="customizer-field" for="toggle-auto-clipboard" style="cursor:pointer;">
+                    <input type="checkbox" id="toggle-auto-clipboard" checked>
+                    Auto-Sync
+                </label>
+            </div>
+            <textarea id="clipboard-textarea" class="modal-textarea" placeholder="Remote desktop clipboard appears here, or paste text to send to the remote PC..."></textarea>
+            <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
+                <button type="button" class="btn-ghost-sm" id="btn-pull-remote-clip">Pull from Remote PC</button>
+                <button type="button" class="btn-ghost-sm" id="btn-copy-local-clip">Copy to My Device</button>
                 <button type="button" class="btn-ghost-sm" id="btn-paste-local-clip">Paste Device Clipboard</button>
                 <button type="button" class="btn-primary-crimson" id="btn-send-clip" style="min-height:40px; padding:0 18px;">Send Clipboard</button>
             </div>
@@ -4440,6 +4449,9 @@
                 inputPrivilege: 'STANDARD',
                 inputBlocked: false,
                 lastBlockedToastAt: 0,
+                remoteClipboardText: '',
+                autoClipboardSync: localStorage.getItem('deskline_auto_clipboard') !== '0',
+                clipPullTimer: null,
 
                 // Audio Streaming State
                 audioMuted: localStorage.getItem('opendesk_audio_muted') === '1',
@@ -4701,6 +4713,10 @@
                 btnCloseQrModal: document.getElementById('btn-close-qr-modal'),
                 clipboardModal: document.getElementById('clipboard-modal'),
                 clipboardTextarea: document.getElementById('clipboard-textarea'),
+                clipSyncStatus: document.getElementById('clip-sync-status'),
+                toggleAutoClipboard: document.getElementById('toggle-auto-clipboard'),
+                btnPullRemoteClip: document.getElementById('btn-pull-remote-clip'),
+                btnCopyLocalClip: document.getElementById('btn-copy-local-clip'),
                 btnCloseClipModal: document.getElementById('btn-close-clip-modal'),
                 btnPasteLocalClip: document.getElementById('btn-paste-local-clip'),
                 btnSendClip: document.getElementById('btn-send-clip'),
@@ -4811,25 +4827,82 @@
                 }, effectiveMs);
             }
 
-            async function copyText(text, successMsg) {
-                if (!text) return;
-                try {
-                    if (navigator.clipboard && navigator.clipboard.writeText) {
+            async function writeLocalClipboardSilent(text) {
+                if (!text) return false;
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    try {
                         await navigator.clipboard.writeText(text);
-                    } else {
-                        const tmp = document.createElement('textarea');
-                        tmp.value = text;
-                        tmp.style.position = 'fixed';
-                        tmp.style.opacity = '0';
-                        document.body.appendChild(tmp);
-                        tmp.focus();
-                        tmp.select();
-                        document.execCommand('copy');
-                        tmp.remove();
+                        return true;
+                    } catch (_err) {}
+                }
+                try {
+                    const prevFocus = document.activeElement;
+                    const tmp = document.createElement('textarea');
+                    tmp.value = text;
+                    tmp.style.position = 'fixed';
+                    tmp.style.left = '-9999px';
+                    tmp.style.top = '0';
+                    tmp.style.opacity = '0';
+                    document.body.appendChild(tmp);
+                    tmp.focus({ preventScroll: true });
+                    tmp.select();
+                    const ok = Boolean(document.execCommand && document.execCommand('copy'));
+                    tmp.remove();
+                    if (prevFocus && typeof prevFocus.focus === 'function') {
+                        try { prevFocus.focus({ preventScroll: true }); } catch (_e2) {}
                     }
+                    return ok;
+                } catch (_err2) {
+                    return false;
+                }
+            }
+
+            async function copyText(text, successMsg) {
+                if (!text) return false;
+                const ok = await writeLocalClipboardSilent(text);
+                if (ok) {
                     showToast(successMsg || 'Copied to clipboard', 'success');
-                } catch (_err) {
+                } else {
                     showToast('Clipboard copy blocked by browser', 'error');
+                }
+                return ok;
+            }
+
+            async function handleRemoteClipboardUpdate(msg) {
+                const text = String((msg && msg.text) || '');
+                const requested = Boolean(msg && msg.requested);
+                const prevRemote = state.remoteClipboardText || '';
+                state.remoteClipboardText = text;
+                if (!text) {
+                    if (requested) {
+                        if (el.clipSyncStatus) el.clipSyncStatus.textContent = 'Remote PC clipboard has no text';
+                        showToast('Remote desktop clipboard has no text', 'info', 2200);
+                    }
+                    return;
+                }
+                if (!requested && !state.autoClipboardSync) {
+                    if (el.clipSyncStatus) {
+                        el.clipSyncStatus.textContent = `Remote clipboard updated (${text.length} chars) — Auto-Sync OFF`;
+                    }
+                    return;
+                }
+                if (
+                    el.clipboardTextarea
+                    && (requested || !el.clipboardModal.classList.contains('open') || !el.clipboardTextarea.value || el.clipboardTextarea.value === prevRemote)
+                ) {
+                    el.clipboardTextarea.value = text;
+                }
+                const copied = await writeLocalClipboardSilent(text);
+                if (copied) {
+                    if (el.clipSyncStatus) {
+                        el.clipSyncStatus.textContent = `Synced ${text.length} chars to your clipboard — ready to Paste`;
+                    }
+                    showToast(`Copied ${text.length} chars from remote PC`, 'success', 2200);
+                } else {
+                    if (el.clipSyncStatus) {
+                        el.clipSyncStatus.textContent = `Received ${text.length} chars — tap "Copy to My Device"`;
+                    }
+                    showToast('Remote text ready — open Clipboard to copy', 'info', 2600);
                 }
             }
 
@@ -6567,6 +6640,8 @@
                     showToast(`Session ended: ${endReason}`, 'error', 3600);
                 } else if (msg.type === 'text_input_focus') {
                     handleTextInputFocus(msg);
+                } else if (msg.type === 'clipboard_update') {
+                    handleRemoteClipboardUpdate(msg);
                 } else if (msg.type === 'input_blocked') {
                     const now = performance.now();
                     if (now - state.lastBlockedToastAt > 7500) {
@@ -10301,6 +10376,14 @@
                     clientPressedKeys.add(e.key);
                 }
                 sendControl({ type: 'key_down', key: e.key, code: e.code });
+                if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'c' || e.key === 'C' || e.key === 'x' || e.key === 'X') && state.autoClipboardSync && !e.repeat) {
+                    clearTimeout(state.clipPullTimer);
+                    state.clipPullTimer = setTimeout(() => {
+                        if (state.sessionActive) {
+                            sendControl({ type: 'clipboard_get' });
+                        }
+                    }, 180);
+                }
             });
 
             window.addEventListener('keyup', (e) => {
@@ -12548,9 +12631,29 @@
                 }
             });
 
-            // Clipboard Modal
+            // Clipboard Modal (Two-Way Sync)
+            if (el.toggleAutoClipboard) {
+                el.toggleAutoClipboard.checked = Boolean(state.autoClipboardSync);
+                el.toggleAutoClipboard.addEventListener('change', () => {
+                    state.autoClipboardSync = Boolean(el.toggleAutoClipboard.checked);
+                    try {
+                        localStorage.setItem('deskline_auto_clipboard', state.autoClipboardSync ? '1' : '0');
+                    } catch (_err) {}
+                    if (el.clipSyncStatus) {
+                        el.clipSyncStatus.textContent = state.autoClipboardSync
+                            ? 'Auto-Sync ON — Ctrl+C on remote PC syncs automatically'
+                            : 'Auto-Sync OFF — use Pull from Remote PC anytime';
+                    }
+                });
+            }
+
             el.btnClipboard.addEventListener('click', () => {
+                if (el.toggleAutoClipboard) el.toggleAutoClipboard.checked = Boolean(state.autoClipboardSync);
                 el.clipboardModal.classList.add('open');
+                if (state.sessionActive && (!el.clipboardTextarea.value || el.clipboardTextarea.value === state.remoteClipboardText)) {
+                    if (el.clipSyncStatus) el.clipSyncStatus.textContent = 'Fetching remote PC clipboard...';
+                    sendControl({ type: 'clipboard_get' });
+                }
                 setTimeout(() => el.clipboardTextarea.focus(), 50);
             });
 
@@ -12561,6 +12664,31 @@
             el.clipboardModal.addEventListener('click', (e) => {
                 if (e.target === el.clipboardModal) el.clipboardModal.classList.remove('open');
             });
+
+            if (el.btnPullRemoteClip) {
+                el.btnPullRemoteClip.addEventListener('click', () => {
+                    if (!state.sessionActive) {
+                        showToast('Connect to a remote PC first', 'error');
+                        return;
+                    }
+                    if (el.clipSyncStatus) el.clipSyncStatus.textContent = 'Fetching remote PC clipboard...';
+                    sendControl({ type: 'clipboard_get' });
+                });
+            }
+
+            if (el.btnCopyLocalClip) {
+                el.btnCopyLocalClip.addEventListener('click', async () => {
+                    const txt = (el.clipboardTextarea && el.clipboardTextarea.value) || state.remoteClipboardText || '';
+                    if (!txt) {
+                        showToast('No remote text available — click Pull from Remote PC first', 'info');
+                        return;
+                    }
+                    const ok = await copyText(txt, `Copied ${txt.length} chars to your clipboard`);
+                    if (ok && el.clipSyncStatus) {
+                        el.clipSyncStatus.textContent = `Copied ${txt.length} chars to your clipboard — ready to Paste`;
+                    }
+                });
+            }
 
             el.btnPasteLocalClip.addEventListener('click', async () => {
                 try {

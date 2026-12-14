@@ -4,9 +4,16 @@ Enterprise-grade, ultra-low-latency remote desktop, system audio streaming, and 
 
 ## Download (Windows x64 — Zero Setup / No Commands Required)
 
-- **Windows Installer (Recommended):** [`Deskline-Setup.exe` (105.37 MB)](https://github.com/Aero99op/deskline/releases/latest/download/Deskline-Setup.exe) — Double-click to install with zero Python, runtime downloads, or terminal commands required. Creates Desktop & Start Menu shortcuts and launches Deskline automatically.
-- **Release Page & Checksums:** [Deskline v2026.0.1 Release](https://github.com/Aero99op/deskline/releases/tag/v2026.0.1)
-- **SHA-256 (`Deskline-Setup.exe`):** `31F83DCA75D70C15E1F80FEB8ECA222966BB80E0428C9CC25CE3EE512B738FD2`
+- **Windows Installer (Recommended):** [`Deskline-Setup.exe` (105.39 MB)](https://github.com/Aero99op/deskline/releases/latest/download/Deskline-Setup.exe) — Double-click to install with zero Python, runtime downloads, or terminal commands required. Creates Desktop & Start Menu shortcuts and launches Deskline automatically.
+- **Release Page & Checksums:** [Deskline v2026.0.2 Release](https://github.com/Aero99op/deskline/releases/tag/v2026.0.2)
+- **SHA-256 (`Deskline-Setup.exe`):** `E764692AD502C739CD39E6ED507756C5C3D23B12D779C37F374A7E7051412CC1`
+
+## What's New in v2026.0.2
+
+- **Two-Way Clipboard Sync (Remote-to-Local & Local-to-Remote):** Copying text (`Ctrl+C` or right-click Copy) on a connected remote desktop automatically syncs straight to your laptop/device clipboard ready to paste (`Ctrl+V`).
+- **Hardened 64-Bit Win32 Clipboard Driver:** Sequence-counter change detection (`GetClipboardSequenceNumber()` zero-lock polling), Unicode/emoji preservation, 256 KB safety cap (`MAX_CLIPBOARD_CHARS`), anti-echo snapshot locking, strict authentication gating on `clipboard_get`, and View-Only write protection.
+- **Native Windows App Clipboard Menu ([`native_gui.py`](native_gui.py)):** Updated the HUD `Clipboard` button with **Copy from Remote PC (Pull)**, **Send to Remote PC (Push)**, and **Auto-Sync Remote Clipboard** toggle, plus `160ms` `Ctrl+C`/`Ctrl+X` quick-pull.
+- **Browser & Mobile Two-Way Clipboard Modal ([`web/index.html`](web/index.html)):** Added **Pull from Remote PC**, **Copy to My Device**, **Auto-Sync** toggle, live status indicator (`#clip-sync-status`), secure-context & preserved-focus HTTP fallback, and `180ms` quick-pull on copy hotkeys.
 
 ## What's New in v2026.0.1
 

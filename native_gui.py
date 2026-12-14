@@ -69,6 +69,7 @@ class GuiBridge(QObject):
     sig_session_started = pyqtSignal(str)              # remote target label
     sig_session_ended = pyqtSignal(str)                # reason
     sig_approval_requested = pyqtSignal(str, str, str)  # req_id, ip, time
+    sig_remote_clipboard = pyqtSignal(str, bool)      # text, requested
     sig_toast = pyqtSignal(str, str)                   # message, level
 
     # GUI -> Server / Input / Security / Tunnel
@@ -1569,6 +1570,9 @@ class RemoteSessionWidget(QWidget):
         key_name = self.map_qt_key_to_name(event.key(), event.text())
         if key_name:
             BRIDGE.sig_input_event.emit({"type": "key_down", "key": key_name, "code": key_name})
+        if (event.modifiers() & Qt.ControlModifier) and event.key() in (Qt.Key_C, Qt.Key_X):
+            if getattr(self.window(), "auto_clipboard_sync", True):
+                QTimer.singleShot(160, lambda: BRIDGE.sig_input_event.emit({"type": "clipboard_get"}))
 
     def keyReleaseEvent(self, event):
         if not self.is_control_enabled or event.isAutoRepeat():
@@ -1710,6 +1714,8 @@ class DesklineMainWindow(QMainWindow):
         self._syncing_quality: bool = False
         self._syncing_stream_config: bool = False
         self._syncing_invite_config: bool = False
+        self.auto_clipboard_sync: bool = True
+        self._last_remote_clipboard_text: str = ""
         self._approval_dialogs: Dict[str, QMessageBox] = {}
         self._last_rendered_lan_urls: Optional[List[str]] = None
         self._last_sec_sig: Optional[tuple] = None
@@ -3084,9 +3090,9 @@ class DesklineMainWindow(QMainWindow):
 
         self.btn_clipboard_sync = QPushButton("Clipboard")
         self.btn_clipboard_sync.setObjectName("hudBtn")
-        self.btn_clipboard_sync.setToolTip("Push local clipboard text to remote host")
+        self.btn_clipboard_sync.setToolTip("Two-way clipboard sync (Copy from / Push to remote PC)")
         self.btn_clipboard_sync.setCursor(QCursor(Qt.PointingHandCursor))
-        self.btn_clipboard_sync.clicked.connect(self.push_clipboard_sync)
+        self.btn_clipboard_sync.clicked.connect(self.show_clipboard_menu)
         hc.addWidget(self.btn_clipboard_sync)
 
         self.btn_special_keys = QPushButton("OS Keys")
@@ -3171,7 +3177,23 @@ class DesklineMainWindow(QMainWindow):
         BRIDGE.sig_session_started.connect(self.on_session_started)
         BRIDGE.sig_session_ended.connect(self.on_session_ended)
         BRIDGE.sig_approval_requested.connect(self.on_approval_requested)
+        BRIDGE.sig_remote_clipboard.connect(self.on_remote_clipboard)
         BRIDGE.sig_toast.connect(self.on_toast)
+
+    @pyqtSlot(str, bool)
+    def on_remote_clipboard(self, text: str, requested: bool):
+        if not requested and not self.auto_clipboard_sync:
+            return
+        clean_text = str(text or "")
+        if clean_text:
+            try:
+                QApplication.clipboard().setText(clean_text)
+                self._last_remote_clipboard_text = clean_text
+                self.toast.show_message(f"Copied {len(clean_text)} chars from remote desktop", "success")
+            except Exception as exc:
+                self.toast.show_message(f"Local clipboard error: {exc}", "error")
+        elif requested:
+            self.toast.show_message("Remote desktop clipboard has no text", "info")
 
     @pyqtSlot(str, str)
     def on_toast(self, message: str, level: str):
@@ -4770,6 +4792,10 @@ class DesklineMainWindow(QMainWindow):
         )
         BRIDGE.sig_input_event.emit({"type": "set_quality", "preset": preset})
 
+    def pull_clipboard_sync(self):
+        BRIDGE.sig_input_event.emit({"type": "clipboard_get"})
+        self.toast.show_message("Fetching remote desktop clipboard...", "info")
+
     def push_clipboard_sync(self):
         text = QApplication.clipboard().text()
         if not text:
@@ -4778,6 +4804,43 @@ class DesklineMainWindow(QMainWindow):
                 return
         BRIDGE.sig_input_event.emit({"type": "clipboard_sync", "text": text})
         self.toast.show_message(f"Synced {len(text)} chars to remote clipboard", "success")
+
+    def _toggle_auto_clipboard(self, checked: bool):
+        self.auto_clipboard_sync = bool(checked)
+        self.toast.show_message(
+            f"Auto-Sync Remote Clipboard: {'ON' if self.auto_clipboard_sync else 'OFF'}",
+            "info",
+        )
+
+    def show_clipboard_menu(self):
+        menu = QMenu(self)
+        menu.setStyleSheet("""
+            QMenu {
+                background-color: #141b2b;
+                border: 1px solid #1e293b;
+                border-radius: 8px;
+                color: #f8fafc;
+                padding: 6px;
+            }
+            QMenu::item {
+                padding: 6px 14px;
+                border-radius: 4px;
+            }
+            QMenu::item:selected {
+                background-color: #ef4444;
+                color: #ffffff;
+            }
+        """)
+        act_pull = menu.addAction("Copy from Remote PC (Pull)")
+        act_pull.triggered.connect(self.pull_clipboard_sync)
+        act_push = menu.addAction("Send to Remote PC (Push)")
+        act_push.triggered.connect(self.push_clipboard_sync)
+        menu.addSeparator()
+        act_auto = menu.addAction("Auto-Sync Remote Clipboard")
+        act_auto.setCheckable(True)
+        act_auto.setChecked(self.auto_clipboard_sync)
+        act_auto.triggered.connect(self._toggle_auto_clipboard)
+        menu.exec_(QCursor.pos())
 
     def show_special_keys_menu(self):
         menu = QMenu(self)

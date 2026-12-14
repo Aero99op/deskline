@@ -578,6 +578,12 @@ _FAST_INLINE_INPUT_EVENTS = frozenset({
     "mouse_scroll", "combo_down", "combo_up", "release_all",
 })
 
+_CLIPBOARD_LOCK = threading.Lock()
+_LAST_HOST_CLIPBOARD_TEXT: str = ""
+_LAST_HOST_CLIPBOARD_SEQ: int = 0
+MAX_CLIPBOARD_CHARS = 256 * 1024
+_WIN32_CLIPBOARD_CONFIGURED = False
+
 
 def _refresh_invite_expiry_locked() -> None:
     """Expire active invite token if invite_expires_at has elapsed. Caller holds _INVITE_LOCK."""
@@ -5169,6 +5175,20 @@ async def create_webrtc_peer_connection(
                                 "session_muted": bool(session_audio_muted[0]),
                                 "audio_available": bool(SERVER_STATE.get("audio_available", False)),
                             }))
+                    elif ev_type == "clipboard_get":
+                        async def _send_webrtc_clipboard():
+                            try:
+                                clip_text, clip_seq = await _read_host_clipboard_snapshot(loop)
+                                if channel.readyState == "open":
+                                    channel.send(json.dumps({
+                                        "type": "clipboard_update",
+                                        "text": clip_text,
+                                        "seq": clip_seq,
+                                        "requested": True,
+                                    }))
+                            except Exception as clip_err:
+                                logger.debug(f"WebRTC clipboard_get error: {clip_err}")
+                        asyncio.create_task(_send_webrtc_clipboard())
                     else:
                         if session_input_locked[0]:
                             return
@@ -5998,6 +6018,14 @@ async def handle_ws(request: web.Request) -> web.WebSocketResponse:
                         "session_muted": bool(session_audio_muted[0]),
                         "audio_available": bool(SERVER_STATE.get("audio_available", False)),
                     }))
+                elif ev_type == "clipboard_get":
+                    clip_text, clip_seq = await _read_host_clipboard_snapshot(loop)
+                    await ws.send_str(json.dumps({
+                        "type": "clipboard_update",
+                        "text": clip_text,
+                        "seq": clip_seq,
+                        "requested": True,
+                    }))
                 else:
                     if session_input_locked[0]:
                         continue
@@ -6247,17 +6275,102 @@ def process_remote_input(event: dict, screen_w: int, screen_h: int, tracker: Any
         logger.debug(f"Input suppressed error: {e}")
 
 
+def _win32_clipboard_apis():
+    """Return configured Win32 (user32, kernel32) with 64-bit pointer safety."""
+    global _WIN32_CLIPBOARD_CONFIGURED
+    user32 = ctypes.windll.user32
+    kernel32 = ctypes.windll.kernel32
+    if not _WIN32_CLIPBOARD_CONFIGURED:
+        from ctypes import wintypes
+        user32.OpenClipboard.argtypes = [wintypes.HWND]
+        user32.OpenClipboard.restype = wintypes.BOOL
+        user32.CloseClipboard.argtypes = []
+        user32.CloseClipboard.restype = wintypes.BOOL
+        user32.EmptyClipboard.argtypes = []
+        user32.EmptyClipboard.restype = wintypes.BOOL
+        user32.IsClipboardFormatAvailable.argtypes = [wintypes.UINT]
+        user32.IsClipboardFormatAvailable.restype = wintypes.BOOL
+        user32.GetClipboardData.argtypes = [wintypes.UINT]
+        user32.GetClipboardData.restype = ctypes.c_void_p
+        user32.SetClipboardData.argtypes = [wintypes.UINT, ctypes.c_void_p]
+        user32.SetClipboardData.restype = ctypes.c_void_p
+        user32.GetClipboardSequenceNumber.argtypes = []
+        user32.GetClipboardSequenceNumber.restype = wintypes.DWORD
+
+        kernel32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
+        kernel32.GlobalAlloc.restype = ctypes.c_void_p
+        kernel32.GlobalLock.argtypes = [ctypes.c_void_p]
+        kernel32.GlobalLock.restype = ctypes.c_void_p
+        kernel32.GlobalUnlock.argtypes = [ctypes.c_void_p]
+        kernel32.GlobalUnlock.restype = wintypes.BOOL
+        kernel32.GlobalFree.argtypes = [ctypes.c_void_p]
+        kernel32.GlobalFree.restype = ctypes.c_void_p
+        _WIN32_CLIPBOARD_CONFIGURED = True
+    return user32, kernel32
+
+
+def _open_clipboard_retry(user32: Any, attempts: int = 5) -> bool:
+    """Retry OpenClipboard briefly to tolerate transient Windows clipboard locks."""
+    for _ in range(attempts):
+        if user32.OpenClipboard(None):
+            return True
+        time.sleep(0.01)
+    return False
+
+
+def _get_windows_clipboard_seq() -> int:
+    """Return Windows clipboard sequence counter (0 outside win32)."""
+    if HOST_OS != "win32":
+        return 0
+    try:
+        user32, _ = _win32_clipboard_apis()
+        return int(user32.GetClipboardSequenceNumber() or 0)
+    except Exception:
+        return 0
+
+
+def _get_windows_clipboard_text() -> str:
+    """Safely read Unicode text from the Windows clipboard via user32/kernel32."""
+    if HOST_OS != "win32":
+        return ""
+    try:
+        user32, kernel32 = _win32_clipboard_apis()
+        CF_UNICODETEXT = 13
+        if not user32.IsClipboardFormatAvailable(CF_UNICODETEXT):
+            return ""
+        if not _open_clipboard_retry(user32):
+            return ""
+        try:
+            if not user32.IsClipboardFormatAvailable(CF_UNICODETEXT):
+                return ""
+            h_data = user32.GetClipboardData(CF_UNICODETEXT)
+            if not h_data:
+                return ""
+            ptr = kernel32.GlobalLock(h_data)
+            if not ptr:
+                return ""
+            try:
+                text = ctypes.wstring_at(ptr) or ""
+            finally:
+                kernel32.GlobalUnlock(h_data)
+            return text[:MAX_CLIPBOARD_CHARS]
+        finally:
+            user32.CloseClipboard()
+    except Exception:
+        return ""
+
+
 def _set_windows_clipboard_text(text: str) -> bool:
     """Safely write Unicode text directly to the Windows clipboard via user32/kernel32."""
     if HOST_OS != "win32":
         return False
     try:
-        user32 = ctypes.windll.user32
-        kernel32 = ctypes.windll.kernel32
+        user32, kernel32 = _win32_clipboard_apis()
         CF_UNICODETEXT = 13
         GMEM_MOVEABLE = 0x0002
 
-        raw = (str(text) + "\0").encode("utf-16-le")
+        capped = str(text)[:MAX_CLIPBOARD_CHARS]
+        raw = (capped + "\0").encode("utf-16-le")
         h_mem = kernel32.GlobalAlloc(GMEM_MOVEABLE, len(raw))
         if not h_mem:
             return False
@@ -6268,7 +6381,7 @@ def _set_windows_clipboard_text(text: str) -> bool:
         ctypes.memmove(ptr, raw, len(raw))
         kernel32.GlobalUnlock(h_mem)
 
-        if not user32.OpenClipboard(None):
+        if not _open_clipboard_retry(user32):
             kernel32.GlobalFree(h_mem)
             return False
         try:
@@ -6281,6 +6394,57 @@ def _set_windows_clipboard_text(text: str) -> bool:
         return True
     except Exception:
         return False
+
+
+def _get_host_clipboard_text() -> str:
+    """Read current host OS clipboard text, capped at MAX_CLIPBOARD_CHARS."""
+    if HOST_OS == "win32":
+        txt = _get_windows_clipboard_text()
+        if txt:
+            return txt[:MAX_CLIPBOARD_CHARS]
+    try:
+        import pyperclip
+        val = pyperclip.paste()
+        if isinstance(val, str) and val:
+            return val[:MAX_CLIPBOARD_CHARS]
+    except Exception:
+        pass
+    return ""
+
+
+def _set_host_clipboard_text(text: str) -> bool:
+    """Write text to host OS clipboard and sync loop-prevention snapshot state."""
+    global _LAST_HOST_CLIPBOARD_TEXT, _LAST_HOST_CLIPBOARD_SEQ
+    capped = str(text or "")[:MAX_CLIPBOARD_CHARS]
+    if not capped:
+        return False
+    copied = False
+    with _CLIPBOARD_LOCK:
+        if HOST_OS == "win32":
+            copied = _set_windows_clipboard_text(capped)
+        if not copied:
+            try:
+                import pyperclip
+                pyperclip.copy(capped)
+                copied = True
+            except Exception:
+                copied = _set_windows_clipboard_text(capped)
+        if copied:
+            _LAST_HOST_CLIPBOARD_TEXT = capped
+            _LAST_HOST_CLIPBOARD_SEQ = _get_windows_clipboard_seq()
+    return copied
+
+
+async def _read_host_clipboard_snapshot(loop: asyncio.AbstractEventLoop) -> Tuple[str, int]:
+    """Read host clipboard text in an executor and update snapshot state."""
+    global _LAST_HOST_CLIPBOARD_TEXT, _LAST_HOST_CLIPBOARD_SEQ
+    text = await loop.run_in_executor(None, _get_host_clipboard_text)
+    seq = _get_windows_clipboard_seq()
+    with _CLIPBOARD_LOCK:
+        _LAST_HOST_CLIPBOARD_SEQ = seq
+        if text:
+            _LAST_HOST_CLIPBOARD_TEXT = text
+    return text, seq
 
 
 def map_js_key_to_pyautogui(key: str, code: str) -> str:
@@ -6349,19 +6513,12 @@ def execute_client_event(data: dict, monitor_w: int, monitor_h: int, tracker: An
         apply_stream_config(data)
 
     elif ev_type == "clipboard_sync":
-        text = data.get("text", "")
+        text = str(data.get("text", "") or "")
         if text:
-            copied = False
-            try:
-                import pyperclip
-                pyperclip.copy(text)
-                copied = True
-            except Exception:
-                copied = _set_windows_clipboard_text(text)
-            if copied:
-                logger.info(f"Clipboard synced ({len(text)} chars).")
+            if _set_host_clipboard_text(text):
+                logger.info(f"Clipboard synced ({min(len(text), MAX_CLIPBOARD_CHARS)} chars).")
             else:
-                logger.warning("Clipboard sync failed (pyperclip and OS clipboard unavailable).")
+                logger.warning("Clipboard sync failed (OS clipboard and pyperclip unavailable).")
 
     elif ev_type == "text_input":
         text = data.get("text", "")
@@ -6952,6 +7109,49 @@ async def run_gaming_telemetry_worker() -> None:
         await asyncio.sleep(0.5 if active_sessions else 1.0)
 
 
+async def run_clipboard_monitor_worker() -> None:
+    """Monitor host OS clipboard changes and push new text to authenticated remote viewers."""
+    global _LAST_HOST_CLIPBOARD_TEXT, _LAST_HOST_CLIPBOARD_SEQ
+    loop = asyncio.get_running_loop()
+    with _CLIPBOARD_LOCK:
+        _LAST_HOST_CLIPBOARD_SEQ = _get_windows_clipboard_seq()
+
+    while True:
+        has_clients = bool(authenticated_clients or AUTHENTICATED_CONTROL_CHANNELS)
+        try:
+            if has_clients:
+                seq = _get_windows_clipboard_seq()
+                with _CLIPBOARD_LOCK:
+                    prev_seq = _LAST_HOST_CLIPBOARD_SEQ
+                    prev_text = _LAST_HOST_CLIPBOARD_TEXT
+
+                if HOST_OS != "win32" or seq != prev_seq:
+                    text = await loop.run_in_executor(None, _get_host_clipboard_text)
+                    should_broadcast = False
+                    with _CLIPBOARD_LOCK:
+                        # Avoid echoing text written concurrently via _set_host_clipboard_text
+                        if HOST_OS == "win32" and _LAST_HOST_CLIPBOARD_SEQ != prev_seq:
+                            pass
+                        else:
+                            _LAST_HOST_CLIPBOARD_SEQ = seq
+                            if text and text != _LAST_HOST_CLIPBOARD_TEXT and text != prev_text:
+                                _LAST_HOST_CLIPBOARD_TEXT = text
+                                should_broadcast = True
+                    if should_broadcast:
+                        await _broadcast_control_json({
+                            "type": "clipboard_update",
+                            "text": text,
+                            "seq": seq,
+                            "requested": False,
+                        })
+        except asyncio.CancelledError:
+            break
+        except Exception as e:
+            logger.debug(f"Clipboard monitor worker note: {e}")
+
+        await asyncio.sleep(0.35 if has_clients else 1.5)
+
+
 async def screen_streaming_worker() -> None:
     """Capture screen via GameScreenCapture up to 240 FPS with Adaptive Work idle skipping."""
     global LATEST_RAW_FRAME, _ROLLING_FRAME_INTERVAL_MS
@@ -7454,6 +7654,7 @@ async def main_async(host: str = "0.0.0.0", port: int = 8088, pin: str = "", wan
 
     streamer_task = asyncio.create_task(screen_streaming_worker())
     telemetry_task = asyncio.create_task(run_gaming_telemetry_worker())
+    clipboard_task = asyncio.create_task(run_clipboard_monitor_worker())
     udp_task = asyncio.create_task(run_udp_discovery_broadcaster())
     rendezvous_task = asyncio.create_task(run_global_rendezvous_heartbeat())
     webrtc_task = asyncio.create_task(run_webrtc_global_signaling())
@@ -7516,6 +7717,7 @@ async def main_async(host: str = "0.0.0.0", port: int = 8088, pin: str = "", wan
         webrtc_task.cancel()
         rendezvous_task.cancel()
         telemetry_task.cancel()
+        clipboard_task.cancel()
         streamer_task.cancel()
         udp_task.cancel()
         for pc in list(WEBRTC_PEER_CONNECTIONS):
@@ -7902,6 +8104,12 @@ def main():
                                 native_gui.BRIDGE.sig_toast.emit("Waiting for remote host approval...", "info")
                             elif et == "auth_fail":
                                 raise PermissionError(ev.get("reason", "Authentication rejected"))
+                            elif et == "clipboard_update":
+                                if hasattr(native_gui.BRIDGE, "sig_remote_clipboard"):
+                                    native_gui.BRIDGE.sig_remote_clipboard.emit(
+                                        str(ev.get("text", "") or ""),
+                                        bool(ev.get("requested", False)),
+                                    )
                         elif msg.type == WSMsgType.BINARY:
                             payload = msg.data
                             if len(payload) > 8:

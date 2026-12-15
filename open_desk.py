@@ -3258,6 +3258,49 @@ def get_active_sessions_snapshot() -> List[dict]:
     return [_serialize_session_public(r, now=now) for r in items]
 
 
+def _build_auth_ok_payload(session_id: Optional[str]) -> dict:
+    """Build enriched auth_ok payload so connectors see the connected host name and ID."""
+    return {
+        "type": "auth_ok",
+        "session_id": session_id,
+        "host_id": format_id(SERVER_STATE.get("numeric_id", "")),
+        "host_name": socket.gethostname(),
+        "host_os": HOST_OS,
+    }
+
+
+async def _broadcast_host_sessions_update() -> None:
+    """Push real-time incoming session updates to local Host UI WebSockets."""
+    if not HOST_NOTIFY_CLIENTS:
+        return
+    payload = json.dumps({
+        "type": "active_sessions_update",
+        "sessions": get_active_sessions_snapshot(),
+        "fps": int(SERVER_STATE.get("current_fps", 0) or 0),
+        "output_resolution": str(SERVER_STATE.get("output_resolution", "") or ""),
+        "video_codec": str(SERVER_STATE.get("video_codec", "") or ""),
+        "capture_backend": str(SERVER_STATE.get("capture_backend", "") or ""),
+        "audio_muted": bool(SERVER_STATE.get("audio_muted", False)),
+    })
+    for hws in list(HOST_NOTIFY_CLIENTS):
+        if not getattr(hws, "closed", True):
+            try:
+                await hws.send_str(payload)
+            except Exception:
+                HOST_NOTIFY_CLIENTS.discard(hws)
+
+
+def _notify_host_sessions_changed() -> None:
+    """Schedule non-blocking active_sessions_update broadcast if asyncio loop is active."""
+    if not HOST_NOTIFY_CLIENTS:
+        return
+    try:
+        loop = asyncio.get_running_loop()
+        loop.create_task(_broadcast_host_sessions_update())
+    except RuntimeError:
+        pass
+
+
 def _register_active_session(
     *,
     session_id: Optional[str] = None,
@@ -3313,6 +3356,7 @@ def _register_active_session(
                 "_audio_muted_flag": audio_muted_flag,
             }
     emit_gui_status_update()
+    _notify_host_sessions_changed()
     return sid
 
 
@@ -3324,6 +3368,7 @@ def _unregister_active_session(session_id: Optional[str]) -> None:
         removed = ACTIVE_SESSIONS.pop(str(session_id), None)
     if removed is not None:
         emit_gui_status_update()
+        _notify_host_sessions_changed()
 
 
 async def _send_session_json(rec: dict, payload: dict) -> None:
@@ -3406,6 +3451,7 @@ async def _disconnect_active_sessions(
     if targets:
         logger.info(f"Host disconnected {len(targets)} active session(s) (reason={reason}).")
         emit_gui_status_update()
+        _notify_host_sessions_changed()
     return len(targets)
 
 
@@ -3460,6 +3506,7 @@ async def _update_active_session_options(
             },
         )
     emit_gui_status_update()
+    _notify_host_sessions_changed()
     return snap
 
 
@@ -4927,7 +4974,7 @@ async def create_webrtc_peer_connection(
                     )
                     logger.info(f"WebRTC peer {peer_ip} accepted by host.")
                     if channel.readyState == "open":
-                        channel.send(json.dumps({"type": "auth_ok", "session_id": session_id_holder[0]}))
+                        channel.send(json.dumps(_build_auth_ok_payload(session_id_holder[0])))
                         _maybe_start_webcodecs_pump()
                         fg_cat = str(SERVER_STATE.get("foreground_category", "desktop") or "desktop")
                         fg_proc = str(SERVER_STATE.get("foreground_game", "") or "")
@@ -5103,7 +5150,7 @@ async def create_webrtc_peer_connection(
                                 client_mode=str(SERVER_STATE.get("stream_mode", "gaming") or "gaming"),
                             )
                             logger.info(f"WebRTC peer {peer_ip} authenticated via Private Share Link.")
-                            channel.send(json.dumps({"type": "auth_ok", "session_id": session_id_holder[0]}))
+                            channel.send(json.dumps(_build_auth_ok_payload(session_id_holder[0])))
                             _maybe_start_webcodecs_pump()
                             return
 
@@ -5116,7 +5163,7 @@ async def create_webrtc_peer_connection(
                                 client_mode=str(SERVER_STATE.get("stream_mode", "gaming") or "gaming"),
                             )
                             logger.info(f"WebRTC peer {peer_ip} authenticated with valid PIN.")
-                            channel.send(json.dumps({"type": "auth_ok", "session_id": session_id_holder[0]}))
+                            channel.send(json.dumps(_build_auth_ok_payload(session_id_holder[0])))
                             _maybe_start_webcodecs_pump()
                             return
                         elif server_pin and not hmac.compare_digest(client_pin, server_pin):
@@ -5144,7 +5191,7 @@ async def create_webrtc_peer_connection(
                                 client_label=str(data.get("device_label", "") or ""),
                                 client_mode=str(SERVER_STATE.get("stream_mode", "gaming") or "gaming"),
                             )
-                            channel.send(json.dumps({"type": "auth_ok", "session_id": session_id_holder[0]}))
+                            channel.send(json.dumps(_build_auth_ok_payload(session_id_holder[0])))
                             _maybe_start_webcodecs_pump()
                             return
 
@@ -5600,6 +5647,7 @@ async def handle_ws(request: web.Request) -> web.WebSocketResponse:
             return ws
         HOST_NOTIFY_CLIENTS.add(ws)
         try:
+            await _broadcast_host_sessions_update()
             async for _ in ws:
                 pass
         finally:
@@ -5917,7 +5965,7 @@ async def handle_ws(request: web.Request) -> web.WebSocketResponse:
                                     break
                                 _complete_ws_auth(data)
                                 logger.info(f"Client {peer} accepted by host via invite link.")
-                                await ws.send_str(json.dumps({"type": "auth_ok", "session_id": session_id_holder[0]}))
+                                await ws.send_str(json.dumps(_build_auth_ok_payload(session_id_holder[0])))
                                 continue
                             else:
                                 reason = "Connection Rejected by Host" if decision == "reject" else "Connection Request Timed Out"
@@ -5930,7 +5978,7 @@ async def handle_ws(request: web.Request) -> web.WebSocketResponse:
                                 emit_gui_status_update()
                             _complete_ws_auth(data)
                             logger.info(f"Client {peer} authenticated via Private Share Link.")
-                            await ws.send_str(json.dumps({"type": "auth_ok", "session_id": session_id_holder[0]}))
+                            await ws.send_str(json.dumps(_build_auth_ok_payload(session_id_holder[0])))
                             continue
 
                     # 1. Valid PIN provided (constant-time)
@@ -5938,7 +5986,7 @@ async def handle_ws(request: web.Request) -> web.WebSocketResponse:
                         clear_failed_pin_attempts(peer)
                         _complete_ws_auth(data)
                         logger.info(f"Client {peer} authenticated with valid PIN.")
-                        await ws.send_str(json.dumps({"type": "auth_ok", "session_id": session_id_holder[0]}))
+                        await ws.send_str(json.dumps(_build_auth_ok_payload(session_id_holder[0])))
                         continue
                     elif server_pin and not hmac.compare_digest(client_pin, server_pin):
                         record_failed_pin_attempt(peer)
@@ -5977,7 +6025,7 @@ async def handle_ws(request: web.Request) -> web.WebSocketResponse:
                         if decision == "accept":
                             _complete_ws_auth(data)
                             logger.info(f"Client {peer} accepted by host.")
-                            await ws.send_str(json.dumps({"type": "auth_ok", "session_id": session_id_holder[0]}))
+                            await ws.send_str(json.dumps(_build_auth_ok_payload(session_id_holder[0])))
                             continue
                         else:
                             reason = "Connection Rejected by Host" if decision == "reject" else "Connection Request Timed Out"
@@ -5989,7 +6037,7 @@ async def handle_ws(request: web.Request) -> web.WebSocketResponse:
                         # Open access: auto-authenticate
                         _complete_ws_auth(data)
                         logger.info(f"Client {peer} auto-authenticated (Open Access).")
-                        await ws.send_str(json.dumps({"type": "auth_ok", "session_id": session_id_holder[0]}))
+                        await ws.send_str(json.dumps(_build_auth_ok_payload(session_id_holder[0])))
                         continue
 
                 if ws not in authenticated_clients:
@@ -8097,7 +8145,15 @@ def main():
                                 rtt_ms = max(0, int((time.perf_counter() * 1000.0) - float(ev["t"])))
                                 native_gui.BRIDGE.sig_telemetry_update.emit(rtt_ms)
                             elif et == "auth_ok":
-                                native_gui.BRIDGE.sig_toast.emit(f"Connected to {target}", "success")
+                                host_label = str(ev.get("host_name") or ev.get("host_id") or target)
+                                native_gui.BRIDGE.sig_toast.emit(f"Connected to {host_label}", "success")
+                                if hasattr(native_gui.BRIDGE, "sig_session_connected"):
+                                    native_gui.BRIDGE.sig_session_connected.emit({
+                                        "target": target,
+                                        "host_id": str(ev.get("host_id", "") or ""),
+                                        "host_name": str(ev.get("host_name", "") or ""),
+                                        "host_os": str(ev.get("host_os", "") or ""),
+                                    })
                                 if ping_task is None:
                                     ping_task = asyncio.create_task(_ping_loop())
                             elif et == "waiting_approval":

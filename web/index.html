@@ -3051,9 +3051,216 @@
         }
 
         /* =========================================================
+           HOST CONNECTED VIEW (ANYDESK-STYLE INCOMING DASHBOARD)
+           ========================================================= */
+        .btn-host-conn-pill {
+            display: none;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 11px;
+            border-radius: 999px;
+            background: rgba(34, 197, 94, 0.16);
+            border: 1px solid rgba(34, 197, 94, 0.42);
+            color: #86efac;
+            font-size: 0.74rem;
+            font-weight: 700;
+            white-space: nowrap;
+            flex-shrink: 0;
+            cursor: pointer;
+            transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+        }
+
+        .btn-host-conn-pill:hover,
+        .btn-host-conn-pill.active {
+            background: rgba(34, 197, 94, 0.28);
+            border-color: rgba(34, 197, 94, 0.78);
+            color: #ecfdf5;
+        }
+
+        .btn-host-conn-pill .conn-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--emerald);
+            box-shadow: 0 0 8px rgba(34, 197, 94, 0.8);
+            flex-shrink: 0;
+        }
+
+        body.host-connected-active #view-home {
+            display: none;
+        }
+
+        #view-host-connected {
+            display: none;
+            flex: 1;
+            width: 100%;
+            overflow-y: auto;
+            overflow-x: hidden;
+            -webkit-overflow-scrolling: touch;
+            background:
+                radial-gradient(880px 400px at 85% -10%, rgba(34, 197, 94, 0.11), transparent 65%),
+                radial-gradient(640px 360px at 12% 0%, rgba(239, 68, 68, 0.08), transparent 60%),
+                var(--bg-void);
+            padding: 16px calc(14px + var(--safe-right)) calc(28px + var(--safe-bottom)) calc(14px + var(--safe-left));
+        }
+
+        #view-host-connected.active {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .host-conn-shell {
+            width: 100%;
+            max-width: 980px;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .host-conn-topbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .host-conn-badge-wrap {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .host-conn-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 12px;
+            border-radius: 999px;
+            background: rgba(34, 197, 94, 0.16);
+            border: 1px solid rgba(34, 197, 94, 0.45);
+            color: #bbf7d0;
+            font-size: 0.78rem;
+            font-weight: 700;
+        }
+
+        .host-conn-badge .conn-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--emerald);
+            box-shadow: 0 0 10px rgba(34, 197, 94, 0.85);
+        }
+
+        .host-conn-timer-pill {
+            font-family: var(--font-mono);
+            font-size: 0.82rem;
+            font-weight: 700;
+            color: #e2e8f0;
+            background: rgba(15, 20, 32, 0.9);
+            border: 1px solid var(--border-subtle);
+            border-radius: 999px;
+            padding: 5px 12px;
+        }
+
+        .host-conn-top-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .host-conn-hero {
+            background: var(--bg-card);
+            border: 1px solid rgba(34, 197, 94, 0.32);
+            border-radius: var(--radius-lg);
+            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+            padding: 18px 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        .host-conn-peer-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .host-conn-peer-info {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            min-width: 0;
+            flex: 1 1 240px;
+        }
+
+        .host-conn-peer-title {
+            font-size: 1.25rem;
+            font-weight: 800;
+            color: var(--text-primary);
+            letter-spacing: -0.02em;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .host-conn-peer-meta {
+            font-size: 0.82rem;
+            color: var(--text-secondary);
+            word-break: break-word;
+        }
+
+        .host-conn-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 10px;
+        }
+
+        .host-conn-tile {
+            background: rgba(10, 14, 24, 0.86);
+            border: 1px solid var(--border-subtle);
+            border-radius: 12px;
+            padding: 10px 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            min-width: 0;
+        }
+
+        .host-conn-tile-label {
+            font-size: 0.68rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-muted);
+        }
+
+        .host-conn-tile-value {
+            font-size: 0.84rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* =========================================================
            MOBILE-FIRST RESPONSIVE RULES (<= 768px & <= 360px)
            ========================================================= */
         @media (max-width: 768px) {
+            .host-conn-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
+            .btn-host-conn-pill {
+                padding: 4px 9px;
+                font-size: 0.7rem;
+            }
             .top-header {
                 padding: calc(8px + var(--safe-top)) calc(12px + var(--safe-right)) 8px calc(12px + var(--safe-left));
             }
@@ -3166,6 +3373,10 @@
             </nav>
 
             <div class="header-right">
+                <button type="button" class="btn-host-conn-pill" id="btn-header-host-connected" title="Open incoming Connected Session view">
+                    <span class="conn-dot"></span>
+                    <span id="header-host-conn-label">Connected (1)</span>
+                </button>
                 <span class="os-chip" id="header-os-chip">Host</span>
                 <div class="status-pill" id="global-status-pill" title="Always-On Global Rendezvous">
                     <span class="pulse-dot"></span>
@@ -3427,6 +3638,67 @@
             </div>
         </main>
 
+        <!-- VIEW 1B: HOST INCOMING CONNECTED DASHBOARD (AnyDesk-style Connected Page) -->
+        <section id="view-host-connected" aria-label="Incoming Connected Session">
+            <div class="host-conn-shell">
+                <div class="host-conn-topbar">
+                    <div class="host-conn-badge-wrap">
+                        <span class="host-conn-badge">
+                            <span class="conn-dot"></span>
+                            <span>Connected · Incoming Session</span>
+                        </span>
+                        <span class="host-conn-timer-pill" id="host-conn-timer">00:00</span>
+                    </div>
+                    <div class="host-conn-top-actions">
+                        <button type="button" class="btn-ghost-sm" id="btn-host-back-home">← Home Portal</button>
+                        <button type="button" class="btn-ghost-sm danger" id="btn-host-disconnect-all">Disconnect All</button>
+                    </div>
+                </div>
+
+                <div class="host-conn-hero">
+                    <div class="host-conn-peer-row">
+                        <div class="host-conn-peer-info">
+                            <div class="host-conn-peer-title" id="host-conn-peer-title">Deskline Viewer Connected</div>
+                            <div class="host-conn-peer-meta" id="host-conn-peer-meta">Waiting for live peer details...</div>
+                        </div>
+                        <span class="invite-badge" id="host-conn-count-pill">1 Active</span>
+                    </div>
+                    <div class="host-conn-grid">
+                        <div class="host-conn-tile">
+                            <span class="host-conn-tile-label">Stream Profile</span>
+                            <span class="host-conn-tile-value" id="host-conn-stream-chip">1080p • 60 FPS</span>
+                        </div>
+                        <div class="host-conn-tile">
+                            <span class="host-conn-tile-label">Video Engine</span>
+                            <span class="host-conn-tile-value" id="host-conn-engine-chip">DXGI • H264</span>
+                        </div>
+                        <div class="host-conn-tile">
+                            <span class="host-conn-tile-label">Remote Input</span>
+                            <span class="host-conn-tile-value" id="host-conn-control-chip">Allowed (Interactive)</span>
+                        </div>
+                        <div class="host-conn-tile">
+                            <span class="host-conn-tile-label">System Audio</span>
+                            <span class="host-conn-tile-value" id="host-conn-audio-chip">WASAPI Live</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="portal-card">
+                    <div class="card-header">
+                        <div class="card-title-group">
+                            <div>
+                                <h2 class="card-heading">Connected Devices</h2>
+                                <p class="card-caption">Live session permissions — toggle View-Only, Mute, or Disconnect immediately</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div class="active-session-list" id="host-conn-sessions-list"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
         <!-- VIEW 2: ACTIVE REMOTE SESSION VIEWPORT -->
         <section id="view-session" aria-label="Remote Gaming & Desktop Session">
             <!-- Slim Translucent Top HUD Pill -->
@@ -3434,6 +3706,7 @@
                 <div class="hud-pill" id="hud-main-pill">
                     <span class="pulse-dot" id="session-live-dot" style="color: var(--emerald);"></span>
                     <span class="hud-target-label" id="session-target-label">Remote PC</span>
+                    <span class="hud-metric" id="hud-session-timer" style="color: #a7f3d0;">00:00</span>
                     <span class="hud-metric" id="stat-fps">-- FPS</span>
                     <span class="hud-metric rtt" id="stat-rtt">-- ms</span>
                     <span class="hud-sep"></span>
@@ -4470,7 +4743,14 @@
                 sessionDurationTimer: null,
                 hostInputLocked: false,
                 viewerInputLocked: false,
-                activeSessions: []
+                activeSessions: [],
+                hostConnectedOpen: false,
+                hostConnectedDismissed: false,
+                hostSessionsInitialized: false,
+                prevHostSessionIds: new Set(),
+                hostConnTickTimer: null,
+                hostConnStartedAtMs: 0,
+                hostConnBaseDurSec: 0
             };
 
             // Multi-touch pointer state & reference-counted active inputs (stuck-key failsafe)
@@ -4484,7 +4764,22 @@
             // =========================================================
             const el = {
                 viewHome: document.getElementById('view-home'),
+                viewHostConnected: document.getElementById('view-host-connected'),
                 viewSession: document.getElementById('view-session'),
+                btnHeaderHostConnected: document.getElementById('btn-header-host-connected'),
+                headerHostConnLabel: document.getElementById('header-host-conn-label'),
+                hostConnTimer: document.getElementById('host-conn-timer'),
+                btnHostBackHome: document.getElementById('btn-host-back-home'),
+                btnHostDisconnectAll: document.getElementById('btn-host-disconnect-all'),
+                hostConnPeerTitle: document.getElementById('host-conn-peer-title'),
+                hostConnPeerMeta: document.getElementById('host-conn-peer-meta'),
+                hostConnCountPill: document.getElementById('host-conn-count-pill'),
+                hostConnStreamChip: document.getElementById('host-conn-stream-chip'),
+                hostConnEngineChip: document.getElementById('host-conn-engine-chip'),
+                hostConnControlChip: document.getElementById('host-conn-control-chip'),
+                hostConnAudioChip: document.getElementById('host-conn-audio-chip'),
+                hostConnSessionsList: document.getElementById('host-conn-sessions-list'),
+                hudSessionTimer: document.getElementById('hud-session-timer'),
                 headerNavTabs: document.getElementById('header-nav-tabs'),
                 navTabHome: document.getElementById('nav-tab-home'),
                 navTabSession: document.getElementById('nav-tab-session'),
@@ -4962,9 +5257,22 @@
             // =========================================================
             // NAVIGATION & VIEW SWITCHING
             // =========================================================
+            function showHostConnectedView(open) {
+                const isOpen = Boolean(open) && Boolean(state.isLocalHost) && !state.sessionActive;
+                state.hostConnectedOpen = isOpen;
+                document.body.classList.toggle('host-connected-active', isOpen);
+                if (el.viewHostConnected) {
+                    el.viewHostConnected.classList.toggle('active', isOpen);
+                }
+                if (el.btnHeaderHostConnected) {
+                    el.btnHeaderHostConnected.classList.toggle('active', isOpen);
+                }
+            }
+
             function switchView(target) {
                 document.body.classList.toggle('session-active', target === 'session');
                 if (target === 'session') {
+                    showHostConnectedView(false);
                     el.viewSession.classList.add('active');
                     el.navTabSession.classList.add('active');
                     el.navTabHome.classList.remove('active');
@@ -5223,7 +5531,13 @@
                 state.isLocalHost = isLocal;
                 if (el.securityHostControls) el.securityHostControls.style.display = isLocal ? 'flex' : 'none';
                 if (el.securityReadonlyNote) el.securityReadonlyNote.style.display = isLocal ? 'none' : 'block';
-                renderHostActiveSessions(isLocal ? (data.active_sessions || []) : [], isLocal);
+                const hostList = Array.isArray(data.active_sessions)
+                    ? data.active_sessions
+                    : (Array.isArray(state.activeSessions) ? state.activeSessions : []);
+                renderHostActiveSessions(isLocal ? hostList : [], isLocal);
+                if (isLocal && state.activeSessions.length > 0) {
+                    _updateHostConnectedDashboardMeta(state.activeSessions, false);
+                }
 
                 if (isLocal) {
                     const invActive = Boolean(data.invite_active);
@@ -5328,6 +5642,8 @@
                             const msg = JSON.parse(evt.data);
                             if (msg.type === 'incoming_request' && msg.id) {
                                 openApprovalModal(msg);
+                            } else if (msg.type === 'active_sessions_update' && state.isLocalHost) {
+                                renderHostActiveSessions(msg.sessions || [], true);
                             }
                         } catch (_err) {}
                     };
@@ -5786,6 +6102,8 @@
                 state.sessionId = '';
                 clearInterval(state.sessionDurationTimer);
                 state.sessionDurationTimer = null;
+                if (el.hudSessionTimer) el.hudSessionTimer.textContent = '00:00';
+                if (el.sessionSheetTimer) el.sessionSheetTimer.textContent = '00:00';
                 if (el.sessionMenuSheet) el.sessionMenuSheet.classList.remove('open');
                 updateKeyboardUiIndicators();
                 state.manualDisconnect = true;
@@ -6661,6 +6979,15 @@
                 } else if (msg.type === 'auth_ok') {
                     state.authenticated = true;
                     state.sessionId = String(msg.session_id || state.sessionId || '');
+                    const resolvedHostLabel = String(msg.host_name || '').trim() || formatDeskId(msg.host_id || '');
+                    if (resolvedHostLabel) {
+                        const curLbl = String((state.targetConfig && state.targetConfig.label) || (el.sessionTargetLabel && el.sessionTargetLabel.textContent) || '').trim();
+                        const looksGenericOrId = !curLbl || curLbl === 'self' || /^(\d[\d\s-]{6,}|Desk\s+\d|Remote )/i.test(curLbl);
+                        if (looksGenericOrId) {
+                            if (state.targetConfig) state.targetConfig.label = resolvedHostLabel;
+                            if (el.sessionTargetLabel) el.sessionTargetLabel.textContent = resolvedHostLabel;
+                        }
+                    }
                     state.sessionStartedAt = performance.now();
                     clearInterval(state.sessionDurationTimer);
                     state.sessionDurationTimer = setInterval(updateSessionSheetUi, 1000);
@@ -6695,7 +7022,8 @@
                             sendControl({ type: 'ping', t: performance.now() });
                         }
                     }, 2000);
-                    showToast(state.webrtcConnected ? 'WebRTC P2P connected' : 'WebSocket stream connected', 'success', 2200);
+                    const connLabel = resolvedHostLabel || (state.targetConfig && state.targetConfig.label) || 'Remote Host';
+                    showToast(`${state.webrtcConnected ? 'WebRTC P2P' : 'WebSocket'} connected to ${connLabel}`, 'success', 2200);
                     sendControl({ type: 'set_audio', muted: Boolean(state.audioMuted) });
                 } else if (msg.type === 'auth_fail') {
                     state.authenticated = false;
@@ -11998,11 +12326,41 @@
             el.btnApprovalReject.addEventListener('click', () => submitApprovalDecision('reject'));
 
             // Top Nav Switchers
-            el.navTabHome.addEventListener('click', () => switchView('home'));
+            el.navTabHome.addEventListener('click', () => {
+                if (!state.sessionActive && state.hostConnectedOpen) {
+                    state.hostConnectedDismissed = true;
+                    showHostConnectedView(false);
+                }
+                switchView('home');
+            });
             el.navTabSession.addEventListener('click', () => {
                 if (state.sessionActive) switchView('session');
             });
-            el.btnBrandHome.addEventListener('click', () => switchView('home'));
+            el.btnBrandHome.addEventListener('click', () => {
+                if (!state.sessionActive && state.hostConnectedOpen) {
+                    state.hostConnectedDismissed = true;
+                    showHostConnectedView(false);
+                }
+                switchView('home');
+            });
+            if (el.btnHeaderHostConnected) {
+                el.btnHeaderHostConnected.addEventListener('click', () => {
+                    if (!state.isLocalHost || state.activeSessions.length === 0) return;
+                    state.hostConnectedDismissed = false;
+                    showHostConnectedView(true);
+                });
+            }
+            if (el.btnHostBackHome) {
+                el.btnHostBackHome.addEventListener('click', () => {
+                    state.hostConnectedDismissed = true;
+                    showHostConnectedView(false);
+                });
+            }
+            if (el.btnHostDisconnectAll) {
+                el.btnHostDisconnectAll.addEventListener('click', () => {
+                    postSessionAdminAction('/api/sessions/disconnect', { all: true }, 'Disconnected all active sessions');
+                });
+            }
 
             // HUD Pill Controls
             el.btnHudCollapse.addEventListener('click', () => {
@@ -12341,12 +12699,150 @@
                 }
             }
 
+            function _createSessionControlRow(sess) {
+                const row = document.createElement('div');
+                row.className = 'active-session-row';
+                row.dataset.sessionId = String(sess.session_id || '');
+
+                const meta = document.createElement('div');
+                meta.className = 'active-session-meta';
+
+                const title = document.createElement('div');
+                title.className = 'active-session-title';
+                title.textContent = String(sess.device_label || 'Deskline Viewer');
+                meta.appendChild(title);
+
+                const sub = document.createElement('div');
+                sub.className = 'active-session-sub';
+                sub.textContent = `${sess.peer_ip || ''} • ${sess.transport || ''} • ${formatMmSs(sess.duration_sec || 0)}`;
+                meta.appendChild(sub);
+                row.appendChild(meta);
+
+                const actions = document.createElement('div');
+                actions.className = 'active-session-actions';
+
+                const btnLock = document.createElement('button');
+                btnLock.type = 'button';
+                btnLock.className = 'btn-ghost-sm';
+                btnLock.textContent = sess.input_locked ? 'View-Only: ON' : 'View-Only';
+                btnLock.addEventListener('click', () => {
+                    postSessionAdminAction(
+                        '/api/sessions/options',
+                        { session_id: sess.session_id, input_locked: !sess.input_locked },
+                        !sess.input_locked ? 'Viewer set to View-Only' : 'Viewer input unlocked'
+                    );
+                });
+                actions.appendChild(btnLock);
+
+                const btnMute = document.createElement('button');
+                btnMute.type = 'button';
+                btnMute.className = 'btn-ghost-sm';
+                btnMute.textContent = sess.audio_muted ? 'Muted' : 'Mute';
+                btnMute.addEventListener('click', () => {
+                    postSessionAdminAction(
+                        '/api/sessions/options',
+                        { session_id: sess.session_id, audio_muted: !sess.audio_muted },
+                        !sess.audio_muted ? 'Muted viewer audio' : 'Unmuted viewer audio'
+                    );
+                });
+                actions.appendChild(btnMute);
+
+                const btnDisc = document.createElement('button');
+                btnDisc.type = 'button';
+                btnDisc.className = 'btn-ghost-sm danger';
+                btnDisc.textContent = 'Disconnect';
+                btnDisc.addEventListener('click', () => {
+                    postSessionAdminAction(
+                        '/api/sessions/disconnect',
+                        { session_id: sess.session_id },
+                        'Disconnected viewer session'
+                    );
+                });
+                actions.appendChild(btnDisc);
+
+                row.appendChild(actions);
+                return row;
+            }
+
+            function _tickHostConnectedTimer() {
+                if (!el.hostConnTimer || state.activeSessions.length === 0 || state.hostConnStartedAtMs <= 0) return;
+                const delta = Math.max(0, Math.floor((performance.now() - state.hostConnStartedAtMs) / 1000));
+                el.hostConnTimer.textContent = formatMmSs(state.hostConnBaseDurSec + delta);
+            }
+
+            function _updateHostConnectedDashboardMeta(list, rebuildRows = true) {
+                if (!el.viewHostConnected || !list || list.length === 0) return;
+                const primary = list[0];
+                const extraCount = list.length > 1 ? ` (+${list.length - 1} more)` : '';
+                if (el.hostConnPeerTitle) {
+                    el.hostConnPeerTitle.textContent = `${String(primary.device_label || 'Deskline Viewer')}${extraCount}`;
+                }
+                if (el.hostConnPeerMeta) {
+                    const hostInfo = state.hostInfo || {};
+                    const fmtId = hostInfo.formatted_id || formatDeskId(hostInfo.numeric_id) || '';
+                    const parts = [primary.peer_ip || 'Peer', primary.transport || 'Live'];
+                    if (fmtId) parts.push(`Host ID ${fmtId}`);
+                    el.hostConnPeerMeta.textContent = parts.filter(Boolean).join(' • ');
+                }
+                if (el.hostConnCountPill) {
+                    el.hostConnCountPill.textContent = `${list.length} Active`;
+                }
+                const hostInfo = state.hostInfo || {};
+                const sc = hostInfo.stream_config || {};
+                if (el.hostConnStreamChip) {
+                    const rawMode = String(hostInfo.stream_mode || sc.mode || state.streamMode || 'gaming').toLowerCase();
+                    const modeLbl = rawMode === 'work' ? 'Work' : 'Gaming';
+                    const rawRes = String(hostInfo.output_resolution || hostInfo.stream_resolution || sc.resolution || state.streamResolution || 'native').trim();
+                    const resLbl = /\d+x\d+/i.test(rawRes) ? rawRes : rawRes.toUpperCase();
+                    const fpsLbl = Number(hostInfo.stream_target_fps || sc.target_fps || hostInfo.fps || state.streamTargetFps || 60);
+                    el.hostConnStreamChip.textContent = `${modeLbl} • ${resLbl} • ${fpsLbl} FPS`;
+                }
+                if (el.hostConnEngineChip) {
+                    const bkd = String(hostInfo.capture_backend || state.captureBackend || 'DXGI').toUpperCase();
+                    const cdc = String(hostInfo.video_codec || state.videoCodec || 'H264').toUpperCase();
+                    el.hostConnEngineChip.textContent = `${bkd} • ${cdc}`;
+                }
+                if (el.hostConnControlChip) {
+                    const allLocked = list.every((s) => Boolean(s.input_locked));
+                    const anyLocked = list.some((s) => Boolean(s.input_locked));
+                    el.hostConnControlChip.textContent = allLocked
+                        ? 'View-Only Locked'
+                        : (anyLocked ? 'Mixed Permissions' : 'Allowed (Interactive)');
+                }
+                if (el.hostConnAudioChip) {
+                    const hostMuted = Boolean(hostInfo.audio_muted || state.hostAudioMuted);
+                    const sessMuted = list.every((s) => Boolean(s.audio_muted));
+                    el.hostConnAudioChip.textContent = (hostMuted || sessMuted) ? 'Muted' : 'WASAPI Live';
+                }
+                if (rebuildRows && el.hostConnSessionsList) {
+                    el.hostConnSessionsList.innerHTML = '';
+                    list.forEach((sess) => el.hostConnSessionsList.appendChild(_createSessionControlRow(sess)));
+                }
+            }
+
             function renderHostActiveSessions(sessions, isLocal) {
                 const list = Array.isArray(sessions) ? sessions : [];
                 state.activeSessions = list;
                 if (!el.cardActiveSessions || !el.activeSessionsList) return;
                 el.cardActiveSessions.style.display = isLocal ? 'block' : 'none';
-                if (!isLocal) return;
+                if (!isLocal) {
+                    state.hostSessionsInitialized = false;
+                    state.prevHostSessionIds = new Set();
+                    clearInterval(state.hostConnTickTimer);
+                    state.hostConnTickTimer = null;
+                    if (el.btnHeaderHostConnected) el.btnHeaderHostConnected.style.display = 'none';
+                    showHostConnectedView(false);
+                    return;
+                }
+
+                const wasInitialized = Boolean(state.hostSessionsInitialized);
+                const currIds = new Set(list.map((s) => String(s.session_id || '')).filter(Boolean));
+                let hasNewIncoming = false;
+                currIds.forEach((sid) => {
+                    if (!state.prevHostSessionIds.has(sid)) hasNewIncoming = true;
+                });
+                state.prevHostSessionIds = currIds;
+                state.hostSessionsInitialized = true;
 
                 if (el.activeSessionsCount) {
                     el.activeSessionsCount.textContent = `${list.length} Active`;
@@ -12355,9 +12851,24 @@
                 if (el.btnWebDisconnectAll) {
                     el.btnWebDisconnectAll.style.display = list.length > 0 ? 'inline-flex' : 'none';
                 }
+                if (el.btnHeaderHostConnected) {
+                    el.btnHeaderHostConnected.style.display = list.length > 0 ? 'inline-flex' : 'none';
+                    if (el.headerHostConnLabel) {
+                        el.headerHostConnLabel.textContent = `Connected (${list.length})`;
+                    }
+                }
 
                 el.activeSessionsList.innerHTML = '';
                 if (list.length === 0) {
+                    clearInterval(state.hostConnTickTimer);
+                    state.hostConnTickTimer = null;
+                    state.hostConnStartedAtMs = 0;
+                    state.hostConnBaseDurSec = 0;
+                    state.hostConnectedDismissed = false;
+                    if (el.hostConnTimer) el.hostConnTimer.textContent = '00:00';
+                    if (el.hostConnSessionsList) el.hostConnSessionsList.innerHTML = '';
+                    showHostConnectedView(false);
+
                     const emptyRow = document.createElement('div');
                     emptyRow.className = 'active-session-row';
                     const emptyTxt = document.createElement('span');
@@ -12369,77 +12880,34 @@
                 }
 
                 list.forEach((sess) => {
-                    const row = document.createElement('div');
-                    row.className = 'active-session-row';
-                    row.dataset.sessionId = String(sess.session_id || '');
-
-                    const meta = document.createElement('div');
-                    meta.className = 'active-session-meta';
-
-                    const title = document.createElement('div');
-                    title.className = 'active-session-title';
-                    title.textContent = String(sess.device_label || 'Deskline Viewer');
-                    meta.appendChild(title);
-
-                    const sub = document.createElement('div');
-                    sub.className = 'active-session-sub';
-                    sub.textContent = `${sess.peer_ip || ''} • ${sess.transport || ''} • ${formatMmSs(sess.duration_sec || 0)}`;
-                    meta.appendChild(sub);
-                    row.appendChild(meta);
-
-                    const actions = document.createElement('div');
-                    actions.className = 'active-session-actions';
-
-                    const btnLock = document.createElement('button');
-                    btnLock.type = 'button';
-                    btnLock.className = 'btn-ghost-sm';
-                    btnLock.textContent = sess.input_locked ? 'View-Only: ON' : 'View-Only';
-                    btnLock.addEventListener('click', () => {
-                        postSessionAdminAction(
-                            '/api/sessions/options',
-                            { session_id: sess.session_id, input_locked: !sess.input_locked },
-                            !sess.input_locked ? 'Viewer set to View-Only' : 'Viewer input unlocked'
-                        );
-                    });
-                    actions.appendChild(btnLock);
-
-                    const btnMute = document.createElement('button');
-                    btnMute.type = 'button';
-                    btnMute.className = 'btn-ghost-sm';
-                    btnMute.textContent = sess.audio_muted ? 'Muted' : 'Mute';
-                    btnMute.addEventListener('click', () => {
-                        postSessionAdminAction(
-                            '/api/sessions/options',
-                            { session_id: sess.session_id, audio_muted: !sess.audio_muted },
-                            !sess.audio_muted ? 'Muted viewer audio' : 'Unmuted viewer audio'
-                        );
-                    });
-                    actions.appendChild(btnMute);
-
-                    const btnDisc = document.createElement('button');
-                    btnDisc.type = 'button';
-                    btnDisc.className = 'btn-ghost-sm danger';
-                    btnDisc.textContent = 'Disconnect';
-                    btnDisc.addEventListener('click', () => {
-                        postSessionAdminAction(
-                            '/api/sessions/disconnect',
-                            { session_id: sess.session_id },
-                            'Disconnected viewer session'
-                        );
-                    });
-                    actions.appendChild(btnDisc);
-
-                    row.appendChild(actions);
-                    el.activeSessionsList.appendChild(row);
+                    el.activeSessionsList.appendChild(_createSessionControlRow(sess));
                 });
+
+                const maxDurSec = list.reduce((mx, s) => Math.max(mx, Number(s.duration_sec || 0)), 0);
+                state.hostConnBaseDurSec = maxDurSec;
+                state.hostConnStartedAtMs = performance.now();
+                _tickHostConnectedTimer();
+                if (!state.hostConnTickTimer) {
+                    state.hostConnTickTimer = setInterval(_tickHostConnectedTimer, 1000);
+                }
+
+                _updateHostConnectedDashboardMeta(list);
+
+                if (wasInitialized && hasNewIncoming && !state.sessionActive && !activeInviteToken && !state.hostConnectedDismissed) {
+                    showHostConnectedView(true);
+                }
             }
 
             function updateSessionSheetUi() {
+                const elapsedSec = state.sessionStartedAt > 0
+                    ? Math.max(0, Math.floor((performance.now() - state.sessionStartedAt) / 1000))
+                    : 0;
+                const elapsedStr = formatMmSs(elapsedSec);
+                if (el.hudSessionTimer) {
+                    el.hudSessionTimer.textContent = elapsedStr;
+                }
                 if (el.sessionSheetTimer) {
-                    const elapsedSec = state.sessionStartedAt > 0
-                        ? Math.max(0, Math.floor((performance.now() - state.sessionStartedAt) / 1000))
-                        : 0;
-                    el.sessionSheetTimer.textContent = formatMmSs(elapsedSec);
+                    el.sessionSheetTimer.textContent = elapsedStr;
                 }
                 if (el.sessionSheetTarget) {
                     const tgt = (state.targetConfig && state.targetConfig.label) || (el.sessionTargetLabel && el.sessionTargetLabel.textContent) || 'Connected Desktop';
@@ -12780,6 +13248,7 @@
                     viewerInputLocked: state.viewerInputLocked,
                     hostSessionMuted: state.hostSessionMuted,
                     activeSessionsCount: Array.isArray(state.activeSessions) ? state.activeSessions.length : 0,
+                    hostConnectedViewOpen: Boolean(state.hostConnectedOpen),
                     sessionMenuOpen: Boolean(el.sessionMenuSheet && el.sessionMenuSheet.classList.contains('open')),
                     framesDecoded: state.wcFramesDecoded,
                     framesRendered: state.wcFramesRendered,
@@ -12822,6 +13291,17 @@
             };
             Object.defineProperty(window, '__DESKLINE_RENDER_STATE__', { get: _buildDiagnosticState });
             Object.defineProperty(window, '__OPENDESK_RENDER_STATE__', { get: _buildDiagnosticState });
+
+            // Cleanly tear down active transport on tab/window unload so host active_sessions updates immediately
+            window.addEventListener('pagehide', () => {
+                if (state.sessionActive) {
+                    try {
+                        state.manualDisconnect = true;
+                        releaseAllInputs(false);
+                        cleanupSessionTransport();
+                    } catch (_err) {}
+                }
+            });
 
             // =========================================================
             // BOOTSTRAP

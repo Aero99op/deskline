@@ -4,9 +4,15 @@ Enterprise-grade, ultra-low-latency remote desktop, system audio streaming, and 
 
 ## Download (Windows x64 — Zero Setup / No Commands Required)
 
-- **Windows Installer (Recommended):** [`Deskline-Setup.exe` (105.39 MB)](https://github.com/Aero99op/deskline/releases/latest/download/Deskline-Setup.exe) — Double-click to install with zero Python, runtime downloads, or terminal commands required. Creates Desktop & Start Menu shortcuts and launches Deskline automatically.
-- **Release Page & Checksums:** [Deskline v2026.0.2 Release](https://github.com/Aero99op/deskline/releases/tag/v2026.0.2)
-- **SHA-256 (`Deskline-Setup.exe`):** `E764692AD502C739CD39E6ED507756C5C3D23B12D779C37F374A7E7051412CC1`
+- **Windows Installer (Recommended):** [`Deskline-Setup.exe` (105.41 MB)](https://github.com/Aero99op/deskline/releases/latest/download/Deskline-Setup.exe) — Double-click to install with zero Python, runtime downloads, or terminal commands required. Creates Desktop & Start Menu shortcuts and launches Deskline automatically.
+- **Release Page & Checksums:** [Deskline v2026.1.0 Release](https://github.com/Aero99op/deskline/releases/tag/v2026.1.0)
+- **SHA-256 (`Deskline-Setup.exe`):** `B166172725141D93D61CCDFFEBBB09015674F888F514C86543380CA9BC3FCE9E`
+
+## What's New in v2026.1.0
+
+- **AnyDesk-Style Connected UI on Both Sides (Host & Connector):** Whenever a remote viewer connects, both the **Host** screen and the **Connector (Viewer)** screen automatically show dedicated live session views instead of burying active session info inside scrolled home cards.
+- **Desktop & Web Host Connected Dashboard ([`native_gui.py`](native_gui.py), [`web/index.html`](web/index.html)):** Added dedicated incoming-session dashboards (`PAGE_HOST_CONNECTED` + emerald `#hostTabBtn` in PyQt5; `#view-host-connected` + `#btn-header-host-connected` pill in Web/Mobile) featuring live peer identity, stream/engine/input/audio telemetry tiles, ticking `00:00` session timer, `← Home Portal` dismiss/re-entry, and 1-click **View-Only**, **Mute**, **Disconnect**, and **Disconnect All** controls — auto-returning cleanly when all sessions end.
+- **Instant Server Session Signaling & Connector Identity ([`open_desk.py`](open_desk.py)):** Enriched `auth_ok` payloads (`host_id`, `host_name`, `host_os`), pushed real-time `active_sessions_update` events to local Host control sockets (`HOST_NOTIFY_CLIENTS`), wired `BRIDGE.sig_session_connected` for the desktop viewer HUD badge & live timer, added `#hud-session-timer` on web/mobile clients, and added `pagehide` transport teardown for instant cleanup on tab close.
 
 ## What's New in v2026.0.2
 
@@ -117,6 +123,8 @@ Outputs `dist/Deskline.exe` (and syncs to `dist/Deskline/Deskline.exe`).
 ## Verification
 
 ```bash
+python test_connected_ui_both_sides.py
+python test_clipboard_sync.py
 python test_text_clarity_and_mobile_thermal.py
 python test_gaming_fps_and_res_lock.py
 python test_mobile_gaming_builder.py

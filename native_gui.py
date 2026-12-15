@@ -30,7 +30,7 @@ import sys
 import threading
 import time
 import urllib.request
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 import qrcode
 import qrcode.constants
@@ -67,6 +67,7 @@ class GuiBridge(QObject):
     sig_frame_ready = pyqtSignal(QImage)
     sig_telemetry_update = pyqtSignal(int)             # rtt_ms
     sig_session_started = pyqtSignal(str)              # remote target label
+    sig_session_connected = pyqtSignal(dict)           # host_id, host_name, host_os, target
     sig_session_ended = pyqtSignal(str)                # reason
     sig_approval_requested = pyqtSignal(str, str, str)  # req_id, ip, time
     sig_remote_clipboard = pyqtSignal(str, bool)      # text, requested
@@ -917,6 +918,28 @@ QPushButton#sessionTabBtn:hover {
     color: #f8fafc;
 }
 
+QPushButton#hostTabBtn {
+    background-color: #064e3b;
+    border: 1px solid #065f46;
+    border-bottom: 2px solid #22c55e;
+    border-radius: 7px;
+    color: #ecfdf5;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 5px 12px;
+    min-height: 20px;
+}
+QPushButton#hostTabBtn[active="false"] {
+    background-color: #141b2b;
+    border-color: #1e293b;
+    border-bottom: 1px solid #1e293b;
+    color: #86efac;
+}
+QPushButton#hostTabBtn:hover {
+    background-color: #065f46;
+    color: #ffffff;
+}
+
 QPushButton#sessionTabClose {
     background-color: #141b2b;
     border: 1px solid #1e293b;
@@ -1636,6 +1659,7 @@ class DesklineMainWindow(QMainWindow):
     PAGE_MOBILE = 2
     PAGE_SETTINGS = 3
     PAGE_SESSION = 4
+    PAGE_HOST_CONNECTED = 5
 
     def __init__(self):
         super().__init__()
@@ -1727,6 +1751,10 @@ class DesklineMainWindow(QMainWindow):
         self._active_sessions: List[dict] = []
         self._last_sessions_sig: Optional[tuple] = None
         self._session_duration_labels: Dict[str, Tuple[QLabel, float]] = {}
+        self._extra_duration_labels: List[Tuple[QLabel, float]] = []
+        self._prev_incoming_ids: Set[str] = set()
+        self._host_page_dismissed: bool = False
+        self._outgoing_session_started_mono: float = 0.0
         self.session_tick_timer = QTimer(self)
         self.session_tick_timer.setInterval(1000)
         self.session_tick_timer.timeout.connect(self._tick_active_session_durations)
@@ -1778,12 +1806,14 @@ class DesklineMainWindow(QMainWindow):
         self.page_mobile = self._build_page_mobile()
         self.page_settings = self._build_page_settings()
         self.page_session = self._build_page_session()
+        self.page_host_connected = self._build_page_host_connected()
 
         self.stack.addWidget(self.page_connect)
         self.stack.addWidget(self.page_devices)
         self.stack.addWidget(self.page_mobile)
         self.stack.addWidget(self.page_settings)
         self.stack.addWidget(self.page_session)
+        self.stack.addWidget(self.page_host_connected)
 
         root.addWidget(self.main_pane, stretch=1)
 
@@ -1888,6 +1918,29 @@ class DesklineMainWindow(QMainWindow):
 
         self.session_tab_wrap.setVisible(False)
         layout.addWidget(self.session_tab_wrap)
+
+        # Host Connected Tab (shown whenever one or more viewers connect to this PC)
+        self.host_tab_wrap = QWidget()
+        ht_layout = QHBoxLayout(self.host_tab_wrap)
+        ht_layout.setContentsMargins(4, 0, 0, 0)
+        ht_layout.setSpacing(4)
+
+        self.tab_host_session = QPushButton("● Connected")
+        self.tab_host_session.setObjectName("hostTabBtn")
+        self.tab_host_session.setProperty("active", False)
+        self.tab_host_session.setCursor(QCursor(Qt.PointingHandCursor))
+        self.tab_host_session.clicked.connect(lambda: self.navigate_to(self.PAGE_HOST_CONNECTED))
+        ht_layout.addWidget(self.tab_host_session)
+
+        self.tab_host_close = QPushButton("✕")
+        self.tab_host_close.setObjectName("sessionTabClose")
+        self.tab_host_close.setToolTip("Disconnect all incoming viewers")
+        self.tab_host_close.setCursor(QCursor(Qt.PointingHandCursor))
+        self.tab_host_close.clicked.connect(lambda: self._on_disconnect_session("all", disconnect_all=True))
+        ht_layout.addWidget(self.tab_host_close)
+
+        self.host_tab_wrap.setVisible(False)
+        layout.addWidget(self.host_tab_wrap)
 
         layout.addStretch()
 
@@ -2974,6 +3027,116 @@ class DesklineMainWindow(QMainWindow):
         return self._wrap_scroll(container)
 
     # ------------------------------------------------------------------
+    # PAGE 6: ANYDESK-STYLE HOST CONNECTED SESSION DASHBOARD
+    # ------------------------------------------------------------------
+    def _build_page_host_connected(self) -> QScrollArea:
+        container = QWidget()
+        layout = QVBoxLayout(container)
+        layout.setContentsMargins(24, 20, 24, 24)
+        layout.setSpacing(16)
+
+        # 1. Connected Hero Card
+        hero_card = QFrame()
+        hero_card.setObjectName("heroCard")
+        h_lay = QVBoxLayout(hero_card)
+        h_lay.setContentsMargins(20, 18, 20, 18)
+        h_lay.setSpacing(12)
+
+        top_row = QHBoxLayout()
+        top_row.setSpacing(10)
+
+        self.lbl_host_conn_badge = QLabel("● CONNECTED")
+        self.lbl_host_conn_badge.setObjectName("pillOnline")
+        top_row.addWidget(self.lbl_host_conn_badge)
+
+        lbl_hero_sub = QLabel("Incoming Remote Desktop Session")
+        lbl_hero_sub.setStyleSheet("color: #94a3b8; font-size: 13px; font-weight: 700;")
+        top_row.addWidget(lbl_hero_sub)
+
+        top_row.addStretch()
+
+        self.lbl_host_conn_duration = QLabel("00:00")
+        self.lbl_host_conn_duration.setObjectName("pillTelemetry")
+        self.lbl_host_conn_duration.setToolTip("Connected session duration")
+        top_row.addWidget(self.lbl_host_conn_duration)
+
+        self.btn_host_back_home = QPushButton("← Home")
+        self.btn_host_back_home.setObjectName("btnSecondary")
+        self.btn_host_back_home.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_host_back_home.clicked.connect(self._on_host_back_home)
+        top_row.addWidget(self.btn_host_back_home)
+
+        self.btn_host_disconnect_all = QPushButton("Disconnect All")
+        self.btn_host_disconnect_all.setObjectName("btnDisconnect")
+        self.btn_host_disconnect_all.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_host_disconnect_all.clicked.connect(lambda: self._on_disconnect_session("all", disconnect_all=True))
+        top_row.addWidget(self.btn_host_disconnect_all)
+        h_lay.addLayout(top_row)
+
+        self.lbl_host_conn_peer = QLabel("Remote Viewer")
+        self.lbl_host_conn_peer.setStyleSheet("color: #f8fafc; font-size: 22px; font-weight: 800;")
+        h_lay.addWidget(self.lbl_host_conn_peer)
+
+        self.lbl_host_conn_meta = QLabel("Authenticated peer • Encrypted live transport")
+        self.lbl_host_conn_meta.setStyleSheet("color: #94a3b8; font-size: 12px; font-weight: 600;")
+        h_lay.addWidget(self.lbl_host_conn_meta)
+
+        # Telemetry & Security Status Tiles
+        tiles_row = QHBoxLayout()
+        tiles_row.setSpacing(10)
+
+        def _make_tile(title_txt: str, default_val: str) -> QLabel:
+            tile = QFrame()
+            tile.setObjectName("insetPanel")
+            tl = QVBoxLayout(tile)
+            tl.setContentsMargins(12, 9, 12, 9)
+            tl.setSpacing(3)
+            k_lbl = QLabel(title_txt)
+            k_lbl.setStyleSheet("color: #64748b; font-size: 10px; font-weight: 700; text-transform: uppercase;")
+            tl.addWidget(k_lbl)
+            v_lbl = QLabel(default_val)
+            v_lbl.setStyleSheet("color: #e2e8f0; font-size: 13px; font-weight: 700; font-family: Consolas, monospace;")
+            tl.addWidget(v_lbl)
+            tiles_row.addWidget(tile, stretch=1)
+            return v_lbl
+
+        self.lbl_host_conn_stream = _make_tile("Stream", "60 FPS • Native")
+        self.lbl_host_conn_engine = _make_tile("Engine", "DXGI • NVENC")
+        self.lbl_host_conn_control = _make_tile("Control Policy", "Interactive Input")
+        self.lbl_host_conn_audio = _make_tile("Audio & Clipboard", "Two-Way Active")
+        h_lay.addLayout(tiles_row)
+
+        layout.addWidget(hero_card)
+
+        # 2. Connected Viewers & Permissions Card
+        viewers_card = QFrame()
+        viewers_card.setObjectName("card")
+        vc_lay = QVBoxLayout(viewers_card)
+        vc_lay.setContentsMargins(18, 16, 18, 16)
+        vc_lay.setSpacing(12)
+
+        vc_head = QHBoxLayout()
+        lbl_vc_title = QLabel("Connected Viewers & Permissions")
+        lbl_vc_title.setObjectName("cardTitle")
+        vc_head.addWidget(lbl_vc_title)
+
+        self.lbl_host_conn_count_pill = QLabel("0 Active")
+        self.lbl_host_conn_count_pill.setObjectName("pillOnline")
+        vc_head.addWidget(self.lbl_host_conn_count_pill)
+        vc_head.addStretch()
+        vc_lay.addLayout(vc_head)
+
+        self.host_connected_sessions_host = QWidget()
+        self.host_connected_sessions_body = QVBoxLayout(self.host_connected_sessions_host)
+        self.host_connected_sessions_body.setContentsMargins(0, 0, 0, 0)
+        self.host_connected_sessions_body.setSpacing(8)
+        vc_lay.addWidget(self.host_connected_sessions_host)
+
+        layout.addWidget(viewers_card)
+        layout.addStretch()
+        return self._wrap_scroll(container)
+
+    # ------------------------------------------------------------------
     # PAGE 5: REMOTE SESSION VIEWPORT + TOP COLLAPSIBLE HUD
     # ------------------------------------------------------------------
     def _build_page_session(self) -> QWidget:
@@ -3002,6 +3165,14 @@ class DesklineMainWindow(QMainWindow):
         self.btn_hud_collapse.setCursor(QCursor(Qt.PointingHandCursor))
         self.btn_hud_collapse.clicked.connect(self.toggle_hud_collapse)
         tb_top.addWidget(self.btn_hud_collapse)
+
+        self.lbl_session_connected_badge = QLabel("● Connected")
+        self.lbl_session_connected_badge.setObjectName("pillOnline")
+        tb_top.addWidget(self.lbl_session_connected_badge)
+
+        self.lbl_session_duration = QLabel("00:00")
+        self.lbl_session_duration.setStyleSheet("color: #a7f3d0; font-weight: 800; font-size: 11px; font-family: Consolas, monospace;")
+        tb_top.addWidget(self.lbl_session_duration)
 
         self.stat_fps_label = QLabel("0 FPS")
         self.stat_fps_label.setStyleSheet("color: #22c55e; font-weight: 800; font-size: 11px; font-family: Consolas, monospace;")
@@ -3175,6 +3346,7 @@ class DesklineMainWindow(QMainWindow):
         BRIDGE.sig_frame_ready.connect(self.on_frame_received)
         BRIDGE.sig_telemetry_update.connect(self.on_telemetry_update)
         BRIDGE.sig_session_started.connect(self.on_session_started)
+        BRIDGE.sig_session_connected.connect(self.on_session_connected)
         BRIDGE.sig_session_ended.connect(self.on_session_ended)
         BRIDGE.sig_approval_requested.connect(self.on_approval_requested)
         BRIDGE.sig_remote_clipboard.connect(self.on_remote_clipboard)
@@ -3454,7 +3626,7 @@ class DesklineMainWindow(QMainWindow):
                         sub.widget().deleteLater()
 
     def _tick_active_session_durations(self) -> None:
-        if not self._active_sessions or not self._session_duration_labels:
+        if not self._active_sessions and not self.is_session_active:
             self.session_tick_timer.stop()
             return
         now = time.monotonic()
@@ -3463,6 +3635,101 @@ class DesklineMainWindow(QMainWindow):
                 lbl.setText(self._format_session_duration(int(max(0.0, now - started_mono))))
             except Exception:
                 pass
+        for lbl, started_mono in list(self._extra_duration_labels):
+            try:
+                lbl.setText(self._format_session_duration(int(max(0.0, now - started_mono))))
+            except Exception:
+                pass
+        if self.is_session_active and self._outgoing_session_started_mono > 0 and hasattr(self, "lbl_session_duration"):
+            try:
+                self.lbl_session_duration.setText(
+                    self._format_session_duration(int(max(0.0, now - self._outgoing_session_started_mono)))
+                )
+            except Exception:
+                pass
+
+    def _on_host_back_home(self) -> None:
+        self._host_page_dismissed = True
+        self.navigate_to(self.PAGE_CONNECT)
+
+    def _build_active_session_row(self, s: dict, now_mono: float, track_primary_key: bool = False) -> QFrame:
+        sid = str(s.get("session_id", ""))
+        dev_label = str(s.get("device_label") or "Deskline Viewer")
+        peer_ip = str(s.get("peer_ip") or "")
+        transport = str(s.get("transport") or "WebSocket")
+        mode = str(s.get("mode") or "gaming").title()
+        dur_sec = max(0, int(s.get("duration_sec") or 0))
+        input_locked = bool(s.get("input_locked", False))
+        audio_muted = bool(s.get("audio_muted", False))
+
+        row_frame = QFrame()
+        row_frame.setObjectName("insetPanel")
+        row_lay = QHBoxLayout(row_frame)
+        row_lay.setContentsMargins(12, 10, 12, 10)
+        row_lay.setSpacing(10)
+
+        info_col = QVBoxLayout()
+        info_col.setSpacing(2)
+        lbl_dev = QLabel(f"{dev_label}")
+        lbl_dev.setStyleSheet("color: #f8fafc; font-size: 13px; font-weight: 700;")
+        info_col.addWidget(lbl_dev)
+
+        meta_text = f"{peer_ip}  •  {transport}  •  {mode}"
+        lbl_meta = QLabel(meta_text)
+        lbl_meta.setStyleSheet("color: #94a3b8; font-size: 11px; font-weight: 600;")
+        info_col.addWidget(lbl_meta)
+        row_lay.addLayout(info_col, stretch=1)
+
+        lbl_dur = QLabel(self._format_session_duration(dur_sec))
+        lbl_dur.setObjectName("pillTelemetry")
+        lbl_dur.setToolTip("Connected duration")
+        row_lay.addWidget(lbl_dur)
+        if track_primary_key:
+            self._session_duration_labels[sid] = (lbl_dur, now_mono - dur_sec)
+        else:
+            self._extra_duration_labels.append((lbl_dur, now_mono - dur_sec))
+
+        btn_view = QPushButton("View-Only: ON" if input_locked else "View-Only")
+        btn_view.setObjectName("btnSecondary")
+        btn_view.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_view.setToolTip("Block or allow remote mouse, touch, and keyboard input for this viewer")
+        if input_locked:
+            btn_view.setStyleSheet(
+                "background-color: #451a03; border: 1px solid #f59e0b; color: #fde68a; "
+                "border-radius: 7px; padding: 6px 10px; font-weight: 700;"
+            )
+        btn_view.clicked.connect(
+            lambda checked=False, s_id=sid, lock_val=(not input_locked): self._on_session_option_toggled(
+                s_id, input_locked=lock_val
+            )
+        )
+        row_lay.addWidget(btn_view)
+
+        btn_mute = QPushButton("Muted" if audio_muted else "Mute")
+        btn_mute.setObjectName("btnSecondary")
+        btn_mute.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_mute.setToolTip("Mute or unmute system audio streamed to this viewer")
+        if audio_muted:
+            btn_mute.setStyleSheet(
+                "background-color: #450a0a; border: 1px solid #ef4444; color: #fecaca; "
+                "border-radius: 7px; padding: 6px 10px; font-weight: 700;"
+            )
+        btn_mute.clicked.connect(
+            lambda checked=False, s_id=sid, mute_val=(not audio_muted): self._on_session_option_toggled(
+                s_id, audio_muted=mute_val
+            )
+        )
+        row_lay.addWidget(btn_mute)
+
+        btn_disc = QPushButton("Disconnect")
+        btn_disc.setObjectName("btnDangerGhost")
+        btn_disc.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_disc.setToolTip("Terminate this remote session immediately")
+        btn_disc.clicked.connect(
+            lambda checked=False, s_id=sid: self._on_disconnect_session(s_id, disconnect_all=False)
+        )
+        row_lay.addWidget(btn_disc)
+        return row_frame
 
     def _refresh_active_sessions_ui(self, sessions: List[dict]) -> None:
         if not hasattr(self, "active_sessions_body"):
@@ -3470,6 +3737,9 @@ class DesklineMainWindow(QMainWindow):
         norm_list = [dict(s) for s in (sessions or []) if isinstance(s, dict) and s.get("session_id")]
         self._active_sessions = norm_list
         count = len(norm_list)
+        current_ids = {str(s.get("session_id", "")) for s in norm_list}
+        new_incoming = current_ids - self._prev_incoming_ids
+        self._prev_incoming_ids = current_ids
 
         sig = tuple(
             (
@@ -3494,10 +3764,17 @@ class DesklineMainWindow(QMainWindow):
         self.btn_disconnect_all.setVisible(count > 0)
 
         self._session_duration_labels.clear()
+        self._extra_duration_labels.clear()
         self._clear_vbox(self.active_sessions_body)
+        if hasattr(self, "host_connected_sessions_body"):
+            self._clear_vbox(self.host_connected_sessions_body)
 
         if count == 0:
-            self.session_tick_timer.stop()
+            if not self.is_session_active:
+                self.session_tick_timer.stop()
+            if hasattr(self, "host_tab_wrap"):
+                self.host_tab_wrap.setVisible(False)
+            self._host_page_dismissed = False
             empty_box = QFrame()
             empty_box.setObjectName("insetPanel")
             empty_lay = QHBoxLayout(empty_box)
@@ -3507,88 +3784,59 @@ class DesklineMainWindow(QMainWindow):
             empty_lay.addWidget(lbl_empty)
             empty_lay.addStretch()
             self.active_sessions_body.addWidget(empty_box)
+            if self._active_page == self.PAGE_HOST_CONNECTED:
+                self.navigate_to(self.PAGE_CONNECT)
             return
 
         now_mono = time.monotonic()
+        primary = norm_list[0]
+        prim_label = str(primary.get("device_label") or "Deskline Viewer")
+        prim_ip = str(primary.get("peer_ip") or "")
+        prim_transport = str(primary.get("transport") or "WebSocket")
+        prim_mode = str(primary.get("mode") or "gaming").title()
+        prim_dur = max(0, int(primary.get("duration_sec") or 0))
+        all_view_only = all(bool(s.get("input_locked", False)) for s in norm_list)
+        all_muted = all(bool(s.get("audio_muted", False)) for s in norm_list)
+
+        if hasattr(self, "host_tab_wrap"):
+            short_peer = prim_label if len(prim_label) <= 14 else prim_label[:11] + "..."
+            self.tab_host_session.setText(
+                f"● Connected: {short_peer}" if count == 1 else f"● Connected ({count})"
+            )
+            self.tab_host_session.setToolTip(f"Incoming Session: {prim_label} ({prim_ip})")
+            self.host_tab_wrap.setVisible(True)
+
+        if hasattr(self, "lbl_host_conn_peer"):
+            self.lbl_host_conn_peer.setText(
+                prim_label if count == 1 else f"{prim_label} + {count - 1} more"
+            )
+            self.lbl_host_conn_meta.setText(
+                f"{prim_ip}  •  {prim_transport}  •  {prim_mode} Mode"
+            )
+            self.lbl_host_conn_duration.setText(self._format_session_duration(prim_dur))
+            self._extra_duration_labels.append((self.lbl_host_conn_duration, now_mono - prim_dur))
+            self.lbl_host_conn_count_pill.setText(f"{count} Active")
+            self.lbl_host_conn_control.setText(
+                "View-Only (Locked)" if all_view_only else "Interactive Input"
+            )
+            audio_note = "Muted" if (self.audio_muted or all_muted) else "Streaming"
+            self.lbl_host_conn_audio.setText(f"WASAPI {audio_note} • Two-Way Clip")
+
         for s in norm_list:
-            sid = str(s.get("session_id", ""))
-            dev_label = str(s.get("device_label") or "Deskline Viewer")
-            peer_ip = str(s.get("peer_ip") or "")
-            transport = str(s.get("transport") or "WebSocket")
-            mode = str(s.get("mode") or "gaming").title()
-            dur_sec = max(0, int(s.get("duration_sec") or 0))
-            input_locked = bool(s.get("input_locked", False))
-            audio_muted = bool(s.get("audio_muted", False))
-
-            row_frame = QFrame()
-            row_frame.setObjectName("insetPanel")
-            row_lay = QHBoxLayout(row_frame)
-            row_lay.setContentsMargins(12, 10, 12, 10)
-            row_lay.setSpacing(10)
-
-            info_col = QVBoxLayout()
-            info_col.setSpacing(2)
-            lbl_dev = QLabel(f"{dev_label}")
-            lbl_dev.setStyleSheet("color: #f8fafc; font-size: 13px; font-weight: 700;")
-            info_col.addWidget(lbl_dev)
-
-            meta_text = f"{peer_ip}  •  {transport}  •  {mode}"
-            lbl_meta = QLabel(meta_text)
-            lbl_meta.setStyleSheet("color: #94a3b8; font-size: 11px; font-weight: 600;")
-            info_col.addWidget(lbl_meta)
-            row_lay.addLayout(info_col, stretch=1)
-
-            lbl_dur = QLabel(self._format_session_duration(dur_sec))
-            lbl_dur.setObjectName("pillTelemetry")
-            lbl_dur.setToolTip("Connected duration")
-            row_lay.addWidget(lbl_dur)
-            self._session_duration_labels[sid] = (lbl_dur, now_mono - dur_sec)
-
-            btn_view = QPushButton("View-Only: ON" if input_locked else "View-Only")
-            btn_view.setObjectName("btnSecondary")
-            btn_view.setCursor(QCursor(Qt.PointingHandCursor))
-            btn_view.setToolTip("Block or allow remote mouse, touch, and keyboard input for this viewer")
-            if input_locked:
-                btn_view.setStyleSheet(
-                    "background-color: #451a03; border: 1px solid #f59e0b; color: #fde68a; "
-                    "border-radius: 7px; padding: 6px 10px; font-weight: 700;"
-                )
-            btn_view.clicked.connect(
-                lambda checked=False, s_id=sid, lock_val=(not input_locked): self._on_session_option_toggled(
-                    s_id, input_locked=lock_val
-                )
+            self.active_sessions_body.addWidget(
+                self._build_active_session_row(s, now_mono, track_primary_key=True)
             )
-            row_lay.addWidget(btn_view)
-
-            btn_mute = QPushButton("Muted" if audio_muted else "Mute")
-            btn_mute.setObjectName("btnSecondary")
-            btn_mute.setCursor(QCursor(Qt.PointingHandCursor))
-            btn_mute.setToolTip("Mute or unmute system audio streamed to this viewer")
-            if audio_muted:
-                btn_mute.setStyleSheet(
-                    "background-color: #450a0a; border: 1px solid #ef4444; color: #fecaca; "
-                    "border-radius: 7px; padding: 6px 10px; font-weight: 700;"
+            if hasattr(self, "host_connected_sessions_body"):
+                self.host_connected_sessions_body.addWidget(
+                    self._build_active_session_row(s, now_mono, track_primary_key=False)
                 )
-            btn_mute.clicked.connect(
-                lambda checked=False, s_id=sid, mute_val=(not audio_muted): self._on_session_option_toggled(
-                    s_id, audio_muted=mute_val
-                )
-            )
-            row_lay.addWidget(btn_mute)
-
-            btn_disc = QPushButton("Disconnect")
-            btn_disc.setObjectName("btnDangerGhost")
-            btn_disc.setCursor(QCursor(Qt.PointingHandCursor))
-            btn_disc.setToolTip("Terminate this remote session immediately")
-            btn_disc.clicked.connect(
-                lambda checked=False, s_id=sid: self._on_disconnect_session(s_id, disconnect_all=False)
-            )
-            row_lay.addWidget(btn_disc)
-
-            self.active_sessions_body.addWidget(row_frame)
 
         if not self.session_tick_timer.isActive():
             self.session_tick_timer.start()
+
+        if new_incoming and not self.is_session_active:
+            self._host_page_dismissed = False
+            self.navigate_to(self.PAGE_HOST_CONNECTED)
 
     def _post_session_api(self, endpoint: str, payload: dict, success_toast: str) -> None:
         port = int(self.port or 8088)
@@ -3906,6 +4154,10 @@ class DesklineMainWindow(QMainWindow):
             self.stat_game_badge.style().polish(self.stat_game_badge)
             self._reposition_hud()
 
+        if hasattr(self, "lbl_host_conn_stream"):
+            self.lbl_host_conn_stream.setText(f"{fps_cmd} FPS • {res_text}")
+            self.lbl_host_conn_engine.setText(f"{cap_text} • {codec_text}")
+
     def _on_privilege_chip_clicked(self):
         if self.is_admin:
             self.toast.show_message("Running as Administrator (unrestricted UIPI touch/scancode input active).", "success")
@@ -4177,21 +4429,53 @@ class DesklineMainWindow(QMainWindow):
     def on_session_started(self, label: str):
         self.toast.hide()
         self.is_session_active = True
+        self._outgoing_session_started_mono = time.monotonic()
         self.btn_connect.setEnabled(True)
         self.btn_connect.setText("Connect")
         self.session_widget.reset_stream(f"Connecting to {label}...")
         short_label = label if len(label) <= 15 else label[:12] + "..."
         self.tab_session.setText(f"Session: {short_label}")
         self.tab_session.setToolTip(f"Active Session: {label}")
+        if hasattr(self, "lbl_session_connected_badge"):
+            self.lbl_session_connected_badge.setText(f"● Connected: {short_label}")
+            self.lbl_session_connected_badge.setToolTip(f"Connected to {label}")
+        if hasattr(self, "lbl_session_duration"):
+            self.lbl_session_duration.setText("00:00")
+        if not self.session_tick_timer.isActive():
+            self.session_tick_timer.start()
         self.session_tab_wrap.setVisible(True)
         self.navigate_to(self.PAGE_SESSION)
         self._reposition_hud()
 
+    @pyqtSlot(dict)
+    def on_session_connected(self, payload: dict):
+        if not isinstance(payload, dict) or not self.is_session_active:
+            return
+        host_name = str(payload.get("host_name") or "").strip()
+        host_id = str(payload.get("host_id") or "").strip()
+        target = str(payload.get("target") or "").strip()
+        display = host_name or host_id or target or "Remote PC"
+        short_lbl = display if len(display) <= 18 else display[:15] + "..."
+        self.tab_session.setText(f"Session: {short_lbl}")
+        self.tab_session.setToolTip(f"Connected to {display}" + (f" ({host_id})" if host_id else ""))
+        if hasattr(self, "lbl_session_connected_badge"):
+            badge_txt = f"● Connected: {short_lbl}" + (f" ({host_id})" if host_id and host_id != short_lbl else "")
+            self.lbl_session_connected_badge.setText(badge_txt)
+            self.lbl_session_connected_badge.setToolTip(f"Connected to {display}" + (f" • {host_id}" if host_id else ""))
+            self._reposition_hud()
+
     @pyqtSlot(str)
     def on_session_ended(self, reason: str):
         self.is_session_active = False
+        self._outgoing_session_started_mono = 0.0
+        if not self._active_sessions:
+            self.session_tick_timer.stop()
         self.btn_connect.setEnabled(True)
         self.btn_connect.setText("Connect")
+        if hasattr(self, "lbl_session_connected_badge"):
+            self.lbl_session_connected_badge.setText("● Connected")
+        if hasattr(self, "lbl_session_duration"):
+            self.lbl_session_duration.setText("00:00")
         if self.isFullScreen():
             self.showNormal()
             self.btn_fs.setChecked(False)
@@ -4216,6 +4500,7 @@ class DesklineMainWindow(QMainWindow):
             self.PAGE_MOBILE: "Mobile & Web",
             self.PAGE_SETTINGS: "Settings",
             self.PAGE_SESSION: "Session",
+            self.PAGE_HOST_CONNECTED: "Connected Session",
         }
         self.lbl_page_title.setText(titles.get(page_idx, "Deskline"))
 
@@ -4235,6 +4520,11 @@ class DesklineMainWindow(QMainWindow):
         self.tab_session.setProperty("active", page_idx == self.PAGE_SESSION)
         self.tab_session.style().unpolish(self.tab_session)
         self.tab_session.style().polish(self.tab_session)
+
+        if hasattr(self, "tab_host_session"):
+            self.tab_host_session.setProperty("active", page_idx == self.PAGE_HOST_CONNECTED)
+            self.tab_host_session.style().unpolish(self.tab_host_session)
+            self.tab_host_session.style().polish(self.tab_host_session)
 
         if page_idx == self.PAGE_SESSION:
             self._reposition_hud()

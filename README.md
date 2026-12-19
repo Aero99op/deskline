@@ -4,9 +4,15 @@ Enterprise-grade, ultra-low-latency remote desktop, system audio streaming, and 
 
 ## Download (Windows x64 — Zero Setup / No Commands Required)
 
-- **Windows Installer (Recommended):** [`Deskline-Setup.exe` (105.41 MB)](https://github.com/Aero99op/deskline/releases/latest/download/Deskline-Setup.exe) — Double-click to install with zero Python, runtime downloads, or terminal commands required. Creates Desktop & Start Menu shortcuts and launches Deskline automatically.
-- **Release Page & Checksums:** [Deskline v2026.1.0 Release](https://github.com/Aero99op/deskline/releases/tag/v2026.1.0)
-- **SHA-256 (`Deskline-Setup.exe`):** `B166172725141D93D61CCDFFEBBB09015674F888F514C86543380CA9BC3FCE9E`
+- **Windows Installer (Recommended):** [`Deskline-Setup.exe` (105.42 MB)](https://github.com/Aero99op/deskline/releases/latest/download/Deskline-Setup.exe) — Double-click to install with zero Python, runtime downloads, or terminal commands required. Creates Desktop & Start Menu shortcuts and launches Deskline automatically.
+- **Release Page & Checksums:** [Deskline v26.1.1 Release](https://github.com/Aero99op/deskline/releases/tag/v26.1.1)
+- **SHA-256 (`Deskline-Setup.exe`):** `05EFF32AF44B9566DA6888FEBA68694FF97512F6DC4374DF2349F20FCCA9BA67`
+
+## What's New in v26.1.1
+
+- **Rebuilt Enterprise Desktop & Web/Mobile Home UI ([`native_gui.py`](native_gui.py), [`web/index.html`](web/index.html)):** Matte obsidian design system (`#090a0d` / `#111319` / `#222632` / `#e11d48`), full-width top bar, slim `84px` left icon rail, zero-scroll `2×2` dashboard (`Connect to Remote Desk`, `This Desk` with bare 12-digit ID + ISO QR + Private Share Link, flat `Recent Devices`, compact `Active Sessions`), docked bottom telemetry bar, and streamlined mobile-first portal with host-gated invite controls.
+- **Enterprise Host Connected Session Console ([`native_gui.py`](native_gui.py), [`web/index.html`](web/index.html)):** Replaced green-bordered stacked cards with a neutral matte header bar and asymmetric 2-column console (`Connected Clients` + `Session Controls & Policy` with live `Lock All View-Only` and `Mute Host Audio`; `Live Stream Pipeline` + `Host Identity` with copyable Desk ID) across both PyQt5 and Web.
+- **Enterprise Connector Active Session HUD & Dock ([`web/index.html`](web/index.html)):** Matte toolbar with segmented telemetry (`Host | Timer | FPS | RTT`), inline monochrome vector icons replacing raw emojis, compact unclipped bottom dock on landscape mobile (`844×390`), understated floating keyboard chip, matte session options sheet, and top-centered session toasts with left accent indicators (eliminating dock overlap).
 
 ## What's New in v2026.1.0
 

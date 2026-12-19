@@ -46,7 +46,7 @@ from PyQt5.QtWidgets import (
     QAction, QApplication, QCheckBox, QComboBox, QDialog, QFrame, QGridLayout,
     QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMainWindow,
     QMenu, QMessageBox, QPushButton, QScrollArea, QShortcut,
-    QSizePolicy, QStackedWidget, QSystemTrayIcon, QVBoxLayout, QWidget
+    QSizePolicy, QStackedWidget, QSystemTrayIcon, QToolButton, QVBoxLayout, QWidget
 )
 
 logger = logging.getLogger("Deskline.GUI")
@@ -371,7 +371,7 @@ def create_anydesk_icon(size: int = 64) -> QIcon:
     painter = QPainter(pixmap)
     painter.setRenderHint(QPainter.Antialiasing, True)
 
-    painter.setBrush(QBrush(QColor("#ef4444")))
+    painter.setBrush(QBrush(QColor("#e11d48")))
     painter.setPen(Qt.NoPen)
     radius = size * 0.24
     painter.drawRoundedRect(0, 0, size, size, radius, radius)
@@ -386,7 +386,7 @@ def create_anydesk_icon(size: int = 64) -> QIcon:
     ]
     painter.drawPolygon(*points)
 
-    painter.setBrush(QBrush(QColor("#ef4444")))
+    painter.setBrush(QBrush(QColor("#e11d48")))
     dot_radius = max(2, int(size * 0.11))
     painter.drawEllipse(QPoint(int(size / 2), int(size / 2)), dot_radius, dot_radius)
     painter.end()
@@ -536,8 +536,8 @@ class IsoQrWidget(QWidget):
         if not self._modules:
             # Clean placeholder: Waiting for Global URL...
             painter.setRenderHint(QPainter.Antialiasing, True)
-            painter.setBrush(QBrush(QColor("#0a0e17")))
-            painter.setPen(QPen(QColor("#1e293b"), 1.5, Qt.DashLine))
+            painter.setBrush(QBrush(QColor("#0c0e13")))
+            painter.setPen(QPen(QColor("#262b38"), 1.5, Qt.DashLine))
             painter.drawRoundedRect(1, 1, s - 2, s - 2, 10, 10)
 
             # Subtle finder corner motif
@@ -581,7 +581,7 @@ class IsoQrWidget(QWidget):
         if self._clickable and self._hovered:
             painter.setRenderHint(QPainter.Antialiasing, True)
             painter.setBrush(Qt.NoBrush)
-            painter.setPen(QPen(QColor("#ef4444"), 2))
+            painter.setPen(QPen(QColor("#e11d48"), 2))
             painter.drawRect(1, 1, s - 2, s - 2)
 
     def enterEvent(self, event):
@@ -714,9 +714,9 @@ class ToastOverlay(QLabel):
 
     def show_message(self, message: str, level: str = "info", duration_ms: int = 2600):
         styles = {
-            "success": "background-color: rgba(20, 83, 45, 0.96); border: 1px solid #22c55e; color: #f8fafc;",
-            "error": "background-color: rgba(127, 29, 29, 0.96); border: 1px solid #ef4444; color: #f8fafc;",
-            "info": "background-color: rgba(15, 20, 32, 0.96); border: 1px solid #334155; color: #f8fafc;",
+            "success": "background-color: rgba(16, 48, 30, 0.96); border: 1px solid #22c55e; color: #f8fafc;",
+            "error": "background-color: rgba(76, 5, 25, 0.96); border: 1px solid #e11d48; color: #f8fafc;",
+            "info": "background-color: rgba(17, 19, 25, 0.96); border: 1px solid #262b38; color: #f8fafc;",
         }
         base = "border-radius: 16px; padding: 8px 18px; font-size: 12px; font-weight: 700;"
         self.setStyleSheet(base + styles.get(level, styles["info"]))
@@ -800,19 +800,19 @@ class QrCodeDialog(QDialog):
 # ============================================================================
 ANYDESK_STYLE = """
 QMainWindow#mainWindow, QDialog#qrModalDialog, QMessageBox {
-    background-color: #090b10;
+    background-color: #090a0d;
     color: #f8fafc;
-    font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
+    font-family: "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
     font-size: 13px;
     outline: none;
 }
 
 QWidget#centralWidget, QWidget#mainPane, QWidget#scrollContent {
-    background-color: #090b10;
+    background-color: #090a0d;
 }
 
 QScrollArea#pageScroll {
-    background-color: #090b10;
+    background-color: #090a0d;
     border: none;
 }
 
@@ -822,129 +822,150 @@ QLabel {
     border: none;
 }
 
-/* LEFT NAVIGATION RAIL (~176px) */
+/* LEFT ICON RAIL (84px — Mockup 1) */
 QFrame#navRail {
-    background-color: #0f1420;
-    border-right: 1px solid #1e293b;
+    background-color: #0d0f14;
+    border-right: 1px solid #1d212b;
 }
 
 QLabel#brandWordmark {
-    font-size: 15px;
+    font-size: 16px;
     font-weight: 800;
     color: #f8fafc;
-    letter-spacing: -0.2px;
+    letter-spacing: -0.3px;
 }
 
 QLabel#brandSub {
-    font-size: 10px;
+    font-size: 9px;
     font-weight: 700;
-    color: #64748b;
-    letter-spacing: 0.6px;
+    color: #6b7280;
+    letter-spacing: 0.3px;
 }
 
-QPushButton#navBtn {
+QToolButton#navBtn {
     background-color: transparent;
     border: none;
     border-left: 3px solid transparent;
-    border-radius: 7px;
-    color: #94a3b8;
-    font-size: 13px;
+    border-radius: 8px;
+    color: #9ca3af;
+    font-size: 10px;
     font-weight: 600;
-    text-align: left;
-    padding: 9px 12px;
-    min-height: 22px;
+    padding: 8px 4px;
+    min-width: 66px;
+    min-height: 50px;
 }
-QPushButton#navBtn:hover {
-    background-color: #141b2b;
+QToolButton#navBtn:hover {
+    background-color: #141720;
     color: #f8fafc;
 }
-QPushButton#navBtn[active="true"] {
-    background-color: #141b2b;
-    border-left: 3px solid #ef4444;
+QToolButton#navBtn[active="true"] {
+    background-color: #161922;
+    border-left: 3px solid #e11d48;
     color: #f8fafc;
     font-weight: 700;
 }
 
 QPushButton#railGlobalPill {
-    background-color: #141b2b;
-    border: 1px solid #1e293b;
-    border-radius: 9px;
-    color: #94a3b8;
+    background-color: #161922;
+    border: 1px solid #262b38;
+    border-radius: 13px;
+    color: #9ca3af;
     font-size: 11px;
     font-weight: 700;
-    padding: 8px 10px;
-    text-align: left;
+    padding: 5px 11px;
+    min-height: 18px;
 }
 QPushButton#railGlobalPill[online="true"] {
     background-color: rgba(34, 197, 94, 0.10);
-    border: 1px solid rgba(34, 197, 94, 0.35);
-    color: #22c55e;
+    border: 1px solid rgba(34, 197, 94, 0.28);
+    color: #4ade80;
 }
 QPushButton#railGlobalPill[online="false"] {
-    background-color: rgba(245, 158, 11, 0.08);
+    background-color: rgba(245, 158, 11, 0.10);
     border: 1px solid rgba(245, 158, 11, 0.28);
     color: #fbbf24;
 }
 
-/* TOP BAR (~52px) */
+/* TOP BAR (54px full-width — Mockup 1) */
 QFrame#topBar {
-    background-color: #0f1420;
-    border-bottom: 1px solid #1e293b;
+    background-color: #0d0f14;
+    border-bottom: 1px solid #1d212b;
+}
+
+QFrame#topSegWrap {
+    background-color: #090a0d;
+    border: 1px solid #222632;
+    border-radius: 9px;
+}
+
+QPushButton#topSegBtn {
+    background-color: transparent;
+    border: none;
+    border-radius: 7px;
+    color: #9ca3af;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 16px;
+    min-height: 20px;
+}
+QPushButton#topSegBtn:hover {
+    color: #f8fafc;
+}
+QPushButton#topSegBtn[active="true"] {
+    background-color: #1a1e29;
+    color: #f8fafc;
+    font-weight: 700;
 }
 
 QLabel#pageTitleLabel {
-    font-size: 15px;
-    font-weight: 800;
+    font-size: 14px;
+    font-weight: 700;
     color: #f8fafc;
 }
 
 QPushButton#sessionTabBtn {
-    background-color: #141b2b;
-    border: 1px solid #1e293b;
-    border-bottom: 2px solid #ef4444;
+    background-color: rgba(225, 29, 72, 0.14);
+    border: none;
     border-radius: 7px;
-    color: #f8fafc;
+    color: #fecdd3;
     font-size: 12px;
     font-weight: 700;
     padding: 5px 12px;
     min-height: 20px;
 }
 QPushButton#sessionTabBtn[active="false"] {
-    border-bottom: 1px solid #1e293b;
-    color: #94a3b8;
+    background-color: transparent;
+    color: #9ca3af;
 }
 QPushButton#sessionTabBtn:hover {
-    background-color: #1a2338;
-    color: #f8fafc;
+    background-color: rgba(225, 29, 72, 0.24);
+    color: #ffffff;
 }
 
 QPushButton#hostTabBtn {
-    background-color: #064e3b;
-    border: 1px solid #065f46;
-    border-bottom: 2px solid #22c55e;
+    background-color: rgba(34, 197, 94, 0.16);
+    border: none;
     border-radius: 7px;
-    color: #ecfdf5;
+    color: #dcfce7;
     font-size: 12px;
     font-weight: 700;
     padding: 5px 12px;
     min-height: 20px;
 }
 QPushButton#hostTabBtn[active="false"] {
-    background-color: #141b2b;
-    border-color: #1e293b;
-    border-bottom: 1px solid #1e293b;
-    color: #86efac;
+    background-color: transparent;
+    color: #4ade80;
 }
 QPushButton#hostTabBtn:hover {
-    background-color: #065f46;
+    background-color: rgba(34, 197, 94, 0.26);
     color: #ffffff;
 }
 
 QPushButton#sessionTabClose {
-    background-color: #141b2b;
-    border: 1px solid #1e293b;
+    background-color: #161922;
+    border: 1px solid #262b38;
     border-radius: 9px;
-    color: #94a3b8;
+    color: #9ca3af;
     font-size: 11px;
     font-weight: 700;
     min-width: 20px;
@@ -954,15 +975,15 @@ QPushButton#sessionTabClose {
     padding: 0px;
 }
 QPushButton#sessionTabClose:hover {
-    background-color: #ef4444;
-    border-color: #ef4444;
+    background-color: #e11d48;
+    border-color: #e11d48;
     color: #ffffff;
 }
 
 QLineEdit#headerSearch {
-    background-color: #090b10;
-    border: 1px solid #1e293b;
-    border-radius: 16px;
+    background-color: #090a0d;
+    border: 1px solid #222632;
+    border-radius: 8px;
     color: #f8fafc;
     font-size: 12px;
     font-weight: 500;
@@ -973,31 +994,31 @@ QLineEdit#headerSearch {
     max-height: 32px;
 }
 QLineEdit#headerSearch:focus {
-    border-color: #ef4444;
+    border-color: #e11d48;
 }
 
 QPushButton#securityChip {
-    background-color: #141b2b;
-    border: 1px solid #1e293b;
+    background-color: #161922;
+    border: 1px solid #262b38;
     border-radius: 14px;
-    color: #94a3b8;
+    color: #9ca3af;
     font-size: 11px;
     font-weight: 700;
     padding: 5px 11px;
     min-height: 18px;
 }
 QPushButton#securityChip[secure="true"] {
-    background-color: rgba(34, 197, 94, 0.12);
-    border: 1px solid rgba(34, 197, 94, 0.36);
-    color: #22c55e;
+    background-color: rgba(34, 197, 94, 0.10);
+    border: 1px solid rgba(34, 197, 94, 0.28);
+    color: #4ade80;
 }
 QPushButton#securityChip:hover {
-    border-color: #334155;
+    border-color: #353c4d;
 }
 
 QPushButton#privilegeChip {
-    background-color: rgba(245, 158, 11, 0.14);
-    border: 1px solid rgba(245, 158, 11, 0.42);
+    background-color: rgba(245, 158, 11, 0.10);
+    border: 1px solid rgba(245, 158, 11, 0.30);
     border-radius: 14px;
     color: #fbbf24;
     font-size: 11px;
@@ -1006,49 +1027,152 @@ QPushButton#privilegeChip {
     min-height: 18px;
 }
 QPushButton#privilegeChip[admin="true"] {
-    background-color: rgba(34, 197, 94, 0.12);
-    border: 1px solid rgba(34, 197, 94, 0.36);
-    color: #22c55e;
+    background-color: rgba(34, 197, 94, 0.10);
+    border: 1px solid rgba(34, 197, 94, 0.28);
+    color: #4ade80;
 }
 QPushButton#privilegeChip:hover {
-    border-color: #64748b;
+    border-color: #4b5563;
 }
 
-/* ELEVATED COMMAND CARDS */
+/* ELEVATED ENTERPRISE CARDS */
 QFrame#commandCard, QFrame#workstationCard {
-    background-color: #141b2b;
-    border: 1px solid #1e293b;
+    background-color: #111319;
+    border: 1px solid #222632;
     border-radius: 12px;
 }
 QFrame#workstationCard:hover {
-    border-color: #334155;
-    background-color: #172033;
+    border-color: #353c4d;
+    background-color: #161922;
+}
+
+QFrame#heroCard {
+    background-color: #111319;
+    border: 1px solid #1e222d;
+    border-radius: 12px;
+}
+
+QFrame#hcRow {
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid #1a1e28;
+    border-radius: 0px;
+}
+
+QFrame#hcRowLast {
+    background: transparent;
+    border: none;
+    border-radius: 0px;
+}
+
+QFrame#hcDivider {
+    background-color: #1c202a;
+    max-height: 1px;
+    min-height: 1px;
+    border: none;
+}
+
+QFrame#telemBar {
+    background-color: #0c0e13;
+    border: none;
+    border-top: 1px solid #1d212b;
+    border-radius: 0px;
+}
+
+QLabel#telemStatText {
+    color: #9ca3af;
+    font-family: Consolas, "Cascadia Mono", monospace;
+    font-size: 11px;
+    font-weight: 600;
+    background: transparent;
+    border: none;
+}
+
+QPushButton#telemAudioBtn {
+    background: transparent;
+    border: none;
+    color: #9ca3af;
+    font-family: Consolas, "Cascadia Mono", monospace;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 6px;
+}
+QPushButton#telemAudioBtn:hover {
+    color: #f8fafc;
+}
+QPushButton#telemAudioBtn:checked {
+    color: #fb7185;
+}
+
+QPushButton#btnCompact {
+    background-color: #161922;
+    border: 1px solid #262b38;
+    border-radius: 6px;
+    color: #f8fafc;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 4px 8px;
+    min-height: 18px;
+}
+QPushButton#btnCompact:hover {
+    background-color: #1f2430;
+    border-color: #353c4d;
+}
+
+QPushButton#btnCompactDanger {
+    background-color: rgba(225, 29, 72, 0.10);
+    border: 1px solid rgba(225, 29, 72, 0.30);
+    border-radius: 6px;
+    color: #fb7185;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 4px 8px;
+    min-height: 18px;
+}
+QPushButton#btnCompactDanger:hover {
+    background-color: #e11d48;
+    border-color: #e11d48;
+    color: #ffffff;
+}
+
+QFrame#flatRow {
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid #1d212b;
+    border-radius: 0px;
+}
+
+QFrame#shareLine {
+    background-color: #1f232e;
+    max-height: 1px;
+    min-height: 1px;
+    border: none;
 }
 
 QFrame#insetPanel {
-    background-color: #090b10;
-    border: 1px solid #1e293b;
+    background-color: #0c0e13;
+    border: 1px solid #222632;
     border-radius: 9px;
 }
 
 QLabel#cardHeading {
-    font-size: 16px;
-    font-weight: 800;
+    font-size: 15px;
+    font-weight: 700;
     color: #f8fafc;
 }
 
 QLabel#sectionSub {
     font-size: 11px;
-    font-weight: 700;
-    color: #94a3b8;
+    font-weight: 600;
+    color: #9ca3af;
 }
 
 QLabel#deskIdValue {
-    font-family: Consolas, "Cascadia Mono", monospace;
-    font-size: 18px;
+    font-family: "Segoe UI Variable", "Segoe UI", Consolas, monospace;
+    font-size: 26px;
     font-weight: 800;
     color: #f8fafc;
-    letter-spacing: 0.8px;
+    letter-spacing: 0.6px;
 }
 
 QLabel#deskIdValueCompact {
@@ -1060,9 +1184,9 @@ QLabel#deskIdValueCompact {
 }
 
 QLabel#pillOnline {
-    background-color: rgba(34, 197, 94, 0.12);
-    border: 1px solid rgba(34, 197, 94, 0.38);
-    color: #22c55e;
+    background-color: rgba(34, 197, 94, 0.10);
+    border: 1px solid rgba(34, 197, 94, 0.28);
+    color: #4ade80;
     font-size: 10px;
     font-weight: 700;
     border-radius: 10px;
@@ -1070,8 +1194,8 @@ QLabel#pillOnline {
 }
 
 QLabel#pillConnecting {
-    background-color: rgba(245, 158, 11, 0.12);
-    border: 1px solid rgba(245, 158, 11, 0.35);
+    background-color: rgba(245, 158, 11, 0.10);
+    border: 1px solid rgba(245, 158, 11, 0.28);
     color: #fbbf24;
     font-size: 10px;
     font-weight: 700;
@@ -1080,9 +1204,9 @@ QLabel#pillConnecting {
 }
 
 QLabel#pillNeutral {
-    background-color: rgba(148, 163, 184, 0.10);
-    border: 1px solid #1e293b;
-    color: #94a3b8;
+    background-color: #161922;
+    border: 1px solid #262b38;
+    color: #9ca3af;
     font-size: 10px;
     font-weight: 700;
     border-radius: 10px;
@@ -1090,8 +1214,8 @@ QLabel#pillNeutral {
 }
 
 QLabel#pillRecent {
-    background-color: rgba(56, 189, 248, 0.12);
-    border: 1px solid rgba(56, 189, 248, 0.30);
+    background-color: rgba(56, 189, 248, 0.10);
+    border: 1px solid rgba(56, 189, 248, 0.26);
     color: #38bdf8;
     font-size: 10px;
     font-weight: 700;
@@ -1100,9 +1224,9 @@ QLabel#pillRecent {
 }
 
 QLabel#pillRevoked {
-    background-color: rgba(239, 68, 68, 0.14);
-    border: 1px solid rgba(239, 68, 68, 0.38);
-    color: #f87171;
+    background-color: rgba(225, 29, 72, 0.12);
+    border: 1px solid rgba(225, 29, 72, 0.32);
+    color: #fb7185;
     font-size: 10px;
     font-weight: 700;
     border-radius: 10px;
@@ -1110,8 +1234,8 @@ QLabel#pillRevoked {
 }
 
 QLabel#pillGameActive {
-    background-color: rgba(168, 85, 247, 0.16);
-    border: 1px solid rgba(168, 85, 247, 0.42);
+    background-color: rgba(168, 85, 247, 0.14);
+    border: 1px solid rgba(168, 85, 247, 0.34);
     color: #c084fc;
     font-size: 10px;
     font-weight: 800;
@@ -1120,20 +1244,20 @@ QLabel#pillGameActive {
 }
 
 QLabel#pillTelemetry {
-    background-color: #090b10;
-    border: 1px solid #1e293b;
-    color: #cbd5e1;
+    background-color: #161922;
+    border: 1px solid #222632;
+    color: #d1d5db;
     font-family: Consolas, "Cascadia Mono", monospace;
     font-size: 11px;
-    font-weight: 700;
-    border-radius: 9px;
-    padding: 4px 9px;
+    font-weight: 600;
+    border-radius: 7px;
+    padding: 3px 8px;
 }
 
 QLabel#hudChip {
-    background-color: #090b10;
-    border: 1px solid #1e293b;
-    color: #cbd5e1;
+    background-color: #0c0e13;
+    border: 1px solid #222632;
+    color: #d1d5db;
     font-family: Consolas, "Cascadia Mono", monospace;
     font-size: 10px;
     font-weight: 700;
@@ -1143,8 +1267,8 @@ QLabel#hudChip {
 
 /* INPUTS & MONO URL FIELDS */
 QLineEdit#inputField {
-    background-color: #090b10;
-    border: 1px solid #1e293b;
+    background-color: #0c0e13;
+    border: 1px solid #262b38;
     border-radius: 8px;
     color: #f8fafc;
     padding: 0px 12px;
@@ -1153,12 +1277,12 @@ QLineEdit#inputField {
     min-height: 38px;
 }
 QLineEdit#inputField:focus {
-    border-color: #ef4444;
+    border-color: #e11d48;
 }
 
 QLineEdit#inputRemoteId {
-    background-color: #090b10;
-    border: 1px solid #1e293b;
+    background-color: #0c0e13;
+    border: 1px solid #262b38;
     border-radius: 8px;
     color: #f8fafc;
     padding: 0px 12px;
@@ -1168,14 +1292,14 @@ QLineEdit#inputRemoteId {
     min-height: 40px;
 }
 QLineEdit#inputRemoteId:focus {
-    border-color: #ef4444;
+    border-color: #e11d48;
 }
 
 QLineEdit#monoUrlBox {
-    background-color: #090b10;
-    border: 1px solid #1e293b;
+    background-color: #0c0e13;
+    border: 1px solid #262b38;
     border-radius: 7px;
-    color: #f8fafc;
+    color: #e5e7eb;
     font-family: Consolas, "Cascadia Mono", monospace;
     font-size: 11px;
     font-weight: 600;
@@ -1186,110 +1310,111 @@ QLineEdit#monoUrlBox {
 
 /* BUTTONS */
 QPushButton#btnPrimary {
-    background-color: #ef4444;
+    background-color: #e11d48;
     border: none;
     border-radius: 8px;
     color: #ffffff;
-    font-size: 14px;
-    font-weight: 800;
+    font-size: 13px;
+    font-weight: 700;
     min-height: 40px;
     padding: 8px 16px;
 }
 QPushButton#btnPrimary:hover {
-    background-color: #f87171;
+    background-color: #f43f5e;
 }
 QPushButton#btnPrimary:pressed {
-    background-color: #dc2626;
+    background-color: #be123c;
 }
 QPushButton#btnPrimary:disabled {
-    background-color: #7f1d1d;
+    background-color: #581c2c;
     color: #cbd5e1;
 }
 
 QPushButton#btnSecondary {
-    background-color: #0f1420;
-    border: 1px solid #1e293b;
+    background-color: #161922;
+    border: 1px solid #262b38;
     border-radius: 7px;
     color: #f8fafc;
     font-size: 12px;
-    font-weight: 700;
+    font-weight: 600;
     padding: 6px 12px;
     min-height: 24px;
 }
 QPushButton#btnSecondary:hover {
-    background-color: #1e293b;
-    border-color: #334155;
+    background-color: #1f2430;
+    border-color: #353c4d;
 }
 
 QPushButton#btnPreview {
-    background-color: rgba(34, 197, 94, 0.08);
-    border: 1px solid rgba(34, 197, 94, 0.34);
+    background-color: #161922;
+    border: 1px solid rgba(225, 29, 72, 0.36);
     border-radius: 8px;
-    color: #22c55e;
+    color: #f8fafc;
     font-size: 12px;
-    font-weight: 700;
+    font-weight: 600;
     min-height: 36px;
     padding: 6px 12px;
 }
 QPushButton#btnPreview:hover {
-    background-color: rgba(34, 197, 94, 0.16);
+    background-color: rgba(225, 29, 72, 0.14);
+    border-color: rgba(225, 29, 72, 0.56);
 }
 
 QPushButton#btnFilterTab {
-    background-color: #0f1420;
-    border: 1px solid #1e293b;
+    background-color: #111319;
+    border: 1px solid #222632;
     border-radius: 7px;
-    color: #94a3b8;
+    color: #9ca3af;
     font-size: 11px;
     font-weight: 700;
     padding: 5px 12px;
 }
 QPushButton#btnFilterTab[active="true"] {
-    background-color: #ef4444;
-    border-color: #ef4444;
+    background-color: #e11d48;
+    border-color: #e11d48;
     color: #ffffff;
 }
 
 QPushButton#btnPeerConnect {
-    background-color: #0f1420;
-    border: 1px solid #1e293b;
+    background-color: #161922;
+    border: 1px solid #262b38;
     border-radius: 7px;
     color: #f8fafc;
     font-size: 12px;
-    font-weight: 700;
+    font-weight: 600;
     padding: 6px 10px;
     min-height: 26px;
 }
 QPushButton#btnPeerConnect:hover {
-    background-color: #ef4444;
-    border-color: #ef4444;
+    background-color: #e11d48;
+    border-color: #e11d48;
     color: #ffffff;
 }
 
 QPushButton#btnDangerGhost {
-    background-color: rgba(239, 68, 68, 0.10);
-    border: 1px solid rgba(239, 68, 68, 0.34);
+    background-color: rgba(225, 29, 72, 0.10);
+    border: 1px solid rgba(225, 29, 72, 0.32);
     border-radius: 7px;
-    color: #f87171;
+    color: #fb7185;
     font-size: 12px;
-    font-weight: 700;
+    font-weight: 600;
     padding: 6px 12px;
     min-height: 24px;
 }
 QPushButton#btnDangerGhost:hover {
-    background-color: #ef4444;
-    border-color: #ef4444;
+    background-color: #e11d48;
+    border-color: #e11d48;
     color: #ffffff;
 }
 QPushButton#btnDangerGhost:disabled {
-    background-color: #0f1420;
-    border-color: #1e293b;
-    color: #475569;
+    background-color: #111319;
+    border-color: #222632;
+    color: #4b5563;
 }
 
 QComboBox#settingsCombo {
-    background-color: #090b10;
-    border: 1px solid #1e293b;
+    background-color: #0c0e13;
+    border: 1px solid #262b38;
     border-radius: 7px;
     color: #f8fafc;
     padding: 4px 24px 4px 10px;
@@ -1298,8 +1423,8 @@ QComboBox#settingsCombo {
     min-height: 26px;
 }
 QComboBox#qualityCombo {
-    background-color: #090b10;
-    border: 1px solid #1e293b;
+    background-color: #0c0e13;
+    border: 1px solid #262b38;
     border-radius: 6px;
     color: #f8fafc;
     padding: 3px 18px 3px 8px;
@@ -1314,16 +1439,16 @@ QComboBox#settingsCombo::drop-down, QComboBox#qualityCombo::drop-down {
     width: 18px;
 }
 QComboBox#settingsCombo QAbstractItemView, QComboBox#qualityCombo QAbstractItemView {
-    background-color: #141b2b;
-    border: 1px solid #1e293b;
+    background-color: #111319;
+    border: 1px solid #262b38;
     color: #f8fafc;
-    selection-background-color: #ef4444;
+    selection-background-color: #e11d48;
     selection-color: #ffffff;
     outline: none;
 }
 
 QCheckBox#settingsCheckbox {
-    color: #cbd5e1;
+    color: #d1d5db;
     font-size: 12px;
     font-weight: 600;
     spacing: 8px;
@@ -1333,28 +1458,28 @@ QCheckBox#settingsCheckbox::indicator {
     width: 16px;
     height: 16px;
     border-radius: 4px;
-    border: 1px solid #334155;
-    background-color: #090b10;
+    border: 1px solid #353c4d;
+    background-color: #0c0e13;
 }
 QCheckBox#settingsCheckbox::indicator:checked {
-    background-color: #ef4444;
-    border-color: #ef4444;
+    background-color: #e11d48;
+    border-color: #e11d48;
 }
 
 /* SLIM DARK SCROLLBAR */
 QScrollBar:vertical {
     border: none;
-    background: #090b10;
+    background: #090a0d;
     width: 6px;
     margin: 0px;
 }
 QScrollBar::handle:vertical {
-    background: #1e293b;
+    background: #222632;
     min-height: 24px;
     border-radius: 3px;
 }
 QScrollBar::handle:vertical:hover {
-    background: #334155;
+    background: #353c4d;
 }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
     height: 0px;
@@ -1365,14 +1490,14 @@ QScrollBar:horizontal {
 
 /* REMOTE SESSION HUD */
 QFrame#sessionHud {
-    background-color: rgba(15, 20, 32, 0.94);
-    border: 1px solid #1e293b;
-    border-radius: 16px;
+    background-color: rgba(13, 15, 20, 0.94);
+    border: 1px solid #222632;
+    border-radius: 14px;
 }
 
 QPushButton#hudBtn {
-    background-color: #141b2b;
-    border: 1px solid #1e293b;
+    background-color: #161922;
+    border: 1px solid #262b38;
     color: #f8fafc;
     border-radius: 6px;
     padding: 4px 7px;
@@ -1380,33 +1505,33 @@ QPushButton#hudBtn {
     font-size: 11px;
 }
 QPushButton#hudBtn:hover {
-    background-color: #1e293b;
+    background-color: #1f2430;
 }
 QPushButton#hudBtn:checked {
-    background-color: #ef4444;
-    border-color: #ef4444;
+    background-color: #e11d48;
+    border-color: #e11d48;
     color: #ffffff;
 }
 
 QPushButton#btnDisconnect {
-    background-color: #ef4444;
+    background-color: #e11d48;
     color: #ffffff;
     border: none;
     border-radius: 6px;
     padding: 4px 12px;
-    font-weight: 800;
+    font-weight: 700;
     font-size: 11px;
 }
 QPushButton#btnDisconnect:hover {
-    background-color: #dc2626;
+    background-color: #be123c;
 }
 
 QMessageBox QLabel {
     color: #f8fafc;
 }
 QMessageBox QPushButton {
-    background-color: #141b2b;
-    border: 1px solid #1e293b;
+    background-color: #161922;
+    border: 1px solid #262b38;
     border-radius: 6px;
     color: #f8fafc;
     font-weight: 700;
@@ -1414,8 +1539,8 @@ QMessageBox QPushButton {
     min-width: 72px;
 }
 QMessageBox QPushButton:hover {
-    background-color: #ef4444;
-    border-color: #ef4444;
+    background-color: #e11d48;
+    border-color: #e11d48;
 }
 """
 
@@ -1779,27 +1904,34 @@ class DesklineMainWindow(QMainWindow):
         self.setCentralWidget(central)
         self.setStyleSheet(ANYDESK_STYLE)
 
-        root = QHBoxLayout(central)
+        root = QVBoxLayout(central)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
 
-        # 1. Left Navigation Rail (~176px)
-        self.nav_rail = self._build_nav_rail()
-        root.addWidget(self.nav_rail)
+        # 1. Full-Width Top Bar (54px — Mockup 1)
+        self.top_bar = self._build_top_bar()
+        root.addWidget(self.top_bar)
 
-        # 2. Right Main Pane (Top Bar + Stacked Pages)
+        # 2. Body Row: Slim Icon Left Rail (84px) + Main Pane (Stack + Docked Bottom Telemetry Bar)
+        body_row = QHBoxLayout()
+        body_row.setContentsMargins(0, 0, 0, 0)
+        body_row.setSpacing(0)
+
+        self.nav_rail = self._build_nav_rail()
+        body_row.addWidget(self.nav_rail)
+
         self.main_pane = QWidget()
         self.main_pane.setObjectName("mainPane")
         main_layout = QVBoxLayout(self.main_pane)
         main_layout.setContentsMargins(0, 0, 0, 0)
         main_layout.setSpacing(0)
 
-        self.top_bar = self._build_top_bar()
-        main_layout.addWidget(self.top_bar)
-
         self.stack = QStackedWidget()
         self.stack.setObjectName("pageStack")
         main_layout.addWidget(self.stack, stretch=1)
+
+        self.bottom_telem_bar = self._build_bottom_telem_bar()
+        main_layout.addWidget(self.bottom_telem_bar)
 
         self.page_connect = self._build_page_connect()
         self.page_devices = self._build_page_devices()
@@ -1815,7 +1947,8 @@ class DesklineMainWindow(QMainWindow):
         self.stack.addWidget(self.page_session)
         self.stack.addWidget(self.page_host_connected)
 
-        root.addWidget(self.main_pane, stretch=1)
+        body_row.addWidget(self.main_pane, stretch=1)
+        root.addLayout(body_row, stretch=1)
 
         # Floating Toast Overlay
         self.toast = ToastOverlay(central)
@@ -1825,105 +1958,80 @@ class DesklineMainWindow(QMainWindow):
     def _build_nav_rail(self) -> QFrame:
         rail = QFrame()
         rail.setObjectName("navRail")
-        rail.setFixedWidth(176)
+        rail.setFixedWidth(84)
 
         layout = QVBoxLayout(rail)
-        layout.setContentsMargins(12, 16, 12, 14)
+        layout.setContentsMargins(6, 14, 6, 14)
         layout.setSpacing(6)
 
-        # Brand Header
-        brand_row = QHBoxLayout()
-        brand_row.setContentsMargins(4, 0, 4, 8)
-        brand_row.setSpacing(9)
-
-        logo = QLabel()
-        logo.setPixmap(create_anydesk_icon(28).pixmap(28, 28))
-        brand_row.addWidget(logo)
-
-        brand_text = QVBoxLayout()
-        brand_text.setSpacing(0)
-        lbl_brand = QLabel("Deskline")
-        lbl_brand.setObjectName("brandWordmark")
-        lbl_sub = QLabel("ENTERPRISE REMOTE")
-        lbl_sub.setObjectName("brandSub")
-        brand_text.addWidget(lbl_brand)
-        brand_text.addWidget(lbl_sub)
-        brand_row.addLayout(brand_text)
-        brand_row.addStretch()
-        layout.addLayout(brand_row)
-
-        # 4 Navigation Items
-        self.nav_buttons: Dict[int, QPushButton] = {}
+        # 4 Slim Icon-Above-Label Navigation Items (Mockup 1)
+        self.nav_buttons: Dict[int, QToolButton] = {}
         nav_specs = [
-            (self.PAGE_CONNECT, "Connect", "connect"),
+            (self.PAGE_CONNECT, "Home", "connect"),
             (self.PAGE_DEVICES, "Devices", "devices"),
-            (self.PAGE_MOBILE, "Mobile && Web", "mobile"),
+            (self.PAGE_MOBILE, "Mobile", "mobile"),
             (self.PAGE_SETTINGS, "Settings", "settings"),
         ]
         for page_idx, label, icon_kind in nav_specs:
-            btn = QPushButton(f"  {label}")
+            btn = QToolButton()
             btn.setObjectName("navBtn")
+            btn.setText(label)
+            btn.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
+            btn.setIcon(create_nav_icon(icon_kind, "#9ca3af", 20))
+            btn.setIconSize(QPixmap(20, 20).size())
+            btn.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
             btn.setProperty("active", page_idx == self.PAGE_CONNECT)
-            btn.setIcon(create_nav_icon(icon_kind, "#94a3b8", 16))
             btn.setCursor(QCursor(Qt.PointingHandCursor))
-            btn.clicked.connect(lambda checked, idx=page_idx: self.navigate_to(idx))
+            btn.clicked.connect(lambda checked=False, idx=page_idx: self.navigate_to(idx))
             layout.addWidget(btn)
             self.nav_buttons[page_idx] = btn
 
         layout.addStretch()
-
-        # Live Always-On Global Status Footer Pill
-        self.rail_global_pill = QPushButton("⟳ Connecting...")
-        self.rail_global_pill.setObjectName("railGlobalPill")
-        self.rail_global_pill.setProperty("online", False)
-        self.rail_global_pill.setCursor(QCursor(Qt.PointingHandCursor))
-        self.rail_global_pill.setToolTip("Always-On Global Tunnel Status (click to view Settings)")
-        self.rail_global_pill.clicked.connect(lambda: self.navigate_to(self.PAGE_SETTINGS))
-        layout.addWidget(self.rail_global_pill)
-
         return rail
 
     def _build_top_bar(self) -> QFrame:
         bar = QFrame()
         bar.setObjectName("topBar")
-        bar.setFixedHeight(52)
+        bar.setFixedHeight(54)
 
         layout = QHBoxLayout(bar)
         layout.setContentsMargins(16, 0, 16, 0)
-        layout.setSpacing(10)
+        layout.setSpacing(12)
+
+        # Brand Left: Diamond mark + Deskline wordmark
+        logo = QLabel()
+        logo.setPixmap(create_anydesk_icon(26).pixmap(26, 26))
+        layout.addWidget(logo)
+
+        lbl_brand = QLabel("Deskline")
+        lbl_brand.setObjectName("brandWordmark")
+        layout.addWidget(lbl_brand)
 
         self.lbl_page_title = QLabel("Connect")
         self.lbl_page_title.setObjectName("pageTitleLabel")
+        self.lbl_page_title.setVisible(False)
         layout.addWidget(self.lbl_page_title)
 
-        # Active Session Tab (shown whenever a session is running)
-        self.session_tab_wrap = QWidget()
-        st_layout = QHBoxLayout(self.session_tab_wrap)
-        st_layout.setContentsMargins(6, 0, 0, 0)
-        st_layout.setSpacing(4)
+        layout.addStretch()
 
-        self.tab_session = QPushButton("Session: Remote")
-        self.tab_session.setObjectName("sessionTabBtn")
-        self.tab_session.setProperty("active", False)
-        self.tab_session.setCursor(QCursor(Qt.PointingHandCursor))
-        self.tab_session.clicked.connect(lambda: self.navigate_to(self.PAGE_SESSION))
-        st_layout.addWidget(self.tab_session)
+        # Center Segmented Workspace Switcher (Home | Connected | Session)
+        seg_wrap = QFrame()
+        seg_wrap.setObjectName("topSegWrap")
+        seg_lay = QHBoxLayout(seg_wrap)
+        seg_lay.setContentsMargins(3, 3, 3, 3)
+        seg_lay.setSpacing(3)
 
-        self.tab_session_close = QPushButton("✕")
-        self.tab_session_close.setObjectName("sessionTabClose")
-        self.tab_session_close.setToolTip("Disconnect active session")
-        self.tab_session_close.setCursor(QCursor(Qt.PointingHandCursor))
-        self.tab_session_close.clicked.connect(self.end_session)
-        st_layout.addWidget(self.tab_session_close)
+        self.tab_home = QPushButton("Home")
+        self.tab_home.setObjectName("topSegBtn")
+        self.tab_home.setProperty("active", True)
+        self.tab_home.setCursor(QCursor(Qt.PointingHandCursor))
+        self.tab_home.clicked.connect(lambda: self.navigate_to(self.PAGE_CONNECT))
+        seg_lay.addWidget(self.tab_home)
 
-        self.session_tab_wrap.setVisible(False)
-        layout.addWidget(self.session_tab_wrap)
-
-        # Host Connected Tab (shown whenever one or more viewers connect to this PC)
         self.host_tab_wrap = QWidget()
         ht_layout = QHBoxLayout(self.host_tab_wrap)
-        ht_layout.setContentsMargins(4, 0, 0, 0)
-        ht_layout.setSpacing(4)
+        ht_layout.setContentsMargins(0, 0, 0, 0)
+        ht_layout.setSpacing(3)
 
         self.tab_host_session = QPushButton("● Connected")
         self.tab_host_session.setObjectName("hostTabBtn")
@@ -1940,21 +2048,35 @@ class DesklineMainWindow(QMainWindow):
         ht_layout.addWidget(self.tab_host_close)
 
         self.host_tab_wrap.setVisible(False)
-        layout.addWidget(self.host_tab_wrap)
+        seg_lay.addWidget(self.host_tab_wrap)
+
+        self.session_tab_wrap = QWidget()
+        st_layout = QHBoxLayout(self.session_tab_wrap)
+        st_layout.setContentsMargins(0, 0, 0, 0)
+        st_layout.setSpacing(3)
+
+        self.tab_session = QPushButton("Session: Remote")
+        self.tab_session.setObjectName("sessionTabBtn")
+        self.tab_session.setProperty("active", False)
+        self.tab_session.setCursor(QCursor(Qt.PointingHandCursor))
+        self.tab_session.clicked.connect(lambda: self.navigate_to(self.PAGE_SESSION))
+        st_layout.addWidget(self.tab_session)
+
+        self.tab_session_close = QPushButton("✕")
+        self.tab_session_close.setObjectName("sessionTabClose")
+        self.tab_session_close.setToolTip("Disconnect active session")
+        self.tab_session_close.setCursor(QCursor(Qt.PointingHandCursor))
+        self.tab_session_close.clicked.connect(self.end_session)
+        st_layout.addWidget(self.tab_session_close)
+
+        self.session_tab_wrap.setVisible(False)
+        seg_lay.addWidget(self.session_tab_wrap)
+
+        layout.addWidget(seg_wrap)
 
         layout.addStretch()
 
-        # Quick Filter Search Pill (Ctrl+K)
-        self.header_search = QLineEdit()
-        self.header_search.setObjectName("headerSearch")
-        self.header_search.setPlaceholderText("Quick Filter... (Ctrl+K)")
-        self.header_search.setClearButtonEnabled(True)
-        self.header_search.addAction(create_search_icon("#94a3b8", 15), QLineEdit.LeadingPosition)
-        self.header_search.textChanged.connect(self.on_search_changed)
-        self.header_search.returnPressed.connect(self.on_search_submit)
-        layout.addWidget(self.header_search)
-
-        # Privilege / Restricted Spaces Chip
+        # Right Status Pills (Admin | Approval: ON | ● Global Online — exact Mockup 1)
         self.privilege_chip = QPushButton("Unlock Admin")
         self.privilege_chip.setObjectName("privilegeChip")
         self.privilege_chip.setProperty("admin", False)
@@ -1965,7 +2087,6 @@ class DesklineMainWindow(QMainWindow):
         self.privilege_chip.clicked.connect(self._on_privilege_chip_clicked)
         layout.addWidget(self.privilege_chip)
 
-        # Security Status Chip
         self.security_chip = QPushButton("Approval: ON")
         self.security_chip.setObjectName("securityChip")
         self.security_chip.setProperty("secure", True)
@@ -1973,6 +2094,69 @@ class DesklineMainWindow(QMainWindow):
         self.security_chip.setToolTip("Click to configure Host Approval & Session PIN")
         self.security_chip.clicked.connect(lambda: self.navigate_to(self.PAGE_SETTINGS))
         layout.addWidget(self.security_chip)
+
+        self.rail_global_pill = QPushButton("⟳ Connecting...")
+        self.rail_global_pill.setObjectName("railGlobalPill")
+        self.rail_global_pill.setProperty("online", False)
+        self.rail_global_pill.setCursor(QCursor(Qt.PointingHandCursor))
+        self.rail_global_pill.setToolTip("Always-On Global Tunnel Status (click to view Settings)")
+        self.rail_global_pill.clicked.connect(lambda: self.navigate_to(self.PAGE_SETTINGS))
+        layout.addWidget(self.rail_global_pill)
+
+        return bar
+
+    def _build_bottom_telem_bar(self) -> QFrame:
+        bar = QFrame()
+        bar.setObjectName("telemBar")
+        bar.setFixedHeight(34)
+        lay = QHBoxLayout(bar)
+        lay.setContentsMargins(20, 0, 20, 0)
+        lay.setSpacing(12)
+
+        self.cmd_capture_chip = QLabel("DXGI")
+        self.cmd_capture_chip.setObjectName("telemStatText")
+        lay.addWidget(self.cmd_capture_chip)
+
+        lay.addStretch()
+
+        self.cmd_codec_chip = QLabel("--")
+        self.cmd_codec_chip.setObjectName("telemStatText")
+        lay.addWidget(self.cmd_codec_chip)
+
+        lay.addStretch()
+
+        self.cmd_res_chip = QLabel("Native · 60 FPS")
+        self.cmd_res_chip.setObjectName("telemStatText")
+        lay.addWidget(self.cmd_res_chip)
+
+        lay.addStretch()
+
+        self.cmd_rtt_chip = QLabel("-- ms")
+        self.cmd_rtt_chip.setObjectName("telemStatText")
+        lay.addWidget(self.cmd_rtt_chip)
+
+        lay.addStretch()
+
+        self.btn_host_audio_toggle = QPushButton("WASAPI Audio: ON")
+        self.btn_host_audio_toggle.setObjectName("telemAudioBtn")
+        self.btn_host_audio_toggle.setCheckable(True)
+        self.btn_host_audio_toggle.setChecked(False)
+        self.btn_host_audio_toggle.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_host_audio_toggle.setToolTip("Mute or unmute system audio streamed from this PC")
+        self.btn_host_audio_toggle.clicked.connect(self._on_host_audio_toggle_clicked)
+        lay.addWidget(self.btn_host_audio_toggle)
+
+        # Hidden secondary holders so telemetry updates remain cleanly backwards-compatible
+        self.cmd_fps_chip = QLabel("0 FPS")
+        self.cmd_fps_chip.setVisible(False)
+        self.cmd_encode_chip = QLabel("Enc: -- ms")
+        self.cmd_encode_chip.setVisible(False)
+        self.cmd_bitrate_chip = QLabel("-- Mbps")
+        self.cmd_bitrate_chip.setVisible(False)
+        self.cmd_profile_chip = QLabel("Gaming 60Hz")
+        self.cmd_profile_chip.setVisible(False)
+        self.cmd_game_badge = QLabel("Desktop")
+        self.cmd_game_badge.setVisible(False)
 
         return bar
 
@@ -1986,57 +2170,72 @@ class DesklineMainWindow(QMainWindow):
         scroll.setWidget(content)
         return scroll
 
-    def _create_private_share_panel(self) -> QFrame:
-        """Build a compact Private Share Link panel with badge, URL box, Copy, Regenerate, and Revoke."""
+    def _create_private_share_panel(self, compact: bool = False) -> QFrame:
+        """Build a clean Private Share Link panel (borderless inline mode on Home, boxed elsewhere)."""
         panel = QFrame()
-        panel.setObjectName("insetPanel")
+        panel.setObjectName("shareInline" if compact else "insetPanel")
+        if compact:
+            panel.setStyleSheet("QFrame#shareInline { background: transparent; border: none; }")
         panel.setMinimumWidth(0)
         p_lay = QVBoxLayout(panel)
-        p_lay.setContentsMargins(10, 9, 10, 9)
-        p_lay.setSpacing(7)
+        p_lay.setContentsMargins(0, 0, 0, 0) if compact else p_lay.setContentsMargins(10, 9, 10, 9)
+        p_lay.setSpacing(6 if compact else 7)
 
         head = QHBoxLayout()
         head.setSpacing(6)
-        lbl_title = QLabel("PRIVATE SHARE LINK")
+        lbl_title = QLabel("Private Share Link" if compact else "PRIVATE SHARE LINK")
         lbl_title.setObjectName("sectionSub")
         head.addWidget(lbl_title)
         head.addStretch()
 
         badge = QLabel("Active")
         badge.setObjectName("pillOnline")
+        if compact:
+            badge.setVisible(False)
         head.addWidget(badge)
         p_lay.addLayout(head)
 
-        url_row = QHBoxLayout()
-        url_row.setSpacing(6)
         url_box = QLineEdit("Waiting for Global URL or LAN IP...")
         url_box.setObjectName("monoUrlBox")
         url_box.setReadOnly(True)
         url_box.setMinimumWidth(0)
-        url_row.addWidget(url_box, stretch=1)
 
         btn_copy = QPushButton("Copy")
-        btn_copy.setObjectName("btnSecondary")
+        btn_copy.setObjectName("btnCompact" if compact else "btnSecondary")
         btn_copy.setCursor(QCursor(Qt.PointingHandCursor))
         btn_copy.clicked.connect(self.copy_invite_url)
-        url_row.addWidget(btn_copy)
-        p_lay.addLayout(url_row)
 
-        act_row = QHBoxLayout()
-        act_row.setSpacing(6)
         btn_regen = QPushButton("Regenerate")
-        btn_regen.setObjectName("btnSecondary")
+        btn_regen.setObjectName("btnCompact" if compact else "btnSecondary")
         btn_regen.setCursor(QCursor(Qt.PointingHandCursor))
         btn_regen.clicked.connect(self._on_invite_regenerate)
-        act_row.addWidget(btn_regen)
 
         btn_revoke = QPushButton("Revoke")
-        btn_revoke.setObjectName("btnDangerGhost")
+        btn_revoke.setObjectName("btnCompactDanger" if compact else "btnDangerGhost")
         btn_revoke.setCursor(QCursor(Qt.PointingHandCursor))
         btn_revoke.clicked.connect(self._on_invite_revoke)
-        act_row.addWidget(btn_revoke)
-        act_row.addStretch()
-        p_lay.addLayout(act_row)
+
+        if compact:
+            p_lay.addWidget(url_box)
+            act_row = QHBoxLayout()
+            act_row.setSpacing(5)
+            act_row.addWidget(btn_copy)
+            act_row.addWidget(btn_regen)
+            act_row.addWidget(btn_revoke)
+            act_row.addStretch()
+            p_lay.addLayout(act_row)
+        else:
+            url_row = QHBoxLayout()
+            url_row.setSpacing(6)
+            url_row.addWidget(url_box, stretch=1)
+            url_row.addWidget(btn_copy)
+            p_lay.addLayout(url_row)
+            act_row = QHBoxLayout()
+            act_row.setSpacing(6)
+            act_row.addWidget(btn_regen)
+            act_row.addWidget(btn_revoke)
+            act_row.addStretch()
+            p_lay.addLayout(act_row)
 
         self._invite_views.append({
             "badge": badge,
@@ -2047,184 +2246,85 @@ class DesklineMainWindow(QMainWindow):
         })
         return panel
 
+    def _create_compact_recent_row(self, dev: dict) -> QFrame:
+        row = QFrame()
+        row.setObjectName("flatRow")
+        row.setMinimumWidth(0)
+        lay = QHBoxLayout(row)
+        lay.setContentsMargins(0, 6, 0, 8)
+        lay.setSpacing(10)
+
+        dot = QLabel("●")
+        is_lan = (dev.get("source") != "Recent")
+        dot.setStyleSheet(f"color: {'#22c55e' if is_lan else '#6b7280'}; font-size: 9px;")
+        lay.addWidget(dot)
+
+        info = QVBoxLayout()
+        info.setSpacing(1)
+        name_lbl = QLabel(str(dev.get("name") or "Remote PC"))
+        name_lbl.setStyleSheet("color: #f8fafc; font-size: 13px; font-weight: 600;")
+        info.addWidget(name_lbl)
+
+        raw_sub = str(dev.get("formatted_id") or format_desk_id(dev.get("id", "")) or dev.get("ip", ""))
+        id_lbl = QLabel(raw_sub)
+        id_lbl.setStyleSheet("color: #6b7280; font-size: 11px; font-family: Consolas, monospace;")
+        info.addWidget(id_lbl)
+        lay.addLayout(info, stretch=1)
+
+        target_val = str(dev.get("id") or dev.get("ip") or "")
+        btn_conn = QPushButton("Connect")
+        btn_conn.setObjectName("btnCompact")
+        btn_conn.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_conn.clicked.connect(lambda checked=False, t=target_val: BRIDGE.sig_connect_requested.emit(t, ""))
+        lay.addWidget(btn_conn)
+        return row
+
     # ------------------------------------------------------------------
-    # PAGE 1: CONNECT (HERO 2-PANE + TELEMETRY BAR + QUICK-CONNECT STRIP)
+    # PAGE 1: HOME (ZERO-SCROLL 2x2 ENTERPRISE DASHBOARD — MOCKUP 1)
     # ------------------------------------------------------------------
     def _build_page_connect(self) -> QScrollArea:
         container = QWidget()
         container.setObjectName("scrollContent")
         layout = QVBoxLayout(container)
-        layout.setContentsMargins(18, 16, 18, 18)
-        layout.setSpacing(12)
+        layout.setContentsMargins(20, 18, 20, 18)
+        layout.setSpacing(14)
 
-        hero_grid = QGridLayout()
-        hero_grid.setSpacing(14)
-        hero_grid.setColumnStretch(0, 1)
-        hero_grid.setColumnStretch(1, 1)
+        grid = QGridLayout()
+        grid.setSpacing(16)
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(1, 1)
+        grid.setRowStretch(0, 5)
+        grid.setRowStretch(1, 4)
 
-        # ---- LEFT PANE: SHARE THIS PC ----
-        card_share = QFrame()
-        card_share.setObjectName("commandCard")
-        card_share.setMinimumWidth(0)
-        card_share.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-        share_lay = QVBoxLayout(card_share)
-        share_lay.setContentsMargins(14, 14, 14, 14)
-        share_lay.setSpacing(9)
-
-        share_head = QHBoxLayout()
-        lbl_share = QLabel("Share This PC")
-        lbl_share.setObjectName("cardHeading")
-        lbl_share.setMinimumWidth(0)
-        share_head.addWidget(lbl_share)
-        share_head.addStretch()
-        self.connect_wan_badge = QLabel("⟳ Connecting...")
-        self.connect_wan_badge.setObjectName("pillConnecting")
-        share_head.addWidget(self.connect_wan_badge)
-        share_lay.addLayout(share_head)
-
-        # Huge Copyable 12-digit / 9-digit Deskline ID
-        lbl_id_cap = QLabel("DESKLINE ID")
-        lbl_id_cap.setObjectName("sectionSub")
-        share_lay.addWidget(lbl_id_cap)
-
-        id_row = QHBoxLayout()
-        id_row.setSpacing(8)
-        box_id = QFrame()
-        box_id.setObjectName("insetPanel")
-        box_id.setMinimumHeight(44)
-        box_id.setMinimumWidth(0)
-        box_id_lay = QHBoxLayout(box_id)
-        box_id_lay.setContentsMargins(10, 0, 10, 0)
-        self.lbl_address = QLabel(self.current_id)
-        self.lbl_address.setObjectName("deskIdValue")
-        self.lbl_address.setMinimumWidth(0)
-        self.lbl_address.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        box_id_lay.addWidget(self.lbl_address)
-        box_id_lay.addStretch()
-        id_row.addWidget(box_id, stretch=1)
-
-        self.btn_copy = QPushButton("Copy")
-        self.btn_copy.setObjectName("btnSecondary")
-        self.btn_copy.setMinimumSize(62, 44)
-        self.btn_copy.setCursor(QCursor(Qt.PointingHandCursor))
-        self.btn_copy.clicked.connect(self.copy_address)
-        id_row.addWidget(self.btn_copy)
-        share_lay.addLayout(id_row)
-
-        # QR + Mobile/Web Summary Row
-        qr_row = QHBoxLayout()
-        qr_row.setSpacing(12)
-        self.connect_qr = IsoQrWidget("", size=112, clickable=True, parent=card_share)
-        self.connect_qr.setToolTip("Scan with mobile camera or click to enlarge")
-        self.connect_qr.clicked.connect(self.show_qr_dialog)
-        qr_row.addWidget(self.connect_qr, alignment=Qt.AlignTop)
-
-        qr_info = QVBoxLayout()
-        qr_info.setSpacing(6)
-        lbl_qr_title = QLabel("Mobile Scan")
-        lbl_qr_title.setStyleSheet("color: #f8fafc; font-size: 13px; font-weight: 700;")
-        qr_info.addWidget(lbl_qr_title)
-
-        self.lbl_connect_qr_hint = QLabel("Waiting for Global Always-On URL or LAN IP...")
-        self.lbl_connect_qr_hint.setStyleSheet("color: #94a3b8; font-size: 11px;")
-        self.lbl_connect_qr_hint.setWordWrap(True)
-        self.lbl_connect_qr_hint.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-        qr_info.addWidget(self.lbl_connect_qr_hint)
-
-        btn_open_mobile = QPushButton("Mobile && Web →")
-        btn_open_mobile.setObjectName("btnSecondary")
-        btn_open_mobile.setCursor(QCursor(Qt.PointingHandCursor))
-        btn_open_mobile.clicked.connect(lambda: self.navigate_to(self.PAGE_MOBILE))
-        qr_info.addWidget(btn_open_mobile, alignment=Qt.AlignLeft)
-        qr_info.addStretch()
-        qr_row.addLayout(qr_info, stretch=1)
-        share_lay.addLayout(qr_row)
-
-        # Private Share Link card/row
-        self.connect_invite_panel = self._create_private_share_panel()
-        share_lay.addWidget(self.connect_invite_panel)
-
-        # Global Always-On HTTPS URL (NO Stop Tunnel button!)
-        wan_cap_row = QHBoxLayout()
-        lbl_wan = QLabel("GLOBAL HTTPS URL")
-        lbl_wan.setObjectName("sectionSub")
-        wan_cap_row.addWidget(lbl_wan)
-        wan_cap_row.addStretch()
-        self.lbl_wan_inline_state = QLabel("Connecting...")
-        self.lbl_wan_inline_state.setStyleSheet("color: #fbbf24; font-size: 10px; font-weight: 700;")
-        wan_cap_row.addWidget(self.lbl_wan_inline_state)
-        share_lay.addLayout(wan_cap_row)
-
-        wan_url_row = QHBoxLayout()
-        wan_url_row.setSpacing(6)
-        self.wan_url_display = QLineEdit("Connecting to Cloudflare Tunnel...")
-        self.wan_url_display.setObjectName("monoUrlBox")
-        self.wan_url_display.setReadOnly(True)
-        self.wan_url_display.setMinimumWidth(0)
-        wan_url_row.addWidget(self.wan_url_display, stretch=1)
-
-        self.btn_copy_wan = QPushButton("Copy")
-        self.btn_copy_wan.setObjectName("btnSecondary")
-        self.btn_copy_wan.setCursor(QCursor(Qt.PointingHandCursor))
-        self.btn_copy_wan.clicked.connect(self.copy_wan_url)
-        wan_url_row.addWidget(self.btn_copy_wan)
-        share_lay.addLayout(wan_url_row)
-
-        # Primary Non-Loopback LAN URL (NEVER 127.0.0.1)
-        lbl_lan = QLabel("PRIMARY LAN URL")
-        lbl_lan.setObjectName("sectionSub")
-        share_lay.addWidget(lbl_lan)
-
-        lan_url_row = QHBoxLayout()
-        lan_url_row.setSpacing(6)
-        self.lan_url_display = QLineEdit("Detecting non-loopback LAN IP...")
-        self.lan_url_display.setObjectName("monoUrlBox")
-        self.lan_url_display.setReadOnly(True)
-        self.lan_url_display.setMinimumWidth(0)
-        lan_url_row.addWidget(self.lan_url_display, stretch=1)
-
-        self.btn_copy_lan = QPushButton("Copy")
-        self.btn_copy_lan.setObjectName("btnSecondary")
-        self.btn_copy_lan.setCursor(QCursor(Qt.PointingHandCursor))
-        self.btn_copy_lan.clicked.connect(self.copy_lan_url)
-        lan_url_row.addWidget(self.btn_copy_lan)
-        share_lay.addLayout(lan_url_row)
-
-        hero_grid.addWidget(card_share, 0, 0)
-
-        # ---- RIGHT PANE: REMOTE DESK ----
+        # ---- TOP-LEFT: CONNECT TO REMOTE DESK (Mockup 1) ----
         card_remote = QFrame()
         card_remote.setObjectName("commandCard")
         card_remote.setMinimumWidth(0)
         card_remote.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         rem_lay = QVBoxLayout(card_remote)
-        rem_lay.setContentsMargins(14, 14, 14, 14)
+        rem_lay.setContentsMargins(22, 20, 22, 20)
         rem_lay.setSpacing(10)
 
-        rem_head = QHBoxLayout()
-        lbl_rem = QLabel("Remote Desk")
+        lbl_rem = QLabel("Connect to Remote Desk")
         lbl_rem.setObjectName("cardHeading")
-        rem_head.addWidget(lbl_rem)
-        rem_head.addStretch()
-        hint_pill = QLabel("12/9-ID • IP • URL")
-        hint_pill.setObjectName("pillNeutral")
-        rem_head.addWidget(hint_pill)
-        rem_lay.addLayout(rem_head)
+        rem_lay.addWidget(lbl_rem)
+        rem_lay.addSpacing(4)
 
-        lbl_target = QLabel("REMOTE ADDRESS")
+        lbl_target = QLabel("Remote Desk ID")
         lbl_target.setObjectName("sectionSub")
         rem_lay.addWidget(lbl_target)
 
         self.input_remote_id = QLineEdit()
         self.input_remote_id.setObjectName("inputRemoteId")
-        self.input_remote_id.setPlaceholderText("12-digit / 9-digit ID, IP:Port, or https:// URL")
+        self.input_remote_id.setPlaceholderText("Enter 12-digit Desk ID")
         self.input_remote_id.setClearButtonEnabled(True)
         self.input_remote_id.setMinimumWidth(0)
         self.input_remote_id.textChanged.connect(self.format_remote_input)
         self.input_remote_id.returnPressed.connect(self.handle_connect_click)
         rem_lay.addWidget(self.input_remote_id)
 
-        lbl_pin = QLabel("SESSION PIN (OPTIONAL)")
+        rem_lay.addSpacing(2)
+        lbl_pin = QLabel("Session PIN (Optional)")
         lbl_pin.setObjectName("sectionSub")
         rem_lay.addWidget(lbl_pin)
 
@@ -2239,115 +2339,113 @@ class DesklineMainWindow(QMainWindow):
         self.input_pin.returnPressed.connect(self.handle_connect_click)
         rem_lay.addWidget(self.input_pin)
 
-        rem_lay.addSpacing(4)
-
+        rem_lay.addSpacing(8)
         self.btn_connect = QPushButton("Connect")
         self.btn_connect.setObjectName("btnPrimary")
+        self.btn_connect.setMinimumHeight(42)
         self.btn_connect.setCursor(QCursor(Qt.PointingHandCursor))
         self.btn_connect.clicked.connect(self.handle_connect_click)
         rem_lay.addWidget(self.btn_connect)
-
-        self.btn_connect_local = QPushButton("Local Desktop Preview")
-        self.btn_connect_local.setObjectName("btnPreview")
-        self.btn_connect_local.setCursor(QCursor(Qt.PointingHandCursor))
-        self.btn_connect_local.clicked.connect(lambda: BRIDGE.sig_connect_requested.emit("self", ""))
-        rem_lay.addWidget(self.btn_connect_local)
-
         rem_lay.addStretch()
 
-        note = QLabel("Tip: Connect globally via 12-digit / 9-digit Desk ID or paste any *.trycloudflare.com HTTPS link.")
-        note.setStyleSheet("color: #64748b; font-size: 11px;")
-        note.setWordWrap(True)
-        note.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-        rem_lay.addWidget(note)
+        grid.addWidget(card_remote, 0, 0)
 
-        hero_grid.addWidget(card_remote, 0, 1)
-        layout.addLayout(hero_grid)
+        # ---- TOP-RIGHT: THIS DESK (Mockup 1) ----
+        card_share = QFrame()
+        card_share.setObjectName("commandCard")
+        card_share.setMinimumWidth(0)
+        card_share.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        share_lay = QVBoxLayout(card_share)
+        share_lay.setContentsMargins(22, 20, 22, 20)
+        share_lay.setSpacing(14)
 
-        # ---- STREAM & GAMING TELEMETRY STRIP ----
-        telem_card = QFrame()
-        telem_card.setObjectName("commandCard")
-        telem_card.setMinimumWidth(0)
-        telem_card.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-        telem_outer = QVBoxLayout(telem_card)
-        telem_outer.setContentsMargins(14, 10, 14, 10)
-        telem_outer.setSpacing(6)
+        lbl_share = QLabel("This Desk")
+        lbl_share.setObjectName("cardHeading")
+        share_lay.addWidget(lbl_share)
 
-        telem_row1 = QHBoxLayout()
-        telem_row1.setSpacing(8)
-        lbl_telem = QLabel("Stream & Gaming Pipeline")
-        lbl_telem.setStyleSheet("color: #f8fafc; font-size: 12px; font-weight: 800;")
-        telem_row1.addWidget(lbl_telem)
+        # Prominent bare Desk ID + Copy (no inset box wrapper — exact Mockup 1)
+        id_row = QHBoxLayout()
+        id_row.setSpacing(10)
+        self.lbl_address = QLabel(self.current_id)
+        self.lbl_address.setObjectName("deskIdValue")
+        self.lbl_address.setMinimumWidth(0)
+        self.lbl_address.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        id_row.addWidget(self.lbl_address, stretch=1)
 
-        self.cmd_capture_chip = QLabel("Capture: --")
-        self.cmd_capture_chip.setObjectName("pillTelemetry")
-        telem_row1.addWidget(self.cmd_capture_chip)
+        self.btn_copy = QPushButton("Copy")
+        self.btn_copy.setObjectName("btnCompact")
+        self.btn_copy.setMinimumSize(56, 30)
+        self.btn_copy.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_copy.clicked.connect(self.copy_address)
+        id_row.addWidget(self.btn_copy)
+        share_lay.addLayout(id_row)
 
-        self.cmd_codec_chip = QLabel("Codec: --")
-        self.cmd_codec_chip.setObjectName("pillTelemetry")
-        telem_row1.addWidget(self.cmd_codec_chip)
+        div_line = QFrame()
+        div_line.setObjectName("shareLine")
+        share_lay.addWidget(div_line)
 
-        self.cmd_res_chip = QLabel("Res: --")
-        self.cmd_res_chip.setObjectName("pillTelemetry")
-        telem_row1.addWidget(self.cmd_res_chip)
+        # White-backed ISO QR beside clean borderless Private Share Link
+        qr_row = QHBoxLayout()
+        qr_row.setSpacing(16)
+        self.connect_qr = IsoQrWidget("", size=106, clickable=True, parent=card_share)
+        self.connect_qr.setToolTip("Scan with mobile camera or click to enlarge")
+        self.connect_qr.clicked.connect(self.show_qr_dialog)
+        qr_row.addWidget(self.connect_qr, alignment=Qt.AlignTop)
 
-        telem_row1.addStretch()
+        self.connect_invite_panel = self._create_private_share_panel(compact=True)
+        qr_row.addWidget(self.connect_invite_panel, stretch=1)
+        share_lay.addLayout(qr_row)
+        share_lay.addStretch()
 
-        self.cmd_game_badge = QLabel("Desktop")
-        self.cmd_game_badge.setObjectName("pillNeutral")
-        telem_row1.addWidget(self.cmd_game_badge)
-        telem_outer.addLayout(telem_row1)
+        grid.addWidget(card_share, 0, 1)
 
-        telem_row2 = QHBoxLayout()
-        telem_row2.setSpacing(8)
+        # ---- BOTTOM-LEFT: RECENT DEVICES (Mockup 1) ----
+        strip_card = QFrame()
+        strip_card.setObjectName("commandCard")
+        strip_card.setMinimumWidth(0)
+        strip_card.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        strip_lay = QVBoxLayout(strip_card)
+        strip_lay.setContentsMargins(22, 18, 22, 18)
+        strip_lay.setSpacing(10)
 
-        self.cmd_fps_chip = QLabel("0 FPS")
-        self.cmd_fps_chip.setObjectName("pillTelemetry")
-        telem_row2.addWidget(self.cmd_fps_chip)
+        strip_head = QHBoxLayout()
+        lbl_strip = QLabel("Recent Devices")
+        lbl_strip.setObjectName("cardHeading")
+        strip_head.addWidget(lbl_strip)
+        strip_head.addStretch()
 
-        self.cmd_encode_chip = QLabel("Enc: -- ms")
-        self.cmd_encode_chip.setObjectName("pillTelemetry")
-        telem_row2.addWidget(self.cmd_encode_chip)
+        self.lbl_quick_count = QLabel("UDP :8766")
+        self.lbl_quick_count.setObjectName("pillNeutral")
+        self.lbl_quick_count.setVisible(False)
+        btn_all_devices = QPushButton("All Devices →")
+        btn_all_devices.setObjectName("btnCompact")
+        btn_all_devices.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_all_devices.clicked.connect(lambda: self.navigate_to(self.PAGE_DEVICES))
+        strip_head.addWidget(btn_all_devices)
+        strip_lay.addLayout(strip_head)
 
-        self.cmd_bitrate_chip = QLabel("-- Mbps")
-        self.cmd_bitrate_chip.setObjectName("pillTelemetry")
-        telem_row2.addWidget(self.cmd_bitrate_chip)
+        self.quick_strip_host = QWidget()
+        self.quick_strip_grid = QGridLayout(self.quick_strip_host)
+        self.quick_strip_grid.setContentsMargins(0, 0, 0, 0)
+        self.quick_strip_grid.setSpacing(4)
+        strip_lay.addWidget(self.quick_strip_host)
+        strip_lay.addStretch()
 
-        self.cmd_rtt_chip = QLabel("-- ms")
-        self.cmd_rtt_chip.setObjectName("pillTelemetry")
-        telem_row2.addWidget(self.cmd_rtt_chip)
+        grid.addWidget(strip_card, 1, 0)
 
-        self.cmd_profile_chip = QLabel("Gaming 60Hz")
-        self.cmd_profile_chip.setObjectName("pillTelemetry")
-        telem_row2.addWidget(self.cmd_profile_chip)
-
-        self.btn_host_audio_toggle = QPushButton("🔊 Audio: ON")
-        self.btn_host_audio_toggle.setObjectName("btnSecondary")
-        self.btn_host_audio_toggle.setCheckable(True)
-        self.btn_host_audio_toggle.setChecked(False)
-        self.btn_host_audio_toggle.setCursor(QCursor(Qt.PointingHandCursor))
-        self.btn_host_audio_toggle.setToolTip("Mute or unmute system audio streamed from this PC")
-        self.btn_host_audio_toggle.clicked.connect(self._on_host_audio_toggle_clicked)
-        telem_row2.addWidget(self.btn_host_audio_toggle)
-
-        telem_row2.addStretch()
-        telem_outer.addLayout(telem_row2)
-
-        layout.addWidget(telem_card)
-
-        # ---- ACTIVE SESSIONS CARD (Host Live Connected Viewers & Controls) ----
+        # ---- BOTTOM-RIGHT: ACTIVE SESSIONS (Mockup 1) ----
         self.active_sessions_card = QFrame()
         self.active_sessions_card.setObjectName("commandCard")
         self.active_sessions_card.setMinimumWidth(0)
         self.active_sessions_card.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         as_lay = QVBoxLayout(self.active_sessions_card)
-        as_lay.setContentsMargins(14, 12, 14, 14)
+        as_lay.setContentsMargins(22, 18, 22, 18)
         as_lay.setSpacing(10)
 
         as_head = QHBoxLayout()
         as_head.setSpacing(8)
         lbl_as = QLabel("Active Sessions")
-        lbl_as.setStyleSheet("color: #f8fafc; font-size: 13px; font-weight: 800;")
+        lbl_as.setObjectName("cardHeading")
         as_head.addWidget(lbl_as)
 
         self.lbl_active_sessions_pill = QLabel("0 Active")
@@ -2356,7 +2454,7 @@ class DesklineMainWindow(QMainWindow):
         as_head.addStretch()
 
         self.btn_disconnect_all = QPushButton("Disconnect All")
-        self.btn_disconnect_all.setObjectName("btnDangerGhost")
+        self.btn_disconnect_all.setObjectName("btnCompactDanger")
         self.btn_disconnect_all.setCursor(QCursor(Qt.PointingHandCursor))
         self.btn_disconnect_all.setVisible(False)
         self.btn_disconnect_all.clicked.connect(lambda: self._on_disconnect_session("all", disconnect_all=True))
@@ -2366,45 +2464,13 @@ class DesklineMainWindow(QMainWindow):
         self.active_sessions_host = QWidget()
         self.active_sessions_body = QVBoxLayout(self.active_sessions_host)
         self.active_sessions_body.setContentsMargins(0, 0, 0, 0)
-        self.active_sessions_body.setSpacing(8)
+        self.active_sessions_body.setSpacing(6)
         as_lay.addWidget(self.active_sessions_host)
+        as_lay.addStretch()
 
-        layout.addWidget(self.active_sessions_card)
+        grid.addWidget(self.active_sessions_card, 1, 1)
 
-        # ---- COMPACT RECENT / LAN QUICK-CONNECT STRIP ----
-        strip_card = QFrame()
-        strip_card.setObjectName("commandCard")
-        strip_card.setMinimumWidth(0)
-        strip_card.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-        strip_lay = QVBoxLayout(strip_card)
-        strip_lay.setContentsMargins(14, 12, 14, 14)
-        strip_lay.setSpacing(10)
-
-        strip_head = QHBoxLayout()
-        lbl_strip = QLabel("Quick Connect")
-        lbl_strip.setStyleSheet("color: #f8fafc; font-size: 13px; font-weight: 800;")
-        strip_head.addWidget(lbl_strip)
-
-        self.lbl_quick_count = QLabel("UDP :8766")
-        self.lbl_quick_count.setObjectName("pillNeutral")
-        strip_head.addWidget(self.lbl_quick_count)
-        strip_head.addStretch()
-
-        btn_all_devices = QPushButton("All Devices →")
-        btn_all_devices.setObjectName("btnSecondary")
-        btn_all_devices.setCursor(QCursor(Qt.PointingHandCursor))
-        btn_all_devices.clicked.connect(lambda: self.navigate_to(self.PAGE_DEVICES))
-        strip_head.addWidget(btn_all_devices)
-        strip_lay.addLayout(strip_head)
-
-        self.quick_strip_host = QWidget()
-        self.quick_strip_grid = QGridLayout(self.quick_strip_host)
-        self.quick_strip_grid.setContentsMargins(0, 0, 0, 0)
-        self.quick_strip_grid.setSpacing(10)
-        strip_lay.addWidget(self.quick_strip_host)
-
-        layout.addWidget(strip_card)
-        layout.addStretch()
+        layout.addLayout(grid, stretch=1)
 
         return self._wrap_scroll(container)
 
@@ -2442,6 +2508,15 @@ class DesklineMainWindow(QMainWindow):
         hc_lay.addWidget(self.lbl_peer_count)
 
         hc_lay.addStretch()
+
+        self.header_search = QLineEdit()
+        self.header_search.setObjectName("headerSearch")
+        self.header_search.setPlaceholderText("Filter devices... (Ctrl+K)")
+        self.header_search.setClearButtonEnabled(True)
+        self.header_search.addAction(create_search_icon("#9ca3af", 15), QLineEdit.LeadingPosition)
+        self.header_search.textChanged.connect(self.on_search_changed)
+        self.header_search.returnPressed.connect(self.on_search_submit)
+        hc_lay.addWidget(self.header_search)
 
         lbl_udp = QLabel("● UDP :8766")
         lbl_udp.setStyleSheet("color: #38bdf8; font-size: 11px; font-weight: 700;")
@@ -3031,93 +3106,134 @@ class DesklineMainWindow(QMainWindow):
     # ------------------------------------------------------------------
     def _build_page_host_connected(self) -> QScrollArea:
         container = QWidget()
+        container.setObjectName("scrollContent")
         layout = QVBoxLayout(container)
-        layout.setContentsMargins(24, 20, 24, 24)
-        layout.setSpacing(16)
+        layout.setContentsMargins(20, 16, 20, 18)
+        layout.setSpacing(14)
 
-        # 1. Connected Hero Card
+        # 1. Unified Enterprise Session Header Card
         hero_card = QFrame()
         hero_card.setObjectName("heroCard")
-        h_lay = QVBoxLayout(hero_card)
-        h_lay.setContentsMargins(20, 18, 20, 18)
-        h_lay.setSpacing(12)
+        hero_card.setMinimumWidth(0)
+        hero_card.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        h_lay = QHBoxLayout(hero_card)
+        h_lay.setContentsMargins(20, 16, 20, 16)
+        h_lay.setSpacing(14)
 
-        top_row = QHBoxLayout()
-        top_row.setSpacing(10)
+        id_col = QVBoxLayout()
+        id_col.setSpacing(5)
+        id_col.setContentsMargins(0, 0, 0, 0)
 
-        self.lbl_host_conn_badge = QLabel("● CONNECTED")
+        title_row = QHBoxLayout()
+        title_row.setSpacing(10)
+        title_row.setContentsMargins(0, 0, 0, 0)
+
+        self.lbl_host_conn_badge = QLabel("● Live Session")
         self.lbl_host_conn_badge.setObjectName("pillOnline")
-        top_row.addWidget(self.lbl_host_conn_badge)
+        title_row.addWidget(self.lbl_host_conn_badge)
 
-        lbl_hero_sub = QLabel("Incoming Remote Desktop Session")
-        lbl_hero_sub.setStyleSheet("color: #94a3b8; font-size: 13px; font-weight: 700;")
-        top_row.addWidget(lbl_hero_sub)
+        self.lbl_host_conn_peer = QLabel("Remote Viewer")
+        self.lbl_host_conn_peer.setStyleSheet("color: #f8fafc; font-size: 19px; font-weight: 700;")
+        self.lbl_host_conn_peer.setMinimumWidth(0)
+        self.lbl_host_conn_peer.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.lbl_host_conn_peer.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        title_row.addWidget(self.lbl_host_conn_peer, stretch=1)
+        id_col.addLayout(title_row)
 
-        top_row.addStretch()
+        self.lbl_host_conn_meta = QLabel("Authenticated peer · Encrypted live transport")
+        self.lbl_host_conn_meta.setStyleSheet("color: #8b93a7; font-size: 12px; font-weight: 500;")
+        self.lbl_host_conn_meta.setMinimumWidth(0)
+        self.lbl_host_conn_meta.setWordWrap(True)
+        id_col.addWidget(self.lbl_host_conn_meta)
+        h_lay.addLayout(id_col, stretch=1)
+
+        actions_row = QHBoxLayout()
+        actions_row.setSpacing(8)
+        actions_row.setContentsMargins(0, 0, 0, 0)
 
         self.lbl_host_conn_duration = QLabel("00:00")
         self.lbl_host_conn_duration.setObjectName("pillTelemetry")
         self.lbl_host_conn_duration.setToolTip("Connected session duration")
-        top_row.addWidget(self.lbl_host_conn_duration)
+        actions_row.addWidget(self.lbl_host_conn_duration)
 
         self.btn_host_back_home = QPushButton("← Home")
         self.btn_host_back_home.setObjectName("btnSecondary")
         self.btn_host_back_home.setCursor(QCursor(Qt.PointingHandCursor))
         self.btn_host_back_home.clicked.connect(self._on_host_back_home)
-        top_row.addWidget(self.btn_host_back_home)
+        actions_row.addWidget(self.btn_host_back_home)
 
         self.btn_host_disconnect_all = QPushButton("Disconnect All")
         self.btn_host_disconnect_all.setObjectName("btnDisconnect")
         self.btn_host_disconnect_all.setCursor(QCursor(Qt.PointingHandCursor))
         self.btn_host_disconnect_all.clicked.connect(lambda: self._on_disconnect_session("all", disconnect_all=True))
-        top_row.addWidget(self.btn_host_disconnect_all)
-        h_lay.addLayout(top_row)
-
-        self.lbl_host_conn_peer = QLabel("Remote Viewer")
-        self.lbl_host_conn_peer.setStyleSheet("color: #f8fafc; font-size: 22px; font-weight: 800;")
-        h_lay.addWidget(self.lbl_host_conn_peer)
-
-        self.lbl_host_conn_meta = QLabel("Authenticated peer • Encrypted live transport")
-        self.lbl_host_conn_meta.setStyleSheet("color: #94a3b8; font-size: 12px; font-weight: 600;")
-        h_lay.addWidget(self.lbl_host_conn_meta)
-
-        # Telemetry & Security Status Tiles
-        tiles_row = QHBoxLayout()
-        tiles_row.setSpacing(10)
-
-        def _make_tile(title_txt: str, default_val: str) -> QLabel:
-            tile = QFrame()
-            tile.setObjectName("insetPanel")
-            tl = QVBoxLayout(tile)
-            tl.setContentsMargins(12, 9, 12, 9)
-            tl.setSpacing(3)
-            k_lbl = QLabel(title_txt)
-            k_lbl.setStyleSheet("color: #64748b; font-size: 10px; font-weight: 700; text-transform: uppercase;")
-            tl.addWidget(k_lbl)
-            v_lbl = QLabel(default_val)
-            v_lbl.setStyleSheet("color: #e2e8f0; font-size: 13px; font-weight: 700; font-family: Consolas, monospace;")
-            tl.addWidget(v_lbl)
-            tiles_row.addWidget(tile, stretch=1)
-            return v_lbl
-
-        self.lbl_host_conn_stream = _make_tile("Stream", "60 FPS • Native")
-        self.lbl_host_conn_engine = _make_tile("Engine", "DXGI • NVENC")
-        self.lbl_host_conn_control = _make_tile("Control Policy", "Interactive Input")
-        self.lbl_host_conn_audio = _make_tile("Audio & Clipboard", "Two-Way Active")
-        h_lay.addLayout(tiles_row)
+        actions_row.addWidget(self.btn_host_disconnect_all)
+        h_lay.addLayout(actions_row)
 
         layout.addWidget(hero_card)
 
-        # 2. Connected Viewers & Permissions Card
+        # 2. Asymmetric 2-Column Enterprise Console
+        workspace = QHBoxLayout()
+        workspace.setSpacing(14)
+
+        def _make_divider() -> QFrame:
+            div = QFrame()
+            div.setObjectName("hcDivider")
+            return div
+
+        def _make_kv_row(key_text: str, default_val: str, is_last: bool = False, mono: bool = False) -> Tuple[QLabel, QFrame]:
+            row = QFrame()
+            row.setObjectName("hcRowLast" if is_last else "hcRow")
+            rl = QHBoxLayout(row)
+            rl.setContentsMargins(0, 12, 0, 12)
+            rl.setSpacing(12)
+            k_lbl = QLabel(key_text)
+            k_lbl.setStyleSheet("color: #8b93a7; font-size: 12px; font-weight: 500;")
+            rl.addWidget(k_lbl)
+            v_lbl = QLabel(default_val)
+            font_css = 'font-family: Consolas, "Cascadia Mono", monospace;' if mono else ""
+            v_lbl.setStyleSheet(f"color: #f8fafc; font-size: 12px; font-weight: 600; {font_css}")
+            v_lbl.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            v_lbl.setMinimumWidth(0)
+            v_lbl.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+            v_lbl.setToolTip(default_val)
+            rl.addWidget(v_lbl, stretch=1)
+            return v_lbl, row
+
+        def _make_ctrl_row(title_txt: str, sub_txt: str, right_widget: QWidget, is_last: bool = False) -> Tuple[QLabel, QFrame]:
+            row = QFrame()
+            row.setObjectName("hcRowLast" if is_last else "hcRow")
+            rl = QHBoxLayout(row)
+            rl.setContentsMargins(0, 13, 0, 13)
+            rl.setSpacing(14)
+            txt_col = QVBoxLayout()
+            txt_col.setSpacing(3)
+            t_lbl = QLabel(title_txt)
+            t_lbl.setStyleSheet("color: #f8fafc; font-size: 13px; font-weight: 600;")
+            txt_col.addWidget(t_lbl)
+            s_lbl = QLabel(sub_txt)
+            s_lbl.setStyleSheet("color: #8b93a7; font-size: 12px; font-weight: 400;")
+            s_lbl.setWordWrap(True)
+            txt_col.addWidget(s_lbl)
+            rl.addLayout(txt_col, stretch=1)
+            rl.addWidget(right_widget, alignment=Qt.AlignRight | Qt.AlignVCenter)
+            return s_lbl, row
+
+        # Left Column (stretch 16)
+        left_col = QVBoxLayout()
+        left_col.setSpacing(14)
+
         viewers_card = QFrame()
-        viewers_card.setObjectName("card")
+        viewers_card.setObjectName("commandCard")
+        viewers_card.setMinimumWidth(0)
+        viewers_card.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         vc_lay = QVBoxLayout(viewers_card)
-        vc_lay.setContentsMargins(18, 16, 18, 16)
-        vc_lay.setSpacing(12)
+        vc_lay.setContentsMargins(20, 16, 20, 16)
+        vc_lay.setSpacing(10)
 
         vc_head = QHBoxLayout()
-        lbl_vc_title = QLabel("Connected Viewers & Permissions")
-        lbl_vc_title.setObjectName("cardTitle")
+        vc_head.setSpacing(10)
+        lbl_vc_title = QLabel("Connected Clients")
+        lbl_vc_title.setObjectName("cardHeading")
         vc_head.addWidget(lbl_vc_title)
 
         self.lbl_host_conn_count_pill = QLabel("0 Active")
@@ -3125,14 +3241,139 @@ class DesklineMainWindow(QMainWindow):
         vc_head.addWidget(self.lbl_host_conn_count_pill)
         vc_head.addStretch()
         vc_lay.addLayout(vc_head)
+        vc_lay.addWidget(_make_divider())
 
         self.host_connected_sessions_host = QWidget()
         self.host_connected_sessions_body = QVBoxLayout(self.host_connected_sessions_host)
         self.host_connected_sessions_body.setContentsMargins(0, 0, 0, 0)
-        self.host_connected_sessions_body.setSpacing(8)
+        self.host_connected_sessions_body.setSpacing(0)
         vc_lay.addWidget(self.host_connected_sessions_host)
+        left_col.addWidget(viewers_card)
 
-        layout.addWidget(viewers_card)
+        policy_card = QFrame()
+        policy_card.setObjectName("commandCard")
+        policy_card.setMinimumWidth(0)
+        policy_card.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        pc_lay = QVBoxLayout(policy_card)
+        pc_lay.setContentsMargins(20, 16, 20, 10)
+        pc_lay.setSpacing(4)
+
+        lbl_pc_title = QLabel("Session Controls & Policy")
+        lbl_pc_title.setObjectName("cardHeading")
+        pc_lay.addWidget(lbl_pc_title)
+        pc_lay.addSpacing(6)
+        pc_lay.addWidget(_make_divider())
+
+        self.btn_hc_toggle_input = QPushButton("Lock All View-Only")
+        self.btn_hc_toggle_input.setObjectName("btnCompact")
+        self.btn_hc_toggle_input.setMinimumWidth(132)
+        self.btn_hc_toggle_input.setMinimumHeight(30)
+        self.btn_hc_toggle_input.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_hc_toggle_input.clicked.connect(self._on_host_toggle_all_input)
+        self.lbl_hc_input_sub, row_inp = _make_ctrl_row(
+            "Remote input control",
+            "Keyboard, mouse and touch enabled for active viewers",
+            self.btn_hc_toggle_input,
+        )
+        pc_lay.addWidget(row_inp)
+
+        self.btn_hc_toggle_audio = QPushButton("Mute Host Audio")
+        self.btn_hc_toggle_audio.setObjectName("btnCompact")
+        self.btn_hc_toggle_audio.setMinimumWidth(132)
+        self.btn_hc_toggle_audio.setMinimumHeight(30)
+        self.btn_hc_toggle_audio.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_hc_toggle_audio.clicked.connect(self._on_host_audio_toggle_clicked)
+        self.lbl_hc_audio_sub, row_aud = _make_ctrl_row(
+            "Host system audio",
+            "WASAPI 48 kHz stereo audio streaming",
+            self.btn_hc_toggle_audio,
+        )
+        pc_lay.addWidget(row_aud)
+
+        self.lbl_hc_sec_pill = QLabel("Protected")
+        self.lbl_hc_sec_pill.setObjectName("pillOnline")
+        self.lbl_hc_sec_sub, row_sec = _make_ctrl_row(
+            "Clipboard & security gate",
+            "Two-way clipboard active · Approval gate enabled",
+            self.lbl_hc_sec_pill,
+            is_last=True,
+        )
+        pc_lay.addWidget(row_sec)
+        left_col.addWidget(policy_card)
+        left_col.addStretch()
+
+        # Right Column (stretch 10)
+        right_col = QVBoxLayout()
+        right_col.setSpacing(14)
+
+        pipe_card = QFrame()
+        pipe_card.setObjectName("commandCard")
+        pipe_card.setMinimumWidth(0)
+        pipe_card.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        pp_lay = QVBoxLayout(pipe_card)
+        pp_lay.setContentsMargins(20, 16, 20, 10)
+        pp_lay.setSpacing(2)
+
+        lbl_pp_title = QLabel("Live Stream Pipeline")
+        lbl_pp_title.setObjectName("cardHeading")
+        pp_lay.addWidget(lbl_pp_title)
+        pp_lay.addSpacing(8)
+        pp_lay.addWidget(_make_divider())
+
+        self.lbl_host_conn_stream, r_s = _make_kv_row("Video output", "1920x1080 · 60 FPS", mono=True)
+        self.lbl_host_conn_engine, r_e = _make_kv_row("Capture & codec", "DXGI · NVENC H.264", mono=True)
+        self.lbl_host_conn_control, r_c = _make_kv_row("Control policy", "Interactive")
+        self.lbl_host_conn_audio, r_a = _make_kv_row("Audio & clipboard", "WASAPI Live · Clip ON")
+        self.lbl_host_conn_latency, r_l = _make_kv_row("Latency & profile", "-- ms · Gaming", is_last=True, mono=True)
+        for kv_w in (r_s, r_e, r_c, r_a, r_l):
+            pp_lay.addWidget(kv_w)
+        right_col.addWidget(pipe_card)
+
+        host_card = QFrame()
+        host_card.setObjectName("commandCard")
+        host_card.setMinimumWidth(0)
+        host_card.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        hi_lay = QVBoxLayout(host_card)
+        hi_lay.setContentsMargins(20, 16, 20, 10)
+        hi_lay.setSpacing(2)
+
+        lbl_hi_title = QLabel("Host Identity")
+        lbl_hi_title.setObjectName("cardHeading")
+        hi_lay.addWidget(lbl_hi_title)
+        hi_lay.addSpacing(8)
+        hi_lay.addWidget(_make_divider())
+
+        id_row_frame = QFrame()
+        id_row_frame.setObjectName("hcRow")
+        id_rl = QHBoxLayout(id_row_frame)
+        id_rl.setContentsMargins(0, 10, 0, 10)
+        id_rl.setSpacing(10)
+        lbl_id_key = QLabel("Host Desk ID")
+        lbl_id_key.setStyleSheet("color: #8b93a7; font-size: 12px; font-weight: 500;")
+        id_rl.addWidget(lbl_id_key)
+        id_rl.addStretch()
+        self.lbl_hc_host_id = QLabel(self.current_id)
+        self.lbl_hc_host_id.setStyleSheet('color: #f8fafc; font-size: 12px; font-weight: 700; font-family: Consolas, "Cascadia Mono", monospace;')
+        self.lbl_hc_host_id.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        id_rl.addWidget(self.lbl_hc_host_id)
+        btn_hc_copy_id = QPushButton("Copy")
+        btn_hc_copy_id.setObjectName("btnCompact")
+        btn_hc_copy_id.setMinimumHeight(26)
+        btn_hc_copy_id.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_hc_copy_id.clicked.connect(self.copy_address)
+        id_rl.addWidget(btn_hc_copy_id)
+        hi_lay.addWidget(id_row_frame)
+
+        self.lbl_hc_network, r_net = _make_kv_row("Network path", "Global Tunnel · LAN" if self.active_wan_url else "LAN Direct")
+        self.lbl_hc_priv, r_priv = _make_kv_row("Privilege mode", "Administrator" if self.is_admin else "Standard User", is_last=True)
+        hi_lay.addWidget(r_net)
+        hi_lay.addWidget(r_priv)
+        right_col.addWidget(host_card)
+        right_col.addStretch()
+
+        workspace.addLayout(left_col, stretch=16)
+        workspace.addLayout(right_col, stretch=10)
+        layout.addLayout(workspace)
         layout.addStretch()
         return self._wrap_scroll(container)
 
@@ -3296,6 +3537,8 @@ class DesklineMainWindow(QMainWindow):
             return
         if self.isFullScreen():
             self.toggle_fullscreen()
+        if self._active_page != self.PAGE_DEVICES:
+            self.navigate_to(self.PAGE_DEVICES)
         self.header_search.setFocus()
         self.header_search.selectAll()
 
@@ -3316,9 +3559,9 @@ class DesklineMainWindow(QMainWindow):
 
         tray_menu = QMenu()
         tray_menu.setStyleSheet("""
-            QMenu { background-color: #141b2b; border: 1px solid #1e293b; color: #f8fafc; padding: 6px; }
+            QMenu { background-color: #111319; border: 1px solid #262b38; color: #f8fafc; padding: 6px; }
             QMenu::item { padding: 6px 14px; border-radius: 4px; }
-            QMenu::item:selected { background-color: #ef4444; }
+            QMenu::item:selected { background-color: #e11d48; }
         """)
         act_open = tray_menu.addAction("Open Deskline")
         act_open.triggered.connect(self.showNormal)
@@ -3618,12 +3861,17 @@ class DesklineMainWindow(QMainWindow):
             item = box.takeAt(0)
             w = item.widget()
             if w is not None:
+                w.hide()
+                w.setParent(None)
                 w.deleteLater()
             elif item.layout() is not None:
                 while item.layout().count():
                     sub = item.layout().takeAt(0)
-                    if sub.widget() is not None:
-                        sub.widget().deleteLater()
+                    sw = sub.widget()
+                    if sw is not None:
+                        sw.hide()
+                        sw.setParent(None)
+                        sw.deleteLater()
 
     def _tick_active_session_durations(self) -> None:
         if not self._active_sessions and not self.is_session_active:
@@ -3652,7 +3900,7 @@ class DesklineMainWindow(QMainWindow):
         self._host_page_dismissed = True
         self.navigate_to(self.PAGE_CONNECT)
 
-    def _build_active_session_row(self, s: dict, now_mono: float, track_primary_key: bool = False) -> QFrame:
+    def _build_active_session_row(self, s: dict, now_mono: float, track_primary_key: bool = False, compact: bool = False) -> QFrame:
         sid = str(s.get("session_id", ""))
         dev_label = str(s.get("device_label") or "Deskline Viewer")
         peer_ip = str(s.get("peer_ip") or "")
@@ -3663,40 +3911,63 @@ class DesklineMainWindow(QMainWindow):
         audio_muted = bool(s.get("audio_muted", False))
 
         row_frame = QFrame()
-        row_frame.setObjectName("insetPanel")
+        row_frame.setObjectName("flatRow")
+        row_frame.setMinimumWidth(0)
         row_lay = QHBoxLayout(row_frame)
-        row_lay.setContentsMargins(12, 10, 12, 10)
-        row_lay.setSpacing(10)
+        row_lay.setContentsMargins(0, 6, 0, 8) if compact else row_lay.setContentsMargins(0, 12, 0, 12)
+        row_lay.setSpacing(6 if compact else 10)
+
+        dot = QLabel("●")
+        dot.setStyleSheet(f"color: #22c55e; font-size: {'9px' if compact else '10px'};")
+        row_lay.addWidget(dot)
 
         info_col = QVBoxLayout()
-        info_col.setSpacing(2)
-        lbl_dev = QLabel(f"{dev_label}")
-        lbl_dev.setStyleSheet("color: #f8fafc; font-size: 13px; font-weight: 700;")
+        info_col.setSpacing(1 if compact else 2)
+        lbl_dev = QLabel(dev_label)
+        lbl_dev.setStyleSheet(f"color: #f8fafc; font-size: {'12px' if compact else '13px'}; font-weight: 700;")
+        lbl_dev.setMinimumWidth(0)
+        if compact:
+            lbl_dev.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        lbl_dev.setToolTip(dev_label)
         info_col.addWidget(lbl_dev)
 
-        meta_text = f"{peer_ip}  •  {transport}  •  {mode}"
-        lbl_meta = QLabel(meta_text)
-        lbl_meta.setStyleSheet("color: #94a3b8; font-size: 11px; font-weight: 600;")
-        info_col.addWidget(lbl_meta)
-        row_lay.addLayout(info_col, stretch=1)
-
         lbl_dur = QLabel(self._format_session_duration(dur_sec))
-        lbl_dur.setObjectName("pillTelemetry")
-        lbl_dur.setToolTip("Connected duration")
-        row_lay.addWidget(lbl_dur)
         if track_primary_key:
             self._session_duration_labels[sid] = (lbl_dur, now_mono - dur_sec)
         else:
             self._extra_duration_labels.append((lbl_dur, now_mono - dur_sec))
 
+        if compact:
+            meta_sub = f"{transport.replace('WebRTC ', '').replace(' (LAN)', '')} • "
+            sub_row = QHBoxLayout()
+            sub_row.setSpacing(2)
+            lbl_meta = QLabel(meta_sub)
+            lbl_meta.setStyleSheet("color: #6b7280; font-size: 11px; font-weight: 600;")
+            sub_row.addWidget(lbl_meta)
+            lbl_dur.setStyleSheet("color: #9ca3af; font-size: 11px; font-family: Consolas, monospace; font-weight: 600;")
+            sub_row.addWidget(lbl_dur)
+            sub_row.addStretch()
+            info_col.addLayout(sub_row)
+            row_lay.addLayout(info_col, stretch=1)
+        else:
+            meta_text = f"{peer_ip}  •  {transport}  •  {mode}"
+            lbl_meta = QLabel(meta_text)
+            lbl_meta.setStyleSheet("color: #9ca3af; font-size: 11px; font-weight: 600;")
+            info_col.addWidget(lbl_meta)
+            row_lay.addLayout(info_col, stretch=1)
+            lbl_dur.setObjectName("pillTelemetry")
+            lbl_dur.setToolTip("Connected duration")
+            row_lay.addWidget(lbl_dur)
+
+        btn_cls = "btnCompact" if compact else "btnSecondary"
         btn_view = QPushButton("View-Only: ON" if input_locked else "View-Only")
-        btn_view.setObjectName("btnSecondary")
+        btn_view.setObjectName(btn_cls)
         btn_view.setCursor(QCursor(Qt.PointingHandCursor))
         btn_view.setToolTip("Block or allow remote mouse, touch, and keyboard input for this viewer")
         if input_locked:
             btn_view.setStyleSheet(
                 "background-color: #451a03; border: 1px solid #f59e0b; color: #fde68a; "
-                "border-radius: 7px; padding: 6px 10px; font-weight: 700;"
+                f"border-radius: 6px; padding: {'4px 6px' if compact else '6px 10px'}; font-size: {'10px' if compact else '12px'}; font-weight: 700;"
             )
         btn_view.clicked.connect(
             lambda checked=False, s_id=sid, lock_val=(not input_locked): self._on_session_option_toggled(
@@ -3706,13 +3977,13 @@ class DesklineMainWindow(QMainWindow):
         row_lay.addWidget(btn_view)
 
         btn_mute = QPushButton("Muted" if audio_muted else "Mute")
-        btn_mute.setObjectName("btnSecondary")
+        btn_mute.setObjectName(btn_cls)
         btn_mute.setCursor(QCursor(Qt.PointingHandCursor))
         btn_mute.setToolTip("Mute or unmute system audio streamed to this viewer")
         if audio_muted:
             btn_mute.setStyleSheet(
-                "background-color: #450a0a; border: 1px solid #ef4444; color: #fecaca; "
-                "border-radius: 7px; padding: 6px 10px; font-weight: 700;"
+                "background-color: rgba(225, 29, 72, 0.16); border: 1px solid #e11d48; color: #fecdd3; "
+                f"border-radius: 6px; padding: {'4px 6px' if compact else '6px 10px'}; font-size: {'10px' if compact else '12px'}; font-weight: 700;"
             )
         btn_mute.clicked.connect(
             lambda checked=False, s_id=sid, mute_val=(not audio_muted): self._on_session_option_toggled(
@@ -3722,7 +3993,7 @@ class DesklineMainWindow(QMainWindow):
         row_lay.addWidget(btn_mute)
 
         btn_disc = QPushButton("Disconnect")
-        btn_disc.setObjectName("btnDangerGhost")
+        btn_disc.setObjectName("btnCompactDanger" if compact else "btnDangerGhost")
         btn_disc.setCursor(QCursor(Qt.PointingHandCursor))
         btn_disc.setToolTip("Terminate this remote session immediately")
         btn_disc.clicked.connect(
@@ -3808,28 +4079,34 @@ class DesklineMainWindow(QMainWindow):
 
         if hasattr(self, "lbl_host_conn_peer"):
             self.lbl_host_conn_peer.setText(
-                prim_label if count == 1 else f"{prim_label} + {count - 1} more"
+                prim_label if count == 1 else f"{prim_label} (+{count - 1})"
             )
+            self.lbl_host_conn_peer.setToolTip(prim_label)
             self.lbl_host_conn_meta.setText(
-                f"{prim_ip}  •  {prim_transport}  •  {prim_mode} Mode"
+                f"{prim_ip} · {prim_transport} · {prim_mode} Mode"
             )
             self.lbl_host_conn_duration.setText(self._format_session_duration(prim_dur))
             self._extra_duration_labels.append((self.lbl_host_conn_duration, now_mono - prim_dur))
             self.lbl_host_conn_count_pill.setText(f"{count} Active")
             self.lbl_host_conn_control.setText(
-                "View-Only (Locked)" if all_view_only else "Interactive Input"
+                "View-Only Locked" if all_view_only else "Interactive"
             )
-            audio_note = "Muted" if (self.audio_muted or all_muted) else "Streaming"
-            self.lbl_host_conn_audio.setText(f"WASAPI {audio_note} • Two-Way Clip")
+            self.lbl_host_conn_control.setToolTip(self.lbl_host_conn_control.text())
+            audio_note = "Muted" if (self.audio_muted or all_muted) else "WASAPI Live"
+            self.lbl_host_conn_audio.setText(f"{audio_note} · Clip ON")
+            self.lbl_host_conn_audio.setToolTip(self.lbl_host_conn_audio.text())
 
-        for s in norm_list:
+        self._sync_host_connected_cards()
+
+        for s_idx, s in enumerate(norm_list):
             self.active_sessions_body.addWidget(
-                self._build_active_session_row(s, now_mono, track_primary_key=True)
+                self._build_active_session_row(s, now_mono, track_primary_key=True, compact=True)
             )
             if hasattr(self, "host_connected_sessions_body"):
-                self.host_connected_sessions_body.addWidget(
-                    self._build_active_session_row(s, now_mono, track_primary_key=False)
-                )
+                hc_row = self._build_active_session_row(s, now_mono, track_primary_key=False, compact=False)
+                if s_idx == len(norm_list) - 1:
+                    hc_row.setObjectName("hcRowLast")
+                self.host_connected_sessions_body.addWidget(hc_row)
 
         if not self.session_tick_timer.isActive():
             self.session_tick_timer.start()
@@ -3885,6 +4162,64 @@ class DesklineMainWindow(QMainWindow):
             payload["audio_muted"] = bool(audio_muted)
             toast_msg = "Muted audio for session" if audio_muted else "Unmuted audio for session"
         self._post_session_api("/api/sessions/options", payload, toast_msg)
+
+    def _on_host_toggle_all_input(self) -> None:
+        if not self._active_sessions:
+            return
+        all_locked = all(bool(s.get("input_locked", False)) for s in self._active_sessions)
+        target_locked = not all_locked
+        for sess in list(self._active_sessions):
+            sid = str(sess.get("session_id") or "")
+            if sid:
+                self._on_session_option_toggled(sid, input_locked=target_locked)
+
+    def _sync_host_connected_cards(self) -> None:
+        if not hasattr(self, "lbl_hc_host_id"):
+            return
+        self.lbl_hc_host_id.setText(self.current_id)
+        if hasattr(self, "lbl_hc_network"):
+            net_txt = "Global Tunnel · LAN" if self.active_wan_url else "LAN Direct"
+            self.lbl_hc_network.setText(net_txt)
+            self.lbl_hc_network.setToolTip(net_txt)
+        if hasattr(self, "lbl_hc_priv"):
+            priv_txt = "Administrator" if self.is_admin else "Standard User"
+            self.lbl_hc_priv.setText(priv_txt)
+            self.lbl_hc_priv.setToolTip("Unrestricted UIPI input active" if self.is_admin else "Standard privilege session")
+        if hasattr(self, "lbl_hc_sec_sub"):
+            self.lbl_hc_sec_sub.setText(
+                f"Two-way clipboard active · Approval gate {'ON' if self.approval_mode else 'OFF'}"
+            )
+        if hasattr(self, "lbl_hc_sec_pill"):
+            self.lbl_hc_sec_pill.setText("Protected" if self.approval_mode else "Direct Access")
+            self.lbl_hc_sec_pill.setObjectName("pillOnline" if self.approval_mode else "pillNeutral")
+            self.lbl_hc_sec_pill.style().unpolish(self.lbl_hc_sec_pill)
+            self.lbl_hc_sec_pill.style().polish(self.lbl_hc_sec_pill)
+
+        sessions = self._active_sessions
+        all_locked = bool(sessions) and all(bool(s.get("input_locked", False)) for s in sessions)
+        if hasattr(self, "btn_hc_toggle_input"):
+            self.btn_hc_toggle_input.setEnabled(bool(sessions))
+            self.btn_hc_toggle_input.setText("Unlock All Input" if all_locked else "Lock All View-Only")
+        if hasattr(self, "lbl_hc_input_sub"):
+            self.lbl_hc_input_sub.setText(
+                "All connected viewers are currently restricted to View-Only"
+                if all_locked
+                else "Keyboard, mouse and touch enabled for active viewers"
+            )
+        if hasattr(self, "btn_hc_toggle_audio"):
+            self.btn_hc_toggle_audio.setText("Unmute Audio" if self.audio_muted else "Mute Host Audio")
+        if hasattr(self, "lbl_hc_audio_sub"):
+            if self.audio_muted:
+                self.lbl_hc_audio_sub.setText("System audio muted for all connected viewers")
+            elif self.audio_available:
+                self.lbl_hc_audio_sub.setText("WASAPI 48 kHz stereo audio streaming")
+            else:
+                self.lbl_hc_audio_sub.setText("No WASAPI loopback audio device detected")
+        if hasattr(self, "lbl_host_conn_audio"):
+            all_muted = bool(sessions) and all(bool(s.get("audio_muted", False)) for s in sessions)
+            audio_note = "Muted" if (self.audio_muted or all_muted) else ("WASAPI Live" if self.audio_available else "N/A")
+            self.lbl_host_conn_audio.setText(f"{audio_note} · Clip ON")
+            self.lbl_host_conn_audio.setToolTip(self.lbl_host_conn_audio.text())
 
     def _sync_invite_security_controls(self) -> None:
         """Sync Private Link Security Settings controls without emitting user-change signals."""
@@ -4108,20 +4443,23 @@ class DesklineMainWindow(QMainWindow):
 
         if hasattr(self, "btn_host_audio_toggle"):
             if self.audio_muted:
-                self.btn_host_audio_toggle.setText("🔇 Audio: Muted")
+                self.btn_host_audio_toggle.setText("WASAPI Audio: Muted")
             elif self.audio_available:
-                self.btn_host_audio_toggle.setText("🔊 Audio: ON")
+                self.btn_host_audio_toggle.setText("WASAPI Audio: ON")
             else:
-                self.btn_host_audio_toggle.setText("🔇 Audio: N/A")
+                self.btn_host_audio_toggle.setText("WASAPI Audio: N/A")
             self.btn_host_audio_toggle.setChecked(bool(self.audio_muted))
             if self.audio_device:
                 self.btn_host_audio_toggle.setToolTip(f"System Audio Device: {self.audio_device}")
 
+        raw_cap = (self.capture_backend or "DXGI").upper()
+        raw_codec = self.video_codec or "H264"
+
         if hasattr(self, "cmd_capture_chip"):
-            self.cmd_capture_chip.setText(cap_text)
-            self.cmd_codec_chip.setText(codec_text)
+            self.cmd_capture_chip.setText(raw_cap)
+            self.cmd_codec_chip.setText(raw_codec)
             if hasattr(self, "cmd_res_chip"):
-                self.cmd_res_chip.setText(f"Res: {res_text}")
+                self.cmd_res_chip.setText(f"{res_text} · {fps_cmd} FPS")
             self.cmd_fps_chip.setText(f"{fps_cmd} FPS")
             if hasattr(self, "cmd_encode_chip"):
                 self.cmd_encode_chip.setText(enc_text)
@@ -4133,8 +4471,6 @@ class DesklineMainWindow(QMainWindow):
             self.cmd_game_badge.setText(game_text)
             self.cmd_game_badge.setObjectName(game_obj)
             self.cmd_game_badge.setToolTip(game_tip)
-            self.cmd_game_badge.style().unpolish(self.cmd_game_badge)
-            self.cmd_game_badge.style().polish(self.cmd_game_badge)
 
         if hasattr(self, "stat_fps_label"):
             self.stat_fps_label.setText(f"{fps_hud} FPS")
@@ -4155,8 +4491,17 @@ class DesklineMainWindow(QMainWindow):
             self._reposition_hud()
 
         if hasattr(self, "lbl_host_conn_stream"):
-            self.lbl_host_conn_stream.setText(f"{fps_cmd} FPS • {res_text}")
-            self.lbl_host_conn_engine.setText(f"{cap_text} • {codec_text}")
+            stream_val = f"{res_text} · {fps_cmd} FPS"
+            engine_val = f"{raw_cap} · {raw_codec}"
+            self.lbl_host_conn_stream.setText(stream_val)
+            self.lbl_host_conn_stream.setToolTip(stream_val)
+            self.lbl_host_conn_engine.setText(engine_val)
+            self.lbl_host_conn_engine.setToolTip(engine_val)
+            if hasattr(self, "lbl_host_conn_latency"):
+                lat_val = f"{rtt_text} · {prof_text}"
+                self.lbl_host_conn_latency.setText(lat_val)
+                self.lbl_host_conn_latency.setToolTip(lat_val)
+        self._sync_host_connected_cards()
 
     def _on_privilege_chip_clicked(self):
         if self.is_admin:
@@ -4245,39 +4590,43 @@ class DesklineMainWindow(QMainWindow):
             self.active_wan_url if wan_online else "Always-On Global Tunnel connecting..."
         )
 
-        # Connect Page WAN Badges & URL
-        for badge in (self.connect_wan_badge, self.mobile_wan_pill, self.settings_wan_pill):
+        # Top Bar & Page WAN Badges / URLs (guard optional Home-removed refs)
+        for badge in tuple(b for b in (getattr(self, "connect_wan_badge", None), self.mobile_wan_pill, self.settings_wan_pill) if b is not None):
             badge.setText("● Online" if wan_online else "⟳ Connecting...")
             badge.setObjectName("pillOnline" if wan_online else "pillConnecting")
             badge.style().unpolish(badge)
             badge.style().polish(badge)
 
         if wan_online:
-            self.lbl_wan_inline_state.setText("● Online")
-            self.lbl_wan_inline_state.setStyleSheet("color: #22c55e; font-size: 10px; font-weight: 700;")
-            for box in (self.wan_url_display, self.mobile_wan_url_box, self.settings_wan_url):
+            if hasattr(self, "lbl_wan_inline_state"):
+                self.lbl_wan_inline_state.setText("● Online")
+                self.lbl_wan_inline_state.setStyleSheet("color: #22c55e; font-size: 10px; font-weight: 700;")
+            for box in tuple(x for x in (getattr(self, "wan_url_display", None), self.mobile_wan_url_box, self.settings_wan_url) if x is not None):
                 box.setText(self.active_wan_url)
                 box.setCursorPosition(0)
-            self.btn_copy_wan.setEnabled(True)
+            if hasattr(self, "btn_copy_wan"):
+                self.btn_copy_wan.setEnabled(True)
             self.btn_mobile_copy_wan.setEnabled(True)
         else:
-            self.lbl_wan_inline_state.setText("⟳ Connecting...")
-            self.lbl_wan_inline_state.setStyleSheet("color: #fbbf24; font-size: 10px; font-weight: 700;")
+            if hasattr(self, "lbl_wan_inline_state"):
+                self.lbl_wan_inline_state.setText("⟳ Connecting...")
+                self.lbl_wan_inline_state.setStyleSheet("color: #fbbf24; font-size: 10px; font-weight: 700;")
             wait_msg = "Connecting to Cloudflare Global Tunnel..."
-            for box in (self.wan_url_display, self.mobile_wan_url_box, self.settings_wan_url):
+            for box in tuple(x for x in (getattr(self, "wan_url_display", None), self.mobile_wan_url_box, self.settings_wan_url) if x is not None):
                 box.setText(wait_msg)
                 box.setCursorPosition(0)
-            self.btn_copy_wan.setEnabled(False)
+            if hasattr(self, "btn_copy_wan"):
+                self.btn_copy_wan.setEnabled(False)
             self.btn_mobile_copy_wan.setEnabled(False)
 
-        # Primary Non-Loopback LAN URL on Connect page
-        if self.lan_urls:
-            self.lan_url_display.setText(self.lan_urls[0])
-            self.lan_url_display.setCursorPosition(0)
-            self.btn_copy_lan.setEnabled(True)
-        else:
-            self.lan_url_display.setText("No non-loopback LAN interface detected")
-            self.btn_copy_lan.setEnabled(False)
+        if hasattr(self, "lan_url_display") and hasattr(self, "btn_copy_lan"):
+            if self.lan_urls:
+                self.lan_url_display.setText(self.lan_urls[0])
+                self.lan_url_display.setCursorPosition(0)
+                self.btn_copy_lan.setEnabled(True)
+            else:
+                self.lan_url_display.setText("No non-loopback LAN interface detected")
+                self.btn_copy_lan.setEnabled(False)
 
         # QR target: Active Private Share Link (WAN preferred, LAN fallback) -> Global HTTPS -> LAN -> ""
         qr_target = active_invite or self.active_wan_url or (self.lan_urls[0] if self.lan_urls else "")
@@ -4285,19 +4634,23 @@ class DesklineMainWindow(QMainWindow):
         self.mobile_qr.setUrl(qr_target)
 
         if active_invite:
-            self.lbl_connect_qr_hint.setText("Encodes your active Private Share Link (1-tap phone connect).")
+            if hasattr(self, "lbl_connect_qr_hint"):
+                self.lbl_connect_qr_hint.setText("Encodes your active Private Share Link (1-tap phone connect).")
             self.lbl_mobile_qr_source.setText("Private Share QR Ready")
             self.lbl_mobile_qr_source.setObjectName("pillOnline")
         elif self.active_wan_url:
-            self.lbl_connect_qr_hint.setText("Encodes your Global Always-On HTTPS URL (works on 4G/5G & Wi-Fi).")
+            if hasattr(self, "lbl_connect_qr_hint"):
+                self.lbl_connect_qr_hint.setText("Encodes your Global Always-On HTTPS URL (works on 4G/5G & Wi-Fi).")
             self.lbl_mobile_qr_source.setText("Global HTTPS QR Ready")
             self.lbl_mobile_qr_source.setObjectName("pillOnline")
         elif self.lan_urls:
-            self.lbl_connect_qr_hint.setText(f"Global tunnel connecting. QR currently encodes LAN ({self.lan_urls[0]}).")
+            if hasattr(self, "lbl_connect_qr_hint"):
+                self.lbl_connect_qr_hint.setText(f"Global tunnel connecting. QR currently encodes LAN ({self.lan_urls[0]}).")
             self.lbl_mobile_qr_source.setText("Local Wi-Fi QR Ready")
             self.lbl_mobile_qr_source.setObjectName("pillRecent")
         else:
-            self.lbl_connect_qr_hint.setText("Waiting for Global Always-On URL (never encodes 127.0.0.1).")
+            if hasattr(self, "lbl_connect_qr_hint"):
+                self.lbl_connect_qr_hint.setText("Waiting for Global Always-On URL (never encodes 127.0.0.1).")
             self.lbl_mobile_qr_source.setText("Waiting for Global URL...")
             self.lbl_mobile_qr_source.setObjectName("pillConnecting")
         self.lbl_mobile_qr_source.style().unpolish(self.lbl_mobile_qr_source)
@@ -4316,6 +4669,8 @@ class DesklineMainWindow(QMainWindow):
         else:
             self.lbl_firewall_badge.setText(f"Status: Click to ensure TCP :{self.port} is allowed")
             self.lbl_firewall_badge.setStyleSheet("color: #94a3b8; font-size: 11px; font-weight: 600;")
+
+        self._sync_host_connected_cards()
 
     def _render_mobile_lan_list(self):
         current_urls = list(self.lan_urls)
@@ -4513,9 +4868,15 @@ class DesklineMainWindow(QMainWindow):
                 self.PAGE_MOBILE: "mobile",
                 self.PAGE_SETTINGS: "settings",
             }[idx]
-            btn.setIcon(create_nav_icon(icon_kind, "#f8fafc" if is_act else "#94a3b8", 16))
+            btn.setIcon(create_nav_icon(icon_kind, "#f8fafc" if is_act else "#9ca3af", 20))
             btn.style().unpolish(btn)
             btn.style().polish(btn)
+
+        if hasattr(self, "tab_home"):
+            home_act = page_idx in (self.PAGE_CONNECT, self.PAGE_DEVICES, self.PAGE_MOBILE, self.PAGE_SETTINGS)
+            self.tab_home.setProperty("active", home_act)
+            self.tab_home.style().unpolish(self.tab_home)
+            self.tab_home.style().polish(self.tab_home)
 
         self.tab_session.setProperty("active", page_idx == self.PAGE_SESSION)
         self.tab_session.style().unpolish(self.tab_session)
@@ -4525,6 +4886,9 @@ class DesklineMainWindow(QMainWindow):
             self.tab_host_session.setProperty("active", page_idx == self.PAGE_HOST_CONNECTED)
             self.tab_host_session.style().unpolish(self.tab_host_session)
             self.tab_host_session.style().polish(self.tab_host_session)
+
+        if hasattr(self, "bottom_telem_bar"):
+            self.bottom_telem_bar.setVisible(page_idx != self.PAGE_SESSION)
 
         if page_idx == self.PAGE_SESSION:
             self._reposition_hud()
@@ -4612,31 +4976,23 @@ class DesklineMainWindow(QMainWindow):
             return
         self._clear_grid(self.quick_strip_grid)
 
-        cols = 2 if self.width() < 1060 else 3
         for c in range(3):
-            self.quick_strip_grid.setColumnStretch(c, 1 if c < cols else 0)
+            self.quick_strip_grid.setColumnStretch(c, 1 if c == 0 else 0)
 
         peers = self._get_filtered_peers("all")
         live_count = len([p for p in peers if p.get("source") != "Recent"])
         self.lbl_quick_count.setText(f"{live_count} LAN • {len(peers)} Total" if peers else "Scanning UDP :8766")
 
         if not peers:
-            empty_card = self._create_utility_card(
-                title="Listening for LAN Workstations (UDP :8766)",
-                subtitle="Other Deskline PCs on your Wi-Fi/LAN or recent connections appear here for 1-click connect.",
-                btn_text="Open Devices",
-                callback=lambda: self.navigate_to(self.PAGE_DEVICES),
-                os_hint="desk",
-                badge="Live Scan",
-            )
-            self.quick_strip_grid.addWidget(empty_card, 0, 0, 1, cols)
-            empty_card.show()
+            empty_lbl = QLabel("Listening for LAN workstations on UDP :8766...")
+            empty_lbl.setStyleSheet("color: #6b7280; font-size: 12px; padding: 10px 0;")
+            self.quick_strip_grid.addWidget(empty_lbl, 0, 0)
             return
 
-        for idx, dev in enumerate(peers[:cols]):
-            card = self.create_workstation_card(dev)
-            self.quick_strip_grid.addWidget(card, 0, idx)
-            card.show()
+        for idx, dev in enumerate(peers[:3]):
+            row = self._create_compact_recent_row(dev)
+            self.quick_strip_grid.addWidget(row, idx, 0)
+            row.show()
 
     def render_peer_cards(self):
         """Render responsive grid of discovered LAN + recent peers (never fake peers)."""
@@ -5106,8 +5462,8 @@ class DesklineMainWindow(QMainWindow):
         menu = QMenu(self)
         menu.setStyleSheet("""
             QMenu {
-                background-color: #141b2b;
-                border: 1px solid #1e293b;
+                background-color: #111319;
+                border: 1px solid #262b38;
                 border-radius: 8px;
                 color: #f8fafc;
                 padding: 6px;
@@ -5117,7 +5473,7 @@ class DesklineMainWindow(QMainWindow):
                 border-radius: 4px;
             }
             QMenu::item:selected {
-                background-color: #ef4444;
+                background-color: #e11d48;
                 color: #ffffff;
             }
         """)
@@ -5136,8 +5492,8 @@ class DesklineMainWindow(QMainWindow):
         menu = QMenu(self)
         menu.setStyleSheet("""
             QMenu {
-                background-color: #141b2b;
-                border: 1px solid #1e293b;
+                background-color: #111319;
+                border: 1px solid #262b38;
                 border-radius: 8px;
                 color: #f8fafc;
                 padding: 6px;
@@ -5147,7 +5503,7 @@ class DesklineMainWindow(QMainWindow):
                 border-radius: 4px;
             }
             QMenu::item:selected {
-                background-color: #ef4444;
+                background-color: #e11d48;
                 color: #ffffff;
             }
         """)

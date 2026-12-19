@@ -6,43 +6,43 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <meta name="theme-color" content="#090b10">
+    <meta name="theme-color" content="#090a0d">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ef4444'/%3E%3Cpath d='M16 6L26 16L16 26L6 16Z' fill='%23ffffff'/%3E%3Ccircle cx='16' cy='16' r='3.5' fill='%23ef4444'/%3E%3C/svg%3E">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23e11d48'/%3E%3Cpath d='M16 6L26 16L16 26L6 16Z' fill='%23ffffff'/%3E%3Ccircle cx='16' cy='16' r='3.5' fill='%23e11d48'/%3E%3C/svg%3E">
     <title>Deskline — Enterprise Remote Desktop &amp; Mobile Gaming</title>
     <style>
         :root {
-            --bg-void: #090b10;
-            --bg-surface: #10131c;
-            --bg-card: #151926;
-            --bg-card-elevated: #1b2030;
-            --bg-input: #0b0e15;
-            --border-subtle: rgba(255, 255, 255, 0.08);
-            --border-strong: rgba(255, 255, 255, 0.16);
-            --crimson: #ef4444;
-            --crimson-hover: #dc2626;
-            --crimson-glow: rgba(239, 68, 68, 0.30);
-            --emerald: #10b981;
-            --emerald-bg: rgba(16, 185, 129, 0.14);
-            --emerald-border: rgba(16, 185, 129, 0.32);
+            --bg-void: #090a0d;
+            --bg-surface: #0d0f14;
+            --bg-card: #111319;
+            --bg-card-elevated: #161922;
+            --bg-input: #0c0e13;
+            --border-subtle: #222632;
+            --border-strong: #2e3444;
+            --crimson: #e11d48;
+            --crimson-hover: #f43f5e;
+            --crimson-glow: rgba(225, 29, 72, 0.22);
+            --emerald: #22c55e;
+            --emerald-bg: rgba(34, 197, 94, 0.10);
+            --emerald-border: rgba(34, 197, 94, 0.28);
             --amber: #f59e0b;
-            --amber-bg: rgba(245, 158, 11, 0.14);
-            --amber-border: rgba(245, 158, 11, 0.32);
+            --amber-bg: rgba(245, 158, 11, 0.10);
+            --amber-border: rgba(245, 158, 11, 0.28);
             --sky: #38bdf8;
-            --sky-bg: rgba(56, 189, 248, 0.14);
+            --sky-bg: rgba(56, 189, 248, 0.10);
             --violet: #a78bfa;
             --text-primary: #f8fafc;
-            --text-secondary: #94a3b8;
-            --text-muted: #64748b;
+            --text-secondary: #9ca3af;
+            --text-muted: #6b7280;
             --safe-top: env(safe-area-inset-top, 0px);
             --safe-bottom: env(safe-area-inset-bottom, 0px);
             --safe-left: env(safe-area-inset-left, 0px);
             --safe-right: env(safe-area-inset-right, 0px);
-            --radius-lg: 18px;
-            --radius-md: 12px;
+            --radius-lg: 14px;
+            --radius-md: 10px;
             --radius-sm: 8px;
-            --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+            --font-sans: "Inter", "Segoe UI Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
             --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
         }
 
@@ -96,11 +96,9 @@
             align-items: center;
             justify-content: space-between;
             gap: 10px;
-            padding: calc(10px + var(--safe-top)) calc(16px + var(--safe-right)) 10px calc(16px + var(--safe-left));
-            background: rgba(16, 19, 28, 0.92);
-            backdrop-filter: blur(16px);
-            -webkit-backdrop-filter: blur(16px);
-            border-bottom: 1px solid var(--border-subtle);
+            padding: calc(10px + var(--safe-top)) calc(18px + var(--safe-right)) 10px calc(18px + var(--safe-left));
+            background: var(--bg-surface);
+            border-bottom: 1px solid #1d212b;
             z-index: 40;
             min-height: calc(56px + var(--safe-top));
         }
@@ -114,14 +112,13 @@
         }
 
         .brand-mark {
-            width: 32px;
-            height: 32px;
-            border-radius: 9px;
-            background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%);
+            width: 30px;
+            height: 30px;
+            border-radius: 8px;
+            background: var(--crimson);
             display: flex;
             align-items: center;
             justify-content: center;
-            box-shadow: 0 4px 14px var(--crimson-glow);
             flex-shrink: 0;
         }
 
@@ -202,13 +199,13 @@
         .status-pill.online {
             background: var(--emerald-bg);
             border-color: var(--emerald-border);
-            color: #6ee7b7;
+            color: #4ade80;
         }
 
         .status-pill.offline {
-            background: rgba(239, 68, 68, 0.14);
-            border-color: rgba(239, 68, 68, 0.35);
-            color: #fca5a5;
+            background: rgba(225, 29, 72, 0.12);
+            border-color: rgba(225, 29, 72, 0.32);
+            color: #fb7185;
         }
 
         .pulse-dot {
@@ -216,8 +213,7 @@
             height: 7px;
             border-radius: 50%;
             background: currentColor;
-            box-shadow: 0 0 8px currentColor;
-            animation: status-pulse 2s infinite ease-in-out;
+            animation: status-pulse 2.2s infinite ease-in-out;
             flex-shrink: 0;
         }
 
@@ -241,7 +237,7 @@
         }
 
         /* =========================================================
-           VIEW 1: HOME PORTAL (MOBILE-FIRST + DESKTOP COMMAND CENTER)
+           VIEW 1: HOME PORTAL (ENTERPRISE MATTE OBSIDIAN)
            ========================================================= */
         #view-home {
             flex: 1;
@@ -249,11 +245,8 @@
             overflow-y: auto;
             overflow-x: hidden;
             -webkit-overflow-scrolling: touch;
-            background:
-                radial-gradient(900px 420px at 80% -10%, rgba(239, 68, 68, 0.10), transparent 65%),
-                radial-gradient(700px 380px at 10% 0%, rgba(56, 189, 248, 0.07), transparent 60%),
-                var(--bg-void);
-            padding: 16px calc(14px + var(--safe-right)) calc(28px + var(--safe-bottom)) calc(14px + var(--safe-left));
+            background: var(--bg-void);
+            padding: 16px calc(18px + var(--safe-right)) calc(24px + var(--safe-bottom)) calc(18px + var(--safe-left));
         }
 
         .portal-container {
@@ -261,18 +254,23 @@
             max-width: 1120px;
             margin: 0 auto;
             display: grid;
-            grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
-            gap: 18px;
-            align-items: start;
+            grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+            gap: 16px;
+            align-items: stretch;
+        }
+
+        #card-active-sessions {
+            grid-column: 1 / -1;
         }
 
         .portal-card {
             background: var(--bg-card);
             border: 1px solid var(--border-subtle);
             border-radius: var(--radius-lg);
-            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
             overflow: hidden;
             min-width: 0;
+            display: flex;
+            flex-direction: column;
         }
 
         .card-header {
@@ -280,8 +278,8 @@
             align-items: center;
             justify-content: space-between;
             gap: 10px;
-            padding: 15px 18px;
-            background: rgba(255, 255, 255, 0.02);
+            padding: 14px 18px;
+            background: var(--bg-card);
             border-bottom: 1px solid var(--border-subtle);
         }
 
@@ -333,70 +331,72 @@
             gap: 15px;
         }
 
-        /* Instant Connect to This PC CTA */
+        /* Instant Connect to This PC Hero Tile (Nano Banana Mockup 2) */
         .btn-instant-self {
             width: 100%;
-            min-height: 52px;
-            padding: 12px 16px;
-            border-radius: 13px;
-            background: linear-gradient(135deg, rgba(239, 68, 68, 0.18) 0%, rgba(239, 68, 68, 0.07) 100%);
-            border: 1px solid rgba(239, 68, 68, 0.42);
+            min-height: 98px;
+            padding: 16px 20px;
+            border-radius: 12px;
+            background: rgba(225, 29, 72, 0.08);
+            border: 1px solid rgba(225, 29, 72, 0.42);
             display: flex;
+            flex-direction: column;
             align-items: center;
-            justify-content: space-between;
-            gap: 12px;
-            text-align: left;
-            transition: transform 0.14s ease, border-color 0.2s ease, background 0.2s ease;
+            justify-content: center;
+            gap: 8px;
+            text-align: center;
+            transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s ease, background 0.18s ease;
         }
 
         .btn-instant-self:hover {
-            border-color: rgba(239, 68, 68, 0.75);
-            background: linear-gradient(135deg, rgba(239, 68, 68, 0.24) 0%, rgba(239, 68, 68, 0.10) 100%);
+            border-color: rgba(225, 29, 72, 0.72);
+            background: rgba(225, 29, 72, 0.14);
         }
 
         .btn-instant-self:active {
-            transform: scale(0.985);
+            transform: scale(0.99);
         }
 
         .self-btn-left {
             display: flex;
+            flex-direction: column;
             align-items: center;
-            gap: 12px;
+            gap: 8px;
             min-width: 0;
         }
 
         .self-btn-icon {
-            width: 38px;
-            height: 38px;
-            border-radius: 10px;
-            background: var(--crimson);
-            color: #fff;
+            width: 34px;
+            height: 34px;
+            border-radius: 8px;
+            background: transparent;
+            color: var(--crimson);
             display: flex;
             align-items: center;
             justify-content: center;
             flex-shrink: 0;
-            box-shadow: 0 4px 14px var(--crimson-glow);
+        }
+
+        .self-btn-icon svg {
+            width: 28px;
+            height: 28px;
         }
 
         .self-btn-title {
-            font-size: 0.94rem;
+            font-size: 1.06rem;
             font-weight: 700;
-            color: #fff;
+            color: #f8fafc;
+            letter-spacing: -0.01em;
         }
 
         .self-btn-sub {
-            font-size: 0.75rem;
-            color: #cbd5e1;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
+            font-size: 0.78rem;
+            color: var(--text-secondary);
+            white-space: normal;
         }
 
         .self-btn-arrow {
-            color: #fca5a5;
-            flex-shrink: 0;
-            display: flex;
-            align-items: center;
+            display: none;
         }
 
         .divider-row {
@@ -515,23 +515,22 @@
 
         .btn-primary-crimson {
             min-height: 48px;
-            padding: 0 20px;
+            padding: 0 22px;
             border-radius: var(--radius-md);
-            background: linear-gradient(135deg, var(--crimson) 0%, #dc2626 100%);
+            background: var(--crimson);
             color: #ffffff;
-            font-size: 0.95rem;
+            font-size: 0.94rem;
             font-weight: 700;
             display: inline-flex;
             align-items: center;
             justify-content: center;
             gap: 8px;
-            box-shadow: 0 6px 20px var(--crimson-glow);
-            transition: transform 0.12s ease, filter 0.16s ease, opacity 0.16s ease;
+            transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), background 0.16s ease, opacity 0.16s ease;
             white-space: nowrap;
         }
 
         .btn-primary-crimson:hover {
-            filter: brightness(1.07);
+            background: var(--crimson-hover);
         }
 
         .btn-primary-crimson:active {
@@ -730,9 +729,10 @@
 
         .host-id-number {
             font-family: var(--font-mono);
-            font-size: clamp(1.15rem, 4vw, 1.55rem);
+            font-variant-numeric: tabular-nums;
+            font-size: clamp(1.2rem, 4vw, 1.65rem);
             font-weight: 800;
-            letter-spacing: 0.07em;
+            letter-spacing: 0.06em;
             color: #ffffff;
             line-height: 1.15;
             word-break: break-word;
@@ -887,10 +887,10 @@
         }
 
         .private-share-box {
-            padding: 11px 12px;
+            padding: 12px 13px;
             border-radius: 10px;
-            background: rgba(16, 185, 129, 0.06);
-            border: 1px solid rgba(16, 185, 129, 0.24);
+            background: var(--bg-input);
+            border: 1px solid var(--border-subtle);
             display: flex;
             flex-direction: column;
             gap: 8px;
@@ -899,15 +899,17 @@
         .invite-badge {
             display: inline-flex;
             align-items: center;
-            padding: 2px 8px;
+            padding: 2px 9px;
             border-radius: 999px;
             font-size: 0.68rem;
             font-weight: 700;
             text-transform: uppercase;
             letter-spacing: 0.04em;
+            white-space: nowrap;
+            flex-shrink: 0;
             background: var(--emerald-bg);
             border: 1px solid var(--emerald-border);
-            color: #6ee7b7;
+            color: #4ade80;
         }
 
         .invite-badge.revoked {
@@ -1158,12 +1160,12 @@
         .session-top-hud {
             position: absolute;
             top: calc(8px + var(--safe-top));
-            left: calc(10px + var(--safe-left));
-            right: calc(10px + var(--safe-right));
+            left: calc(8px + var(--safe-left));
+            right: calc(8px + var(--safe-right));
             display: flex;
             align-items: center;
             justify-content: center;
-            gap: 8px;
+            gap: 6px;
             pointer-events: none;
             z-index: 78;
         }
@@ -1172,14 +1174,14 @@
             pointer-events: auto;
             display: inline-flex;
             align-items: center;
-            gap: 5px;
-            padding: 3px 8px;
-            border-radius: 999px;
-            background: rgba(10, 13, 22, 0.92);
-            border: 1px solid rgba(255, 255, 255, 0.14);
-            box-shadow: 0 8px 26px rgba(0, 0, 0, 0.55);
-            font-size: 0.70rem;
-            font-weight: 700;
+            gap: 4px;
+            padding: 3px 5px;
+            border-radius: 10px;
+            background: rgba(12, 14, 19, 0.95);
+            border: 1px solid #222632;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48);
+            font-size: 0.71rem;
+            font-weight: 600;
             color: var(--text-primary);
             max-width: 100%;
             overflow-x: auto;
@@ -1200,18 +1202,45 @@
             display: none;
             align-items: center;
             gap: 6px;
-            padding: 5px 12px;
-            border-radius: 999px;
-            background: rgba(10, 13, 22, 0.92);
-            border: 1px solid rgba(255, 255, 255, 0.18);
-            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
-            font-size: 0.72rem;
-            font-weight: 700;
+            padding: 4px 10px;
+            border-radius: 8px;
+            background: rgba(12, 14, 19, 0.95);
+            border: 1px solid #222632;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.48);
+            font-size: 0.71rem;
+            font-weight: 600;
             color: var(--text-primary);
         }
 
         .hud-collapsed-pill.visible {
             display: inline-flex;
+        }
+
+        .hud-status-group {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            height: 26px;
+            padding: 0 8px;
+            border-radius: 7px;
+            background: #090a0d;
+            border: 1px solid #1e222d;
+            flex-shrink: 0;
+        }
+
+        .hud-mini-div {
+            width: 1px;
+            height: 11px;
+            background: #262b38;
+            flex-shrink: 0;
+        }
+
+        .ui-ico {
+            width: 13px;
+            height: 13px;
+            flex-shrink: 0;
+            display: inline-block;
+            vertical-align: middle;
         }
 
         #view-session,
@@ -1254,24 +1283,27 @@
         }
 
         .hud-target-label {
-            max-width: 88px;
+            max-width: 96px;
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
-            color: var(--text-primary);
+            color: #f8fafc;
+            font-size: 0.72rem;
+            font-weight: 700;
             flex-shrink: 0;
         }
 
         .hud-metric {
-            font-family: var(--font-mono);
+            font-variant-numeric: tabular-nums;
             font-size: 0.70rem;
-            color: #6ee7b7;
+            font-weight: 600;
+            color: #cbd5e1;
             white-space: nowrap;
             flex-shrink: 0;
         }
 
         .hud-metric.rtt {
-            color: #7dd3fc;
+            color: #94a3b8;
         }
 
         .hud-chip {
@@ -1348,66 +1380,85 @@
         }
 
         .hud-select {
-            height: 24px;
-            padding: 0 7px;
-            border-radius: 999px;
-            background: rgba(255, 255, 255, 0.09);
-            border: 1px solid rgba(255, 255, 255, 0.14);
-            color: var(--text-primary);
-            font-size: 0.69rem;
-            font-weight: 700;
+            height: 26px;
+            padding: 0 6px;
+            border-radius: 7px;
+            background: #161922;
+            border: 1px solid #262b38;
+            color: #e2e8f0;
+            font-size: 0.71rem;
+            font-weight: 600;
             outline: none;
             flex-shrink: 0;
         }
 
+        #opt-preset {
+            width: 96px;
+            max-width: 96px;
+        }
+
         .hud-select option {
-            background: #10131c;
+            background: #111319;
             color: #f8fafc;
         }
 
         .hud-btn {
-            height: 24px;
-            padding: 0 8px;
-            border-radius: 999px;
-            background: rgba(255, 255, 255, 0.08);
-            border: 1px solid rgba(255, 255, 255, 0.12);
-            color: var(--text-primary);
-            font-size: 0.69rem;
-            font-weight: 700;
+            height: 26px;
+            padding: 0 7px;
+            border-radius: 7px;
+            background: #161922;
+            border: 1px solid #262b38;
+            color: #e2e8f0;
+            font-size: 0.71rem;
+            font-weight: 600;
             display: inline-flex;
             align-items: center;
             gap: 4px;
             white-space: nowrap;
             flex-shrink: 0;
-            transition: background 0.10s ease, border-color 0.10s ease;
+            transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
         }
 
         .hud-btn:hover {
-            background: rgba(255, 255, 255, 0.15);
+            background: #1f2430;
+            border-color: #353c4d;
+            color: #f8fafc;
         }
 
         .hud-btn.active {
-            background: rgba(56, 189, 248, 0.24);
-            border-color: rgba(56, 189, 248, 0.60);
-            color: #bae6fd;
+            background: #1d2332;
+            border-color: #3b465e;
+            color: #f8fafc;
         }
 
         .hud-btn.amber {
-            background: rgba(245, 158, 11, 0.22);
-            border-color: rgba(245, 158, 11, 0.55);
+            background: rgba(245, 158, 11, 0.14);
+            border-color: rgba(245, 158, 11, 0.42);
             color: #fde68a;
         }
 
         .hud-btn.emerald {
-            background: rgba(16, 185, 129, 0.22);
-            border-color: rgba(16, 185, 129, 0.55);
-            color: #a7f3d0;
+            background: #13221c;
+            border-color: rgba(34, 197, 94, 0.42);
+            color: #86efac;
+        }
+
+        .hud-btn.muted {
+            background: rgba(225, 29, 72, 0.14);
+            border-color: rgba(225, 29, 72, 0.42);
+            color: #fecdd3;
         }
 
         .hud-btn.danger {
-            background: rgba(239, 68, 68, 0.24);
-            border-color: rgba(239, 68, 68, 0.50);
-            color: #fecaca;
+            background: #e11d48;
+            border-color: #e11d48;
+            color: #ffffff;
+        }
+
+        .hud-btn.danger:hover {
+            background: #be123c;
+            border-color: #be123c;
+            color: #ffffff;
         }
 
         .hud-btn.hidden {
@@ -2093,13 +2144,13 @@
            ========================================================= */
         .session-dock-wrap {
             position: absolute;
-            bottom: calc(12px + var(--safe-bottom));
-            left: calc(10px + var(--safe-left));
-            right: calc(10px + var(--safe-right));
+            bottom: calc(8px + var(--safe-bottom));
+            left: calc(8px + var(--safe-left));
+            right: calc(8px + var(--safe-right));
             display: flex;
             flex-direction: column;
             align-items: center;
-            gap: 8px;
+            gap: 5px;
             pointer-events: none;
             z-index: 75;
         }
@@ -2110,18 +2161,16 @@
 
         .dock-panel {
             pointer-events: auto;
-            width: 100%;
-            max-width: 780px;
-            background: rgba(14, 17, 27, 0.90);
-            backdrop-filter: blur(18px);
-            -webkit-backdrop-filter: blur(18px);
-            border: 1px solid rgba(255, 255, 255, 0.13);
-            border-radius: 18px;
-            padding: 10px;
-            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
+            width: auto;
+            max-width: min(824px, calc(100vw - 16px));
+            background: rgba(12, 14, 19, 0.95);
+            border: 1px solid #222632;
+            border-radius: 10px;
+            padding: 5px 6px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48);
             display: flex;
             flex-direction: column;
-            gap: 8px;
+            gap: 6px;
         }
 
         .dock-panel.collapsed {
@@ -2131,11 +2180,11 @@
         .dock-row {
             display: flex;
             align-items: center;
-            gap: 6px;
+            gap: 4px;
             overflow-x: auto;
             scrollbar-width: none;
             -webkit-overflow-scrolling: touch;
-            padding-bottom: 1px;
+            padding-bottom: 0;
         }
 
         .dock-row::-webkit-scrollbar {
@@ -2144,25 +2193,32 @@
 
         .dock-btn {
             flex-shrink: 0;
-            height: 36px;
-            padding: 0 11px;
-            border-radius: 10px;
-            background: rgba(255, 255, 255, 0.06);
-            border: 1px solid rgba(255, 255, 255, 0.09);
-            color: var(--text-primary);
-            font-size: 0.76rem;
+            height: 30px;
+            padding: 0 8px;
+            border-radius: 7px;
+            background: #161922;
+            border: 1px solid #242936;
+            color: #cbd5e1;
+            font-size: 0.72rem;
             font-weight: 600;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            gap: 6px;
+            gap: 5px;
             white-space: nowrap;
+            transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+        }
+
+        .dock-btn:hover {
+            background: #1f2430;
+            border-color: #353c4d;
+            color: #f8fafc;
         }
 
         .dock-btn.active {
-            background: rgba(56, 189, 248, 0.20);
-            border-color: rgba(56, 189, 248, 0.55);
-            color: #7dd3fc;
+            background: #1d2433;
+            border-color: #3b4760;
+            color: #f8fafc;
         }
 
         .dock-btn.mod-armed {
@@ -2208,20 +2264,25 @@
         }
 
         .btn-dock-pill {
-            height: 34px;
-            padding: 0 14px;
-            border-radius: 999px;
-            background: rgba(14, 17, 27, 0.86);
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
-            border: 1px solid rgba(255, 255, 255, 0.16);
-            color: var(--text-primary);
-            font-size: 0.74rem;
-            font-weight: 700;
+            height: 22px;
+            padding: 0 11px;
+            border-radius: 6px;
+            background: rgba(12, 14, 19, 0.90);
+            border: 1px solid #222632;
+            color: #8b93a7;
+            font-size: 0.67rem;
+            font-weight: 600;
             display: inline-flex;
             align-items: center;
-            gap: 7px;
-            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+            gap: 5px;
+            box-shadow: none;
+            transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+        }
+
+        .btn-dock-pill:hover {
+            background: #161922;
+            border-color: #353c4d;
+            color: #e2e8f0;
         }
 
         #mobile-kbd-bar {
@@ -2465,29 +2526,33 @@
 
         .fab-kbd-btn {
             position: fixed;
-            right: calc(12px + var(--safe-right));
-            bottom: calc(12px + var(--safe-bottom));
+            right: calc(10px + var(--safe-right));
+            bottom: calc(10px + var(--safe-bottom));
             z-index: 77;
-            height: 36px;
-            padding: 0 12px;
-            border-radius: 999px;
-            background: rgba(14, 18, 30, 0.88);
-            backdrop-filter: blur(14px);
-            -webkit-backdrop-filter: blur(14px);
-            border: 1px solid rgba(255, 255, 255, 0.20);
-            color: var(--text-primary);
-            font-size: 0.76rem;
-            font-weight: 700;
+            height: 30px;
+            padding: 0 10px;
+            border-radius: 8px;
+            background: rgba(17, 19, 25, 0.94);
+            border: 1px solid #262b38;
+            color: #e2e8f0;
+            font-size: 0.72rem;
+            font-weight: 600;
             display: inline-flex;
             align-items: center;
-            gap: 6px;
-            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.60);
+            gap: 5px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.42);
             pointer-events: auto;
-            transition: border-color 0.16s ease, box-shadow 0.16s ease;
+            transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+        }
+
+        .fab-kbd-btn:hover {
+            background: #1f2430;
+            border-color: #353c4d;
+            color: #f8fafc;
         }
 
         .fab-kbd-btn.above-dock {
-            bottom: calc(122px + var(--safe-bottom));
+            bottom: calc(86px + var(--safe-bottom));
         }
 
         /* =========================================================
@@ -2660,10 +2725,10 @@
         .dock-btn.text-ready,
         .hud-mini-kbd-btn.text-ready,
         .fab-kbd-btn.text-ready {
-            background: rgba(16, 185, 129, 0.24);
-            border-color: rgba(52, 211, 153, 0.78);
-            color: #a7f3d0;
-            box-shadow: 0 0 16px rgba(16, 185, 129, 0.32);
+            background: #13221c;
+            border-color: rgba(34, 197, 94, 0.44);
+            color: #86efac;
+            box-shadow: none;
         }
 
         /* =========================================================
@@ -2789,9 +2854,9 @@
         }
 
         .active-session-row {
-            background: rgba(15, 20, 32, 0.92);
+            background: var(--bg-input);
             border: 1px solid var(--border-subtle);
-            border-radius: 12px;
+            border-radius: 10px;
             padding: 12px 14px;
             display: flex;
             align-items: center;
@@ -2836,9 +2901,9 @@
             max-height: calc(100dvh - 20px);
             overflow-y: auto;
             overflow-x: hidden;
-            background: rgba(15, 20, 32, 0.98);
-            border: 1px solid var(--border-strong);
-            border-radius: 16px;
+            background: #111319;
+            border: 1px solid #222632;
+            border-radius: 12px;
             padding: 14px 16px;
             display: flex;
             flex-direction: column;
@@ -2847,9 +2912,9 @@
         }
 
         .session-sheet-summary {
-            background: rgba(20, 27, 43, 0.9);
-            border: 1px solid var(--border-subtle);
-            border-radius: 10px;
+            background: #0c0e13;
+            border: 1px solid #1e222d;
+            border-radius: 9px;
             padding: 10px 12px;
             display: flex;
             flex-direction: column;
@@ -2869,44 +2934,45 @@
         }
 
         .sheet-action-btn {
-            min-height: 38px;
+            min-height: 36px;
             padding: 6px 10px;
-            border-radius: 10px;
-            border: 1px solid var(--border-subtle);
-            background: rgba(20, 27, 43, 0.92);
+            border-radius: 8px;
+            border: 1px solid #242936;
+            background: #161922;
             color: var(--text-primary);
-            font-size: 0.78rem;
+            font-size: 0.76rem;
             font-weight: 600;
             cursor: pointer;
             text-align: center;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
-            transition: border-color 0.15s ease, background-color 0.15s ease;
+            transition: border-color 140ms ease, background-color 140ms ease;
         }
 
         .sheet-action-btn:hover {
-            border-color: var(--border-strong);
+            background: #1f2430;
+            border-color: #353c4d;
         }
 
         .sheet-action-btn.active {
-            border-color: rgba(245, 158, 11, 0.7);
-            background: rgba(120, 53, 15, 0.45);
+            border-color: rgba(245, 158, 11, 0.55);
+            background: rgba(120, 53, 15, 0.35);
             color: #fde68a;
         }
 
         .sheet-action-btn.muted {
-            border-color: rgba(239, 68, 68, 0.7);
-            background: rgba(127, 29, 29, 0.45);
-            color: #fecaca;
+            border-color: rgba(225, 29, 72, 0.55);
+            background: rgba(225, 29, 72, 0.14);
+            color: #fecdd3;
         }
 
         .sheet-sec-label {
-            font-size: 0.66rem;
-            font-weight: 800;
-            letter-spacing: 0.06em;
-            text-transform: uppercase;
-            color: var(--text-muted);
+            font-size: 0.74rem;
+            font-weight: 600;
+            letter-spacing: 0;
+            text-transform: none;
+            color: #8b93a7;
             margin-top: 2px;
         }
 
@@ -2916,9 +2982,9 @@
             justify-content: space-between;
             gap: 10px;
             padding: 8px 12px;
-            border-radius: 10px;
-            border: 1px solid var(--border-subtle);
-            background: rgba(20, 27, 43, 0.92);
+            border-radius: 8px;
+            border: 1px solid #1e222d;
+            background: #0c0e13;
             font-size: 0.78rem;
             font-weight: 600;
             color: var(--text-primary);
@@ -3007,8 +3073,8 @@
         }
 
         body.session-active .toast-stack {
-            top: auto;
-            bottom: calc(58px + var(--safe-bottom));
+            top: calc(50px + var(--safe-top));
+            bottom: auto;
             left: 50%;
             right: auto;
             transform: translateX(-50%);
@@ -3020,13 +3086,13 @@
         .toast {
             pointer-events: auto;
             padding: 10px 14px;
-            border-radius: 12px;
-            background: rgba(21, 25, 38, 0.96);
-            border: 1px solid var(--border-strong);
+            border-radius: 10px;
+            background: rgba(17, 19, 25, 0.96);
+            border: 1px solid #262b38;
             box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
-            font-size: 0.82rem;
+            font-size: 0.80rem;
             font-weight: 600;
-            color: var(--text-primary);
+            color: #e2e8f0;
             display: flex;
             align-items: center;
             gap: 9px;
@@ -3035,15 +3101,22 @@
 
         body.session-active .toast {
             pointer-events: none;
-            padding: 5px 12px;
-            border-radius: 999px;
+            padding: 6px 12px;
+            border-radius: 8px;
+            background: rgba(17, 19, 25, 0.96);
+            border: 1px solid #262b38;
             font-size: 0.72rem;
-            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+            font-weight: 600;
+            color: #e2e8f0;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
         }
 
-        .toast.success { border-color: var(--emerald-border); color: #a7f3d0; }
-        .toast.error { border-color: rgba(239, 68, 68, 0.45); color: #fecaca; }
-        .toast.info { border-color: rgba(56, 189, 248, 0.35); color: #bae6fd; }
+        .toast.success,
+        body.session-active .toast.success { border-color: #262b38; border-left: 3px solid #22c55e; color: #e2e8f0; }
+        .toast.error,
+        body.session-active .toast.error { border-color: #262b38; border-left: 3px solid #e11d48; color: #fecdd3; }
+        .toast.info,
+        body.session-active .toast.info { border-color: #262b38; border-left: 3px solid #38bdf8; color: #e2e8f0; }
 
         @keyframes toast-in {
             from { opacity: 0; transform: translateY(-6px); }
@@ -3097,11 +3170,8 @@
             overflow-y: auto;
             overflow-x: hidden;
             -webkit-overflow-scrolling: touch;
-            background:
-                radial-gradient(880px 400px at 85% -10%, rgba(34, 197, 94, 0.11), transparent 65%),
-                radial-gradient(640px 360px at 12% 0%, rgba(239, 68, 68, 0.08), transparent 60%),
-                var(--bg-void);
-            padding: 16px calc(14px + var(--safe-right)) calc(28px + var(--safe-bottom)) calc(14px + var(--safe-left));
+            background: var(--bg-void);
+            padding: 20px calc(22px + var(--safe-right)) calc(28px + var(--safe-bottom)) calc(22px + var(--safe-left));
         }
 
         #view-host-connected.active {
@@ -3111,58 +3181,79 @@
 
         .host-conn-shell {
             width: 100%;
-            max-width: 980px;
+            max-width: 1120px;
             margin: 0 auto;
             display: flex;
             flex-direction: column;
-            gap: 16px;
+            gap: 14px;
         }
 
-        .host-conn-topbar {
+        .host-conn-hero {
+            background: var(--bg-card);
+            border: 1px solid var(--border-subtle);
+            border-radius: 12px;
+            padding: 16px 20px;
             display: flex;
             align-items: center;
             justify-content: space-between;
-            gap: 10px;
+            gap: 16px;
             flex-wrap: wrap;
         }
 
-        .host-conn-badge-wrap {
+        .host-conn-peer-info {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            min-width: 0;
+            flex: 1 1 280px;
+        }
+
+        .host-conn-title-row {
             display: flex;
             align-items: center;
-            gap: 8px;
+            gap: 10px;
+            min-width: 0;
             flex-wrap: wrap;
         }
 
         .host-conn-badge {
             display: inline-flex;
             align-items: center;
-            gap: 8px;
-            padding: 6px 12px;
+            gap: 6px;
+            padding: 4px 10px;
             border-radius: 999px;
-            background: rgba(34, 197, 94, 0.16);
-            border: 1px solid rgba(34, 197, 94, 0.45);
-            color: #bbf7d0;
-            font-size: 0.78rem;
-            font-weight: 700;
+            background: rgba(34, 197, 94, 0.12);
+            border: 1px solid rgba(34, 197, 94, 0.32);
+            color: #86efac;
+            font-size: 0.74rem;
+            font-weight: 600;
+            white-space: nowrap;
+            flex-shrink: 0;
         }
 
         .host-conn-badge .conn-dot {
-            width: 8px;
-            height: 8px;
+            width: 7px;
+            height: 7px;
             border-radius: 50%;
             background: var(--emerald);
-            box-shadow: 0 0 10px rgba(34, 197, 94, 0.85);
         }
 
-        .host-conn-timer-pill {
-            font-family: var(--font-mono);
-            font-size: 0.82rem;
+        .host-conn-peer-title {
+            font-size: 1.2rem;
             font-weight: 700;
-            color: #e2e8f0;
-            background: rgba(15, 20, 32, 0.9);
-            border: 1px solid var(--border-subtle);
-            border-radius: 999px;
-            padding: 5px 12px;
+            color: var(--text-primary);
+            letter-spacing: -0.02em;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            min-width: 0;
+        }
+
+        .host-conn-peer-meta {
+            font-size: 0.82rem;
+            color: var(--text-secondary);
+            word-break: break-word;
+            font-variant-numeric: tabular-nums;
         }
 
         .host-conn-top-actions {
@@ -3170,92 +3261,248 @@
             align-items: center;
             gap: 8px;
             flex-wrap: wrap;
+            flex-shrink: 0;
         }
 
-        .host-conn-hero {
-            background: var(--bg-card);
-            border: 1px solid rgba(34, 197, 94, 0.32);
-            border-radius: var(--radius-lg);
-            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
-            padding: 18px 20px;
+        .host-conn-timer-pill {
+            font-variant-numeric: tabular-nums;
+            font-size: 0.82rem;
+            font-weight: 600;
+            color: #e5e7eb;
+            background: #0c0e13;
+            border: 1px solid var(--border-subtle);
+            border-radius: 8px;
+            padding: 7px 11px;
+            white-space: nowrap;
+        }
+
+        .hc-btn-disconnect {
+            background: #e11d48;
+            border: 1px solid #e11d48;
+            color: #ffffff;
+            border-radius: 8px;
+            padding: 7px 14px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: background-color 160ms cubic-bezier(0.22, 1, 0.36, 1), border-color 160ms cubic-bezier(0.22, 1, 0.36, 1), transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .hc-btn-disconnect:hover {
+            background: #be123c;
+            border-color: #be123c;
+        }
+
+        .hc-btn-disconnect:active {
+            transform: scale(0.98);
+        }
+
+        .host-conn-workspace {
+            display: grid;
+            grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+            gap: 14px;
+            align-items: start;
+        }
+
+        .host-conn-col {
             display: flex;
             flex-direction: column;
             gap: 14px;
+            min-width: 0;
         }
 
-        .host-conn-peer-row {
+        .hc-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-subtle);
+            border-radius: 12px;
+            overflow: hidden;
+            min-width: 0;
+        }
+
+        .hc-card-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 14px 20px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        }
+
+        .hc-card-head-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+        }
+
+        .hc-card-title {
+            margin: 0;
+            font-size: 0.96rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            letter-spacing: -0.01em;
+        }
+
+        .hc-card-body {
+            padding: 0 20px;
+        }
+
+        #host-conn-sessions-list {
+            gap: 0;
+        }
+
+        #host-conn-sessions-list .active-session-row {
+            background: transparent;
+            border: none;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 0;
+            padding: 13px 0;
+        }
+
+        #host-conn-sessions-list .active-session-row:last-child {
+            border-bottom: none;
+        }
+
+        #host-conn-sessions-list .active-session-title {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        #host-conn-sessions-list .active-session-title::before {
+            content: '';
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--emerald);
+            flex-shrink: 0;
+        }
+
+        .hc-ctrl-list,
+        .hc-kv-list {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .hc-ctrl-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            padding: 13px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+            flex-wrap: wrap;
+        }
+
+        .hc-ctrl-row:last-child,
+        .hc-kv-row:last-child {
+            border-bottom: none;
+        }
+
+        .hc-ctrl-text {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            min-width: 0;
+            flex: 1 1 200px;
+        }
+
+        .hc-ctrl-title {
+            font-size: 0.86rem;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .hc-ctrl-sub {
+            font-size: 0.78rem;
+            color: var(--text-secondary);
+        }
+
+        .hc-ctrl-btn {
+            min-width: 132px;
+            justify-content: center;
+            white-space: nowrap;
+        }
+
+        .hc-state-pill {
+            display: inline-flex;
+            align-items: center;
+            padding: 4px 10px;
+            border-radius: 999px;
+            background: rgba(34, 197, 94, 0.12);
+            border: 1px solid rgba(34, 197, 94, 0.30);
+            color: #86efac;
+            font-size: 0.74rem;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        .hc-state-pill.neutral {
+            background: rgba(148, 163, 184, 0.10);
+            border-color: rgba(148, 163, 184, 0.24);
+            color: var(--text-secondary);
+        }
+
+        .hc-kv-row {
             display: flex;
             align-items: center;
             justify-content: space-between;
             gap: 12px;
-            flex-wrap: wrap;
-        }
-
-        .host-conn-peer-info {
-            display: flex;
-            flex-direction: column;
-            gap: 4px;
+            padding: 12px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
             min-width: 0;
-            flex: 1 1 240px;
         }
 
-        .host-conn-peer-title {
-            font-size: 1.25rem;
-            font-weight: 800;
-            color: var(--text-primary);
-            letter-spacing: -0.02em;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-
-        .host-conn-peer-meta {
+        .hc-kv-key {
             font-size: 0.82rem;
+            font-weight: 500;
             color: var(--text-secondary);
-            word-break: break-word;
+            white-space: nowrap;
         }
 
-        .host-conn-grid {
-            display: grid;
-            grid-template-columns: repeat(4, minmax(0, 1fr));
-            gap: 10px;
-        }
-
-        .host-conn-tile {
-            background: rgba(10, 14, 24, 0.86);
-            border: 1px solid var(--border-subtle);
-            border-radius: 12px;
-            padding: 10px 12px;
+        .hc-kv-val-wrap {
             display: flex;
-            flex-direction: column;
-            gap: 4px;
+            align-items: center;
+            gap: 8px;
             min-width: 0;
+            justify-content: flex-end;
         }
 
-        .host-conn-tile-label {
-            font-size: 0.68rem;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-            color: var(--text-muted);
-        }
-
-        .host-conn-tile-value {
+        .hc-kv-val {
             font-size: 0.84rem;
-            font-weight: 700;
+            font-weight: 600;
             color: var(--text-primary);
+            font-variant-numeric: tabular-nums;
+            text-align: right;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
+            min-width: 0;
+        }
+
+        .hc-mini-btn {
+            padding: 4px 9px;
+            font-size: 0.74rem;
+            border-radius: 6px;
+        }
+
+        @media (max-width: 860px) {
+            .host-conn-workspace {
+                grid-template-columns: minmax(0, 1fr);
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .hc-btn-disconnect {
+                transition: none;
+            }
         }
 
         /* =========================================================
            MOBILE-FIRST RESPONSIVE RULES (<= 768px & <= 360px)
            ========================================================= */
         @media (max-width: 768px) {
-            .host-conn-grid {
-                grid-template-columns: repeat(2, minmax(0, 1fr));
-            }
 
             .btn-host-conn-pill {
                 padding: 4px 9px;
@@ -3284,6 +3531,10 @@
 
             #card-share {
                 order: 2;
+            }
+
+            #card-active-sessions {
+                order: 3;
             }
 
             .card-header {
@@ -3348,6 +3599,207 @@
                 height: 118px;
             }
         }
+
+        /* =========================================================
+           NEW ENTERPRISE DESKTOP & MOBILE PORTAL LAYOUT (MOCKUP 2)
+           ========================================================= */
+        .brand-sub {
+            display: none;
+        }
+
+        .share-top-split {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 144px;
+            gap: 18px;
+            align-items: start;
+        }
+
+        .share-meta-col {
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            min-width: 0;
+        }
+
+        .share-field-block {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            min-width: 0;
+        }
+
+        .share-field-label {
+            font-size: 0.76rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+        }
+
+        .share-id-inline {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .share-link-inline {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: var(--bg-input);
+            border: 1px solid var(--border-subtle);
+            border-radius: 8px;
+            padding: 4px 4px 4px 10px;
+            min-width: 0;
+        }
+
+        .share-link-inline .endpoint-value {
+            flex: 1;
+            min-width: 0;
+            color: #d1d5db;
+            font-size: 0.77rem;
+        }
+
+        .share-text-actions {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            padding-top: 2px;
+        }
+
+        .btn-link-subtle {
+            font-size: 0.76rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            padding: 2px 0;
+            transition: color 0.15s ease;
+        }
+
+        .btn-link-subtle:hover {
+            color: var(--text-primary);
+        }
+
+        .btn-link-subtle.danger:hover {
+            color: #fb7185;
+        }
+
+        .btn-link-subtle:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+
+        .share-footer-strip {
+            border-top: 1px solid #1d212b;
+            padding-top: 13px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .share-endpoints-compact {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+            font-size: 0.74rem;
+            color: var(--text-secondary);
+        }
+
+        .share-wan-inline {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            min-width: 0;
+            max-width: 100%;
+        }
+
+        .share-wan-inline .endpoint-value {
+            max-width: 240px;
+            color: var(--text-secondary);
+            font-size: 0.73rem;
+        }
+
+        .connect-id-inline {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            gap: 10px;
+            align-items: stretch;
+        }
+
+        .btn-connect-compact {
+            min-height: 46px;
+            padding: 0 22px;
+        }
+
+        .input-pin-compact {
+            height: 40px;
+            font-size: 0.88rem;
+        }
+
+        #card-share .qr-box {
+            width: 144px;
+            height: 144px;
+            border-radius: 10px;
+            padding: 8px;
+            box-shadow: none;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+        }
+
+        .portal-card .card-body {
+            gap: 14px;
+            padding: 18px 20px;
+        }
+
+        .portal-card .card-header {
+            padding: 16px 20px 12px;
+            border-bottom: none;
+        }
+
+        .portal-card .card-heading {
+            font-size: 1.06rem;
+            font-weight: 700;
+            letter-spacing: -0.015em;
+        }
+
+        @media (max-width: 768px) {
+            .share-top-split {
+                grid-template-columns: minmax(0, 1fr);
+                gap: 14px;
+            }
+
+            .connect-id-inline {
+                grid-template-columns: minmax(0, 1fr);
+            }
+
+            #card-share .qr-box {
+                width: 120px;
+                height: 120px;
+            }
+
+            #card-connect {
+                order: 1;
+            }
+
+            #card-share {
+                order: 2;
+            }
+
+            #card-active-sessions {
+                order: 3;
+            }
+
+            .share-wan-inline .endpoint-value {
+                max-width: 190px;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+            }
+        }
     </style>
 </head>
 <body>
@@ -3358,7 +3810,7 @@
                 <span class="brand-mark">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                         <path d="M12 3L21 12L12 21L3 12L12 3Z" fill="#ffffff"/>
-                        <circle cx="12" cy="12" r="2.7" fill="#ef4444"/>
+                        <circle cx="12" cy="12" r="2.7" fill="#e11d48"/>
                     </svg>
                 </span>
                 <span class="brand-title-wrap">
@@ -3388,100 +3840,85 @@
         <!-- VIEW 1: HOME PORTAL -->
         <main id="view-home">
             <div class="portal-container">
-                <!-- CONNECT TO DESKTOP -->
+                <!-- CONNECT TO PC (Mockup 2 Left Card) -->
                 <section class="portal-card" id="card-connect" aria-labelledby="connect-heading">
                     <div class="card-header">
                         <div class="card-title-group">
-                            <span class="card-icon red">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <rect x="2" y="3" width="20" height="14" rx="2"/>
-                                    <line x1="8" y1="21" x2="16" y2="21"/>
-                                    <line x1="12" y1="17" x2="12" y2="21"/>
-                                </svg>
-                            </span>
                             <div>
-                                <h1 class="card-heading" id="connect-heading">Connect to PC / Game</h1>
-                                <p class="card-caption">Enter 12-digit (or 9-digit) Desk ID or play this PC</p>
+                                <h1 class="card-heading" id="connect-heading">Connect to PC</h1>
+                                <p class="card-caption">Access a remote computer instantly</p>
                             </div>
                         </div>
                     </div>
 
                     <div class="card-body">
-                        <!-- Instant View This PC CTA -->
+                        <!-- Hero Play / View This PC Tile -->
                         <button type="button" class="btn-instant-self" id="btn-mobile-connect-self">
                             <span class="self-btn-left">
                                 <span class="self-btn-icon">
-                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <polygon points="5 3 19 12 5 21 5 3"/>
+                                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <polygon points="6 4 20 12 6 20 6 4"/>
                                     </svg>
                                 </span>
                                 <span>
                                     <div class="self-btn-title">Play / View This PC</div>
-                                    <div class="self-btn-sub" id="self-btn-subtitle">Instant 60 FPS WebRTC control of current host</div>
+                                    <div class="self-btn-sub" id="self-btn-subtitle">Direct instant view of your workstation</div>
                                 </span>
                             </span>
-                            <span class="self-btn-arrow">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <polyline points="9 18 15 12 9 6"/>
-                                </svg>
-                            </span>
+                            <span class="self-btn-arrow" aria-hidden="true"></span>
                         </button>
 
-                        <div class="divider-row">Or remote ID</div>
-
                         <form id="connect-form" autocomplete="off">
-                            <div style="display:flex; flex-direction:column; gap:12px;">
+                            <div style="display:flex; flex-direction:column; gap:10px;">
                                 <div class="field-group">
                                     <div class="field-label-row">
-                                        <label class="field-label" for="remote-id-input">Remote Desk ID</label>
-                                        <span class="field-hint">12-digit or 9-digit ID</span>
+                                        <label class="field-label" for="remote-id-input">Enter 12-digit Desk ID</label>
+                                        <span class="field-hint">12-digit, 9-digit, or IP:Port</span>
                                     </div>
-                                    <div class="input-shell">
-                                        <input
-                                            id="remote-id-input"
-                                            class="input-field id-input"
-                                            type="text"
-                                            inputmode="text"
-                                            placeholder="123 456 789 012 or IP:Port"
-                                            maxlength="64"
-                                            autocomplete="off"
-                                            autocorrect="off"
-                                            spellcheck="false"
-                                        >
-                                        <button type="button" class="input-adorn-btn" id="btn-clear-id" title="Clear ID" aria-label="Clear ID" style="display:none;">
-                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                                                <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-                                            </svg>
+                                    <div class="connect-id-inline">
+                                        <div class="input-shell">
+                                            <input
+                                                id="remote-id-input"
+                                                class="input-field id-input"
+                                                type="text"
+                                                inputmode="text"
+                                                placeholder="521 592 077 441"
+                                                maxlength="64"
+                                                autocomplete="off"
+                                                autocorrect="off"
+                                                spellcheck="false"
+                                                style="height:46px;"
+                                            >
+                                            <button type="button" class="input-adorn-btn" id="btn-clear-id" title="Clear ID" aria-label="Clear ID" style="display:none;">
+                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                                    <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+                                                </svg>
+                                            </button>
+                                        </div>
+
+                                        <button type="submit" class="btn-primary-crimson btn-connect-compact" id="btn-connect-num">
+                                            <span id="btn-connect-label">Connect</span>
                                         </button>
                                     </div>
                                 </div>
 
-                                <div class="connect-row">
-                                    <div class="input-shell">
-                                        <input
-                                            id="remote-pin-input"
-                                            class="input-field"
-                                            type="password"
-                                            placeholder="Optional PIN"
-                                            autocomplete="current-password"
-                                        >
-                                        <button type="button" class="input-adorn-btn" id="btn-toggle-pin-eye" title="Show/Hide PIN" aria-label="Show or hide PIN">
-                                            <svg id="icon-eye-show" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
-                                            </svg>
-                                            <svg id="icon-eye-hide" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none;">
-                                                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/>
-                                                <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/>
-                                                <line x1="1" y1="1" x2="23" y2="23"/>
-                                            </svg>
-                                        </button>
-                                    </div>
-
-                                    <button type="submit" class="btn-primary-crimson" id="btn-connect-num">
-                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                            <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
+                                <div class="input-shell">
+                                    <input
+                                        id="remote-pin-input"
+                                        class="input-field input-pin-compact"
+                                        type="password"
+                                        placeholder="Optional session PIN"
+                                        autocomplete="current-password"
+                                    >
+                                    <button type="button" class="input-adorn-btn" id="btn-toggle-pin-eye" title="Show/Hide PIN" aria-label="Show or hide PIN">
+                                        <svg id="icon-eye-show" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
                                         </svg>
-                                        <span id="btn-connect-label">Connect</span>
+                                        <svg id="icon-eye-hide" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none;">
+                                            <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/>
+                                            <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/>
+                                            <line x1="1" y1="1" x2="23" y2="23"/>
+                                        </svg>
                                     </button>
                                 </div>
                             </div>
@@ -3489,10 +3926,9 @@
 
                         <div class="inline-banner error" id="connect-error-banner" role="alert"></div>
 
-                        <!-- Recent Hosts -->
-                        <div class="recent-section">
+                        <div class="recent-section" style="padding-top:2px;">
                             <div class="recent-header">
-                                <span class="recent-title">Recent Hosts</span>
+                                <span class="recent-title" style="text-transform:none; letter-spacing:0; font-size:0.76rem;">Recent Hosts</span>
                                 <button type="button" class="btn-text-muted" id="btn-clear-recent" style="display:none;">Clear all</button>
                             </div>
                             <div class="recent-pills-wrap" id="recent-hosts-list">
@@ -3502,19 +3938,13 @@
                     </div>
                 </section>
 
-                <!-- THIS DEVICE / SHARE & SECURITY -->
+                <!-- SHARE THIS PC (Mockup 2 Right Card — Clean 2-Column Split) -->
                 <section class="portal-card" id="card-share" aria-labelledby="share-heading">
                     <div class="card-header">
                         <div class="card-title-group">
-                            <span class="card-icon sky">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/>
-                                    <rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3z"/><path d="M18 18h3v3h-3z"/>
-                                </svg>
-                            </span>
                             <div>
-                                <h2 class="card-heading" id="share-heading">This Device / Share</h2>
-                                <p class="card-caption" id="share-sub-status">QR, Private Share Link &amp; Access Guard</p>
+                                <h2 class="card-heading" id="share-heading">Share This PC</h2>
+                                <p class="card-caption" id="share-sub-status">Allow secure incoming connections</p>
                             </div>
                         </div>
 
@@ -3527,73 +3957,50 @@
                     </div>
 
                     <div class="card-body">
-                        <!-- Always visible Host 12-digit / 9-digit ID Hero -->
-                        <div class="host-id-hero">
-                            <div class="host-id-meta">
-                                <span class="host-id-kicker">This Desk Address</span>
-                                <span class="host-id-number" id="host-id-display">--- --- --- ---</span>
+                        <div class="share-top-split">
+                            <div class="share-meta-col">
+                                <div class="share-field-block">
+                                    <span class="share-field-label">Desk ID</span>
+                                    <div class="share-id-inline">
+                                        <span class="host-id-number" id="host-id-display">--- --- --- ---</span>
+                                        <button type="button" class="btn-ghost-sm" id="btn-copy-host-id" style="min-height:28px; padding:0 10px; font-size:0.74rem;">Copy</button>
+                                    </div>
+                                </div>
+
+                                <div id="security-readonly-note" style="display:none; font-size:0.78rem; color:var(--text-secondary);">
+                                    Security: <strong id="security-readonly-status" style="color:var(--text-primary);">Protected</strong>
+                                </div>
+
+                                <div id="private-share-panel" class="share-field-block" style="display:none;">
+                                    <div class="endpoint-top">
+                                        <span class="share-field-label">Private Share Link</span>
+                                        <span class="invite-badge" id="invite-status-badge">Active</span>
+                                    </div>
+                                    <div class="share-link-inline">
+                                        <div class="endpoint-value muted" id="invite-url-display">Generating invite link...</div>
+                                        <button type="button" class="btn-ghost-sm" id="btn-copy-invite" style="min-height:28px; padding:0 10px; font-size:0.73rem;">Copy</button>
+                                    </div>
+                                    <div class="share-text-actions">
+                                        <button type="button" class="btn-link-subtle" id="btn-regenerate-invite">Regenerate</button>
+                                        <button type="button" class="btn-link-subtle danger" id="btn-revoke-invite">Revoke</button>
+                                    </div>
+                                </div>
                             </div>
-                            <button type="button" class="btn-ghost-sm" id="btn-copy-host-id">
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
-                                </svg>
-                                Copy ID
-                            </button>
+
+                            <div class="qr-box" id="qr-preview-box" title="Tap to enlarge QR code">
+                                <img id="qr-image" alt="Scan QR to connect to Deskline" style="display:none;">
+                                <span id="qr-waiting-placeholder" style="color:#475569; font-size:0.72rem; font-weight:700; text-align:center; line-height:1.3;">Waiting for URL...</span>
+                            </div>
                         </div>
 
-                        <!-- Collapsible on mobile, always open on desktop -->
+                        <!-- Collapsible on mobile, compact footer strip on desktop -->
                         <div class="share-collapsible-body mobile-collapsed" id="share-collapsible-body">
-                            <div class="share-qr-row">
-                                <div class="qr-box" id="qr-preview-box" title="Tap to enlarge QR code">
-                                    <img id="qr-image" alt="Scan QR to connect to Deskline" style="display:none;">
-                                    <span id="qr-waiting-placeholder" style="color:#475569; font-size:0.72rem; font-weight:700; text-align:center; line-height:1.3;">Waiting for URL...</span>
-                                </div>
-                                <div class="share-links-col">
-                                    <div class="endpoint-box">
-                                        <div class="endpoint-top">
-                                            <span class="endpoint-label">Global WAN URL</span>
-                                            <button type="button" class="btn-ghost-sm" id="btn-copy-wan" style="min-height:26px; padding:0 9px; font-size:0.71rem;" disabled>Copy</button>
-                                        </div>
-                                        <div class="endpoint-value muted" id="wan-url-text">Establishing Cloudflare tunnel...</div>
-                                    </div>
-
-                                    <div class="endpoint-box">
-                                        <div class="endpoint-top">
-                                            <span class="endpoint-label">Local LAN Endpoints</span>
-                                            <span class="field-hint" id="clients-count-label">0 viewers</span>
-                                        </div>
-                                        <div class="lan-chips" id="lan-ips-list">
-                                            <span class="lan-chip">Detecting LAN...</span>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- Security & Private Share Link Controls (Strictly Host-Only Editable) -->
-                            <div class="security-panel">
-                                <div id="security-readonly-note" style="display:none; font-size:0.78rem; color:var(--text-secondary);">
-                                    Host Security Status: <strong id="security-readonly-status" style="color:var(--text-primary);">Protected</strong>
-                                </div>
-
-                                <div id="security-host-controls" style="display:none; flex-direction:column; gap:12px;">
-                                    <!-- Private Share Link Box (Host Only) -->
-                                    <div class="private-share-box" id="private-share-panel">
-                                        <div class="endpoint-top">
-                                            <span class="endpoint-label" style="color:#6ee7b7;">Private Share Link (1-Tap Play)</span>
-                                            <span class="invite-badge" id="invite-status-badge">Active</span>
-                                        </div>
-                                        <div class="endpoint-value" id="invite-url-display">Generating invite link...</div>
-                                        <div class="invite-actions-row">
-                                            <button type="button" class="btn-ghost-sm" id="btn-copy-invite" style="min-height:30px; padding:0 10px; font-size:0.73rem;">Copy Link</button>
-                                            <button type="button" class="btn-ghost-sm" id="btn-regenerate-invite" style="min-height:30px; padding:0 10px; font-size:0.73rem;">Regenerate</button>
-                                            <button type="button" class="btn-ghost-sm danger" id="btn-revoke-invite" style="min-height:30px; padding:0 10px; font-size:0.73rem;">Revoke</button>
-                                        </div>
-                                    </div>
-
+                            <div class="share-footer-strip">
+                                <div id="security-host-controls" style="display:none; flex-direction:column; gap:10px;">
                                     <div class="toggle-row">
                                         <div class="toggle-copy">
-                                            <span class="toggle-title">Incoming Connection Approval</span>
-                                            <span class="toggle-desc">Prompt Accept/Reject before a viewer sees the screen</span>
+                                            <span class="toggle-title" style="font-size:0.82rem;">Incoming Connection Approval</span>
+                                            <span class="toggle-desc" style="font-size:0.72rem;">Prompt Accept/Reject before sharing screen</span>
                                         </div>
                                         <label class="switch" aria-label="Require incoming connection approval">
                                             <input type="checkbox" id="toggle-require-approval">
@@ -3608,8 +4015,23 @@
                                             class="host-pin-input"
                                             placeholder="Set host PIN (leave blank for none)"
                                             autocomplete="new-password"
+                                            style="height:34px; font-size:0.8rem;"
                                         >
-                                        <button type="button" class="btn-ghost-sm" id="btn-save-host-security">Save PIN</button>
+                                        <button type="button" class="btn-ghost-sm" id="btn-save-host-security" style="min-height:34px;">Save PIN</button>
+                                    </div>
+                                </div>
+
+                                <div class="share-endpoints-compact">
+                                    <div class="share-wan-inline">
+                                        <span class="share-field-label">WAN</span>
+                                        <span class="endpoint-value muted" id="wan-url-text">Connecting...</span>
+                                        <button type="button" class="btn-ghost-sm" id="btn-copy-wan" style="min-height:24px; padding:0 8px; font-size:0.7rem;" disabled>Copy</button>
+                                    </div>
+                                    <div style="display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                                        <div class="lan-chips" id="lan-ips-list">
+                                            <span class="lan-chip">Detecting LAN...</span>
+                                        </div>
+                                        <span class="field-hint" id="clients-count-label">0 viewers</span>
                                     </div>
                                 </div>
                             </div>
@@ -3617,83 +4039,154 @@
                     </div>
                 </section>
 
-                <!-- HOST ACTIVE SESSIONS (Strictly Local-Host Visible) -->
+                <!-- HOST ACTIVE SESSIONS (Full-Width Bottom Bar — Mockup 2) -->
                 <section class="portal-card" id="card-active-sessions" style="display:none;" aria-labelledby="active-sessions-heading">
-                    <div class="card-header-row">
-                        <div>
-                            <h2 class="card-title" id="active-sessions-heading">Active Sessions</h2>
-                            <p class="card-caption">Live connected viewers with View-Only, Mute &amp; Disconnect controls</p>
-                        </div>
-                        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <div class="card-header" style="padding:13px 20px;">
+                        <div class="card-title-group" style="gap:10px;">
+                            <h2 class="card-heading" id="active-sessions-heading" style="font-size:0.98rem;">Active Sessions</h2>
                             <span class="invite-badge revoked" id="active-sessions-count">0 Active</span>
-                            <button type="button" class="btn-ghost-sm danger" id="btn-web-disconnect-all" style="display:none;">Disconnect All</button>
                         </div>
+                        <button type="button" class="btn-ghost-sm danger" id="btn-web-disconnect-all" style="display:none; min-height:30px; padding:0 10px; font-size:0.74rem;">Disconnect All</button>
                     </div>
-                    <div class="active-session-list" id="active-sessions-list">
-                        <div class="active-session-row">
-                            <span class="active-session-sub">No remote devices connected.</span>
+                    <div class="card-body" style="padding:0 20px 16px;">
+                        <div class="active-session-list" id="active-sessions-list">
+                            <div class="active-session-row">
+                                <span class="active-session-sub">No remote devices connected.</span>
+                            </div>
                         </div>
                     </div>
                 </section>
             </div>
         </main>
 
-        <!-- VIEW 1B: HOST INCOMING CONNECTED DASHBOARD (AnyDesk-style Connected Page) -->
+        <!-- VIEW 1B: HOST INCOMING CONNECTED DASHBOARD (Enterprise Session Console) -->
         <section id="view-host-connected" aria-label="Incoming Connected Session">
             <div class="host-conn-shell">
-                <div class="host-conn-topbar">
-                    <div class="host-conn-badge-wrap">
-                        <span class="host-conn-badge">
-                            <span class="conn-dot"></span>
-                            <span>Connected · Incoming Session</span>
-                        </span>
-                        <span class="host-conn-timer-pill" id="host-conn-timer">00:00</span>
+                <div class="host-conn-hero">
+                    <div class="host-conn-peer-info">
+                        <div class="host-conn-title-row">
+                            <span class="host-conn-badge">
+                                <span class="conn-dot"></span>
+                                <span>Live Session</span>
+                            </span>
+                            <div class="host-conn-peer-title" id="host-conn-peer-title">Deskline Viewer Connected</div>
+                        </div>
+                        <div class="host-conn-peer-meta" id="host-conn-peer-meta">Waiting for live peer details...</div>
                     </div>
                     <div class="host-conn-top-actions">
+                        <span class="host-conn-timer-pill" id="host-conn-timer">00:00</span>
                         <button type="button" class="btn-ghost-sm" id="btn-host-back-home">← Home Portal</button>
-                        <button type="button" class="btn-ghost-sm danger" id="btn-host-disconnect-all">Disconnect All</button>
+                        <button type="button" class="hc-btn-disconnect" id="btn-host-disconnect-all">Disconnect All</button>
                     </div>
                 </div>
 
-                <div class="host-conn-hero">
-                    <div class="host-conn-peer-row">
-                        <div class="host-conn-peer-info">
-                            <div class="host-conn-peer-title" id="host-conn-peer-title">Deskline Viewer Connected</div>
-                            <div class="host-conn-peer-meta" id="host-conn-peer-meta">Waiting for live peer details...</div>
+                <div class="host-conn-workspace">
+                    <div class="host-conn-col">
+                        <div class="portal-card hc-card">
+                            <div class="hc-card-head">
+                                <div class="hc-card-head-left">
+                                    <h2 class="hc-card-title">Connected Clients</h2>
+                                    <span class="invite-badge" id="host-conn-count-pill">1 Active</span>
+                                </div>
+                            </div>
+                            <div class="hc-card-body">
+                                <div class="active-session-list" id="host-conn-sessions-list"></div>
+                            </div>
                         </div>
-                        <span class="invite-badge" id="host-conn-count-pill">1 Active</span>
-                    </div>
-                    <div class="host-conn-grid">
-                        <div class="host-conn-tile">
-                            <span class="host-conn-tile-label">Stream Profile</span>
-                            <span class="host-conn-tile-value" id="host-conn-stream-chip">1080p • 60 FPS</span>
-                        </div>
-                        <div class="host-conn-tile">
-                            <span class="host-conn-tile-label">Video Engine</span>
-                            <span class="host-conn-tile-value" id="host-conn-engine-chip">DXGI • H264</span>
-                        </div>
-                        <div class="host-conn-tile">
-                            <span class="host-conn-tile-label">Remote Input</span>
-                            <span class="host-conn-tile-value" id="host-conn-control-chip">Allowed (Interactive)</span>
-                        </div>
-                        <div class="host-conn-tile">
-                            <span class="host-conn-tile-label">System Audio</span>
-                            <span class="host-conn-tile-value" id="host-conn-audio-chip">WASAPI Live</span>
-                        </div>
-                    </div>
-                </div>
 
-                <div class="portal-card">
-                    <div class="card-header">
-                        <div class="card-title-group">
-                            <div>
-                                <h2 class="card-heading">Connected Devices</h2>
-                                <p class="card-caption">Live session permissions — toggle View-Only, Mute, or Disconnect immediately</p>
+                        <div class="portal-card hc-card">
+                            <div class="hc-card-head">
+                                <div class="hc-card-head-left">
+                                    <h2 class="hc-card-title">Session Controls &amp; Policy</h2>
+                                </div>
+                            </div>
+                            <div class="hc-card-body">
+                                <div class="hc-ctrl-list">
+                                    <div class="hc-ctrl-row">
+                                        <div class="hc-ctrl-text">
+                                            <span class="hc-ctrl-title">Remote input control</span>
+                                            <span class="hc-ctrl-sub" id="hc-web-input-sub">Keyboard, mouse and touch enabled for active viewers</span>
+                                        </div>
+                                        <button type="button" class="btn-ghost-sm hc-ctrl-btn" id="btn-hc-web-toggle-input">Lock All View-Only</button>
+                                    </div>
+                                    <div class="hc-ctrl-row">
+                                        <div class="hc-ctrl-text">
+                                            <span class="hc-ctrl-title">Host system audio</span>
+                                            <span class="hc-ctrl-sub" id="hc-web-audio-sub">WASAPI 48 kHz stereo audio streaming</span>
+                                        </div>
+                                        <button type="button" class="btn-ghost-sm hc-ctrl-btn" id="btn-hc-web-toggle-audio">Mute Host Audio</button>
+                                    </div>
+                                    <div class="hc-ctrl-row">
+                                        <div class="hc-ctrl-text">
+                                            <span class="hc-ctrl-title">Clipboard &amp; security</span>
+                                            <span class="hc-ctrl-sub" id="hc-web-sec-sub">Two-way clipboard active · Approval gate enabled</span>
+                                        </div>
+                                        <span class="hc-state-pill" id="hc-web-sec-state">Protected</span>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>
-                    <div class="card-body">
-                        <div class="active-session-list" id="host-conn-sessions-list"></div>
+
+                    <div class="host-conn-col">
+                        <div class="portal-card hc-card">
+                            <div class="hc-card-head">
+                                <div class="hc-card-head-left">
+                                    <h2 class="hc-card-title">Live Stream Pipeline</h2>
+                                </div>
+                            </div>
+                            <div class="hc-card-body">
+                                <div class="hc-kv-list">
+                                    <div class="hc-kv-row">
+                                        <span class="hc-kv-key">Video output</span>
+                                        <span class="hc-kv-val" id="host-conn-stream-chip">1920x1080 · 60 FPS</span>
+                                    </div>
+                                    <div class="hc-kv-row">
+                                        <span class="hc-kv-key">Capture &amp; codec</span>
+                                        <span class="hc-kv-val" id="host-conn-engine-chip">DXGI · H264</span>
+                                    </div>
+                                    <div class="hc-kv-row">
+                                        <span class="hc-kv-key">Control policy</span>
+                                        <span class="hc-kv-val" id="host-conn-control-chip">Interactive</span>
+                                    </div>
+                                    <div class="hc-kv-row">
+                                        <span class="hc-kv-key">Audio &amp; clipboard</span>
+                                        <span class="hc-kv-val" id="host-conn-audio-chip">WASAPI Live</span>
+                                    </div>
+                                    <div class="hc-kv-row">
+                                        <span class="hc-kv-key">Transport path</span>
+                                        <span class="hc-kv-val" id="host-conn-transport-chip">WebRTC P2P</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="portal-card hc-card">
+                            <div class="hc-card-head">
+                                <div class="hc-card-head-left">
+                                    <h2 class="hc-card-title">Host Details</h2>
+                                </div>
+                            </div>
+                            <div class="hc-card-body">
+                                <div class="hc-kv-list">
+                                    <div class="hc-kv-row">
+                                        <span class="hc-kv-key">Host Desk ID</span>
+                                        <div class="hc-kv-val-wrap">
+                                            <span class="hc-kv-val" id="hc-web-host-id">--</span>
+                                            <button type="button" class="btn-ghost-sm hc-mini-btn" id="btn-hc-web-copy-id">Copy</button>
+                                        </div>
+                                    </div>
+                                    <div class="hc-kv-row">
+                                        <span class="hc-kv-key">Access path</span>
+                                        <span class="hc-kv-val" id="hc-web-network">LAN Direct</span>
+                                    </div>
+                                    <div class="hc-kv-row">
+                                        <span class="hc-kv-key">Security gate</span>
+                                        <span class="hc-kv-val" id="hc-web-approval">Approval ON</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -3704,11 +4197,16 @@
             <!-- Slim Translucent Top HUD Pill -->
             <div class="session-top-hud" id="session-top-hud">
                 <div class="hud-pill" id="hud-main-pill">
-                    <span class="pulse-dot" id="session-live-dot" style="color: var(--emerald);"></span>
-                    <span class="hud-target-label" id="session-target-label">Remote PC</span>
-                    <span class="hud-metric" id="hud-session-timer" style="color: #a7f3d0;">00:00</span>
-                    <span class="hud-metric" id="stat-fps">-- FPS</span>
-                    <span class="hud-metric rtt" id="stat-rtt">-- ms</span>
+                    <div class="hud-status-group">
+                        <span class="pulse-dot" id="session-live-dot" style="color: var(--emerald);"></span>
+                        <span class="hud-target-label" id="session-target-label">Remote PC</span>
+                        <span class="hud-mini-div"></span>
+                        <span class="hud-metric" id="hud-session-timer">00:00</span>
+                        <span class="hud-mini-div"></span>
+                        <span class="hud-metric" id="stat-fps">-- FPS</span>
+                        <span class="hud-mini-div"></span>
+                        <span class="hud-metric rtt" id="stat-rtt">-- ms</span>
+                    </div>
                     <span class="hud-sep"></span>
 
                     <!-- Primary Session Actions -->
@@ -3723,10 +4221,10 @@
                         <option value="desktop">Desktop</option>
                     </select>
                     <button type="button" class="hud-btn" id="btn-edit-layout" title="Customize overlay layout &amp; keybindings">Edit Layout</button>
-                    <button type="button" class="hud-btn" id="btn-soft-keyboard" title="Open mobile soft keyboard">⌨ Keyboard</button>
-                    <button type="button" class="hud-btn" id="btn-hud-laptop-kbd" title="Open 1:1 Virtual Laptop Keyboard">💻 Laptop</button>
-                    <button type="button" class="hud-btn" id="btn-audio-mute" aria-pressed="false" title="Mute or unmute remote PC audio">🔊 Sound</button>
-                    <button type="button" class="hud-btn" id="btn-session-options" title="Active session options, view-only, audio &amp; disconnect">⚙ Session</button>
+                    <button type="button" class="hud-btn" id="btn-soft-keyboard" title="Open mobile soft keyboard"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M9 13h6"/></svg><span>Keyboard</span></button>
+                    <button type="button" class="hud-btn" id="btn-hud-laptop-kbd" title="Open 1:1 Virtual Laptop Keyboard"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/></svg><span>Laptop</span></button>
+                    <button type="button" class="hud-btn" id="btn-audio-mute" aria-pressed="false" title="Mute or unmute remote PC audio"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a9.5 9.5 0 0 1 0 14"/></svg><span id="btn-audio-mute-label">Sound</span></button>
+                    <button type="button" class="hud-btn" id="btn-session-options" title="Active session options, view-only, audio &amp; disconnect"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Session</span></button>
                     <button type="button" class="hud-btn danger" id="btn-disconnect" title="End remote session">Disconnect</button>
                     <button type="button" class="hud-btn" id="btn-hud-collapse" title="Minimize HUD pill">▲</button>
 
@@ -3820,7 +4318,7 @@
                 <div id="trackpad-cursor" aria-hidden="true">
                     <svg width="26" height="26" viewBox="0 0 26 26" fill="none">
                         <path d="M4 3L19 11L12.5 13.2L10.3 20L4 3Z" fill="#ffffff" stroke="#090b10" stroke-width="1.8" stroke-linejoin="round"/>
-                        <circle cx="4" cy="3" r="2.2" fill="#ef4444" stroke="#ffffff" stroke-width="1"/>
+                        <circle cx="4" cy="3" r="2.2" fill="#e11d48" stroke="#ffffff" stroke-width="1"/>
                     </svg>
                 </div>
             </div>
@@ -3917,7 +4415,7 @@
 
             <!-- Always-Accessible Floating Keyboard Button (Desktop + Game Presets) -->
             <button type="button" class="fab-kbd-btn" id="btn-fab-keyboard" title="Open mobile soft keyboard">
-                <span>⌨</span>
+                <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M9 13h6"/></svg>
                 <span id="fab-kbd-label">Keyboard</span>
             </button>
 
@@ -3968,19 +4466,15 @@
                 <div class="dock-panel" id="dock-panel">
                     <div class="dock-row">
                         <button type="button" class="dock-btn active" id="btn-input-mode" title="Switch Trackpad / Direct Touch mode">
-                            <span id="input-mode-label">Mode: Trackpad</span>
+                            <span id="input-mode-label">Trackpad</span>
                         </button>
 
-                        <button type="button" class="dock-btn" id="btn-dock-keyboard" title="Open mobile soft keyboard">
-                            ⌨ Keyboard
-                        </button>
+                        <button type="button" class="dock-btn" id="btn-dock-keyboard" title="Open mobile soft keyboard"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M9 13h6"/></svg><span>Keyboard</span></button>
 
-                        <button type="button" class="dock-btn" id="btn-dock-laptop-kbd" title="Open 1:1 Virtual Laptop Keyboard">
-                            💻 Laptop Kbd
-                        </button>
+                        <button type="button" class="dock-btn" id="btn-dock-laptop-kbd" title="Open 1:1 Virtual Laptop Keyboard"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/></svg><span>Laptop</span></button>
 
                         <button type="button" class="dock-btn active" id="btn-auto-kbd" title="Auto-open keyboard when a PC text area opens or is clicked">
-                            Auto Kbd: ON
+                            Auto: ON
                         </button>
 
                         <button type="button" class="dock-btn" id="btn-toggle-drawer" title="Special keys &amp; arrows">
@@ -3988,7 +4482,7 @@
                         </button>
 
                         <button type="button" class="dock-btn" id="btn-right-click" title="Send right click at cursor">
-                            Right Click
+                            R-Click
                         </button>
 
                         <button type="button" class="dock-btn mod-btn" data-mod="ctrl" id="mod-ctrl">Ctrl</button>
@@ -4000,11 +4494,11 @@
                         </button>
 
                         <button type="button" class="dock-btn" id="btn-reset-zoom" title="Fit &amp; reset zoom">
-                            Fit / Reset
+                            Fit
                         </button>
 
                         <button type="button" class="dock-btn" id="btn-fullscreen" title="Toggle fullscreen">
-                            Fullscreen
+                            Full
                         </button>
                     </div>
 
@@ -4076,15 +4570,15 @@
 
                     <div class="sheet-sec-label">Quick Actions</div>
                     <div class="session-sheet-grid">
-                        <button type="button" class="sheet-action-btn" id="btn-sheet-sound">🔊 Sound: ON</button>
-                        <button type="button" class="sheet-action-btn" id="btn-sheet-viewonly">🔒 View-Only: OFF</button>
-                        <button type="button" class="sheet-action-btn" id="btn-sheet-soft-kbd">⌨ Soft Keyboard</button>
-                        <button type="button" class="sheet-action-btn" id="btn-sheet-laptop-kbd">💻 Laptop 1:1</button>
-                        <button type="button" class="sheet-action-btn" id="btn-sheet-fullscreen">⛶ Fullscreen</button>
-                        <button type="button" class="sheet-action-btn" id="btn-sheet-fit">🔍 Reset Fit</button>
-                        <button type="button" class="sheet-action-btn" id="btn-sheet-clipboard">📋 Clipboard</button>
-                        <button type="button" class="sheet-action-btn" id="btn-sheet-edit-layout">🎮 Edit Layout</button>
-                        <button type="button" class="sheet-action-btn" id="btn-sheet-win-key">⊞ Win Key</button>
+                        <button type="button" class="sheet-action-btn" id="btn-sheet-sound">Sound: ON</button>
+                        <button type="button" class="sheet-action-btn" id="btn-sheet-viewonly">View-Only: OFF</button>
+                        <button type="button" class="sheet-action-btn" id="btn-sheet-soft-kbd">Soft Keyboard</button>
+                        <button type="button" class="sheet-action-btn" id="btn-sheet-laptop-kbd">Laptop 1:1</button>
+                        <button type="button" class="sheet-action-btn" id="btn-sheet-fullscreen">Fullscreen</button>
+                        <button type="button" class="sheet-action-btn" id="btn-sheet-fit">Reset Fit</button>
+                        <button type="button" class="sheet-action-btn" id="btn-sheet-clipboard">Clipboard</button>
+                        <button type="button" class="sheet-action-btn" id="btn-sheet-edit-layout">Edit Layout</button>
+                        <button type="button" class="sheet-action-btn" id="btn-sheet-win-key">Win Key</button>
                         <button type="button" class="sheet-action-btn" id="btn-sheet-ctrl-alt-del">Ctrl+Alt+Del</button>
                     </div>
 
@@ -4778,6 +5272,17 @@
                 hostConnEngineChip: document.getElementById('host-conn-engine-chip'),
                 hostConnControlChip: document.getElementById('host-conn-control-chip'),
                 hostConnAudioChip: document.getElementById('host-conn-audio-chip'),
+                hostConnTransportChip: document.getElementById('host-conn-transport-chip'),
+                hcWebInputSub: document.getElementById('hc-web-input-sub'),
+                btnHcWebToggleInput: document.getElementById('btn-hc-web-toggle-input'),
+                hcWebAudioSub: document.getElementById('hc-web-audio-sub'),
+                btnHcWebToggleAudio: document.getElementById('btn-hc-web-toggle-audio'),
+                hcWebSecSub: document.getElementById('hc-web-sec-sub'),
+                hcWebSecState: document.getElementById('hc-web-sec-state'),
+                hcWebHostId: document.getElementById('hc-web-host-id'),
+                btnHcWebCopyId: document.getElementById('btn-hc-web-copy-id'),
+                hcWebNetwork: document.getElementById('hc-web-network'),
+                hcWebApproval: document.getElementById('hc-web-approval'),
                 hostConnSessionsList: document.getElementById('host-conn-sessions-list'),
                 hudSessionTimer: document.getElementById('hud-session-timer'),
                 headerNavTabs: document.getElementById('header-nav-tabs'),
@@ -4929,6 +5434,7 @@
                 btnSoftKeyboard: document.getElementById('btn-soft-keyboard'),
                 btnHudLaptopKbd: document.getElementById('btn-hud-laptop-kbd'),
                 btnAudioMute: document.getElementById('btn-audio-mute'),
+                btnAudioMuteLabel: document.getElementById('btn-audio-mute-label'),
                 btnDisconnect: document.getElementById('btn-disconnect'),
 
                 // Game Overlay & Customizer
@@ -5530,6 +6036,7 @@
                 const isLocal = data.is_local_host === true;
                 state.isLocalHost = isLocal;
                 if (el.securityHostControls) el.securityHostControls.style.display = isLocal ? 'flex' : 'none';
+                if (el.privateSharePanel) el.privateSharePanel.style.display = isLocal ? 'flex' : 'none';
                 if (el.securityReadonlyNote) el.securityReadonlyNote.style.display = isLocal ? 'none' : 'block';
                 const hostList = Array.isArray(data.active_sessions)
                     ? data.active_sessions
@@ -7957,14 +8464,15 @@
                     el.remoteAudio.muted = effMuted;
                 }
                 if (el.btnAudioMute) {
+                    const muteTarget = el.btnAudioMuteLabel || el.btnAudioMute;
                     if (state.hostAudioMuted || state.hostSessionMuted) {
-                        el.btnAudioMute.textContent = '🔇 Host Muted';
+                        muteTarget.textContent = 'Host Muted';
                     } else if (state.audioMuted) {
-                        el.btnAudioMute.textContent = '🔇 Muted';
+                        muteTarget.textContent = 'Muted';
                     } else if (state.audioAutoplayBlocked) {
-                        el.btnAudioMute.textContent = '🔇 Tap Sound';
+                        muteTarget.textContent = 'Tap Sound';
                     } else {
-                        el.btnAudioMute.textContent = '🔊 Sound';
+                        muteTarget.textContent = 'Sound';
                     }
                     el.btnAudioMute.classList.toggle('muted', effMuted || state.audioAutoplayBlocked);
                     el.btnAudioMute.setAttribute('aria-pressed', effMuted ? 'true' : 'false');
@@ -10057,7 +10565,7 @@
                 const modeLabel = state.inputMode === 'trackpad'
                     ? 'Trackpad'
                     : (state.inputMode === 'touch' ? 'Direct Touch' : 'Desktop Mouse');
-                el.inputModeLabel.textContent = `Mode: ${modeLabel}`;
+                el.inputModeLabel.textContent = modeLabel;
                 el.btnInputMode.classList.toggle('active', state.inputMode === 'trackpad');
                 renderCursorReticle();
             }
@@ -10790,7 +11298,7 @@
                 } catch (_err) {}
                 if (el.btnAutoKbd) {
                     el.btnAutoKbd.classList.toggle('active', state.autoKeyboard);
-                    el.btnAutoKbd.textContent = state.autoKeyboard ? 'Auto Kbd: ON' : 'Auto Kbd: OFF';
+                    el.btnAutoKbd.textContent = state.autoKeyboard ? 'Auto: ON' : 'Auto: OFF';
                 }
                 if (el.btnKbdAutoToggle) {
                     el.btnKbdAutoToggle.classList.toggle('active', state.autoKeyboard);
@@ -12361,6 +12869,50 @@
                     postSessionAdminAction('/api/sessions/disconnect', { all: true }, 'Disconnected all active sessions');
                 });
             }
+            if (el.btnHcWebToggleInput) {
+                el.btnHcWebToggleInput.addEventListener('click', async () => {
+                    const list = Array.isArray(state.activeSessions) ? state.activeSessions : [];
+                    if (list.length === 0) return;
+                    const allLocked = list.every((s) => Boolean(s.input_locked));
+                    const targetLock = !allLocked;
+                    for (const s of list) {
+                        if (!s || !s.session_id) continue;
+                        await postSessionAdminAction(
+                            '/api/sessions/options',
+                            { session_id: s.session_id, input_locked: targetLock },
+                            ''
+                        );
+                    }
+                    showToast(targetLock ? 'All viewers locked to View-Only' : 'Remote input enabled for all viewers', 'info', 2000);
+                });
+            }
+            if (el.btnHcWebToggleAudio) {
+                el.btnHcWebToggleAudio.addEventListener('click', async () => {
+                    const currMuted = Boolean((state.hostInfo && state.hostInfo.audio_muted) || state.hostAudioMuted);
+                    const nextMuted = !currMuted;
+                    try {
+                        const resp = await fetch('/api/audio/config', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ audio_muted: nextMuted })
+                        });
+                        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+                        state.hostAudioMuted = nextMuted;
+                        if (state.hostInfo) state.hostInfo.audio_muted = nextMuted;
+                        showToast(nextMuted ? 'Host system audio muted' : 'Host system audio unmuted', 'info', 2000);
+                        pollHostStatus();
+                    } catch (err) {
+                        showToast(`Audio toggle failed: ${err.message}`, 'error', 2600);
+                    }
+                });
+            }
+            if (el.btnHcWebCopyId) {
+                el.btnHcWebCopyId.addEventListener('click', () => {
+                    const info = state.hostInfo || {};
+                    const fmtId = info.formatted_id || formatDeskId(info.numeric_id) || '';
+                    if (fmtId) copyText(fmtId, 'Copied Host Desk ID');
+                });
+            }
 
             // HUD Pill Controls
             el.btnHudCollapse.addEventListener('click', () => {
@@ -12773,46 +13325,81 @@
             function _updateHostConnectedDashboardMeta(list, rebuildRows = true) {
                 if (!el.viewHostConnected || !list || list.length === 0) return;
                 const primary = list[0];
-                const extraCount = list.length > 1 ? ` (+${list.length - 1} more)` : '';
+                const extraCount = list.length > 1 ? ` (+${list.length - 1})` : '';
                 if (el.hostConnPeerTitle) {
                     el.hostConnPeerTitle.textContent = `${String(primary.device_label || 'Deskline Viewer')}${extraCount}`;
                 }
+                const hostInfo = state.hostInfo || {};
+                const fmtId = hostInfo.formatted_id || formatDeskId(hostInfo.numeric_id) || '';
                 if (el.hostConnPeerMeta) {
-                    const hostInfo = state.hostInfo || {};
-                    const fmtId = hostInfo.formatted_id || formatDeskId(hostInfo.numeric_id) || '';
                     const parts = [primary.peer_ip || 'Peer', primary.transport || 'Live'];
                     if (fmtId) parts.push(`Host ID ${fmtId}`);
-                    el.hostConnPeerMeta.textContent = parts.filter(Boolean).join(' • ');
+                    el.hostConnPeerMeta.textContent = parts.filter(Boolean).join(' · ');
                 }
                 if (el.hostConnCountPill) {
                     el.hostConnCountPill.textContent = `${list.length} Active`;
                 }
-                const hostInfo = state.hostInfo || {};
                 const sc = hostInfo.stream_config || {};
                 if (el.hostConnStreamChip) {
-                    const rawMode = String(hostInfo.stream_mode || sc.mode || state.streamMode || 'gaming').toLowerCase();
-                    const modeLbl = rawMode === 'work' ? 'Work' : 'Gaming';
                     const rawRes = String(hostInfo.output_resolution || hostInfo.stream_resolution || sc.resolution || state.streamResolution || 'native').trim();
                     const resLbl = /\d+x\d+/i.test(rawRes) ? rawRes : rawRes.toUpperCase();
                     const fpsLbl = Number(hostInfo.stream_target_fps || sc.target_fps || hostInfo.fps || state.streamTargetFps || 60);
-                    el.hostConnStreamChip.textContent = `${modeLbl} • ${resLbl} • ${fpsLbl} FPS`;
+                    el.hostConnStreamChip.textContent = `${resLbl} · ${fpsLbl} FPS`;
                 }
                 if (el.hostConnEngineChip) {
                     const bkd = String(hostInfo.capture_backend || state.captureBackend || 'DXGI').toUpperCase();
                     const cdc = String(hostInfo.video_codec || state.videoCodec || 'H264').toUpperCase();
-                    el.hostConnEngineChip.textContent = `${bkd} • ${cdc}`;
+                    el.hostConnEngineChip.textContent = `${bkd} · ${cdc}`;
                 }
+                const allLocked = list.every((s) => Boolean(s.input_locked));
+                const anyLocked = list.some((s) => Boolean(s.input_locked));
                 if (el.hostConnControlChip) {
-                    const allLocked = list.every((s) => Boolean(s.input_locked));
-                    const anyLocked = list.some((s) => Boolean(s.input_locked));
                     el.hostConnControlChip.textContent = allLocked
                         ? 'View-Only Locked'
-                        : (anyLocked ? 'Mixed Permissions' : 'Allowed (Interactive)');
+                        : (anyLocked ? 'Mixed Permissions' : 'Interactive');
                 }
+                const hostMuted = Boolean(hostInfo.audio_muted || state.hostAudioMuted);
+                const sessMuted = list.every((s) => Boolean(s.audio_muted));
                 if (el.hostConnAudioChip) {
-                    const hostMuted = Boolean(hostInfo.audio_muted || state.hostAudioMuted);
-                    const sessMuted = list.every((s) => Boolean(s.audio_muted));
-                    el.hostConnAudioChip.textContent = (hostMuted || sessMuted) ? 'Muted' : 'WASAPI Live';
+                    el.hostConnAudioChip.textContent = (hostMuted || sessMuted) ? 'Muted · Clip ON' : 'WASAPI Live · Clip ON';
+                }
+                if (el.hostConnTransportChip) {
+                    const rawMode = String(hostInfo.stream_mode || sc.mode || state.streamMode || 'gaming').toLowerCase();
+                    const modeLbl = rawMode === 'work' ? 'Work' : 'Gaming';
+                    el.hostConnTransportChip.textContent = `${primary.transport || 'WebRTC'} · ${modeLbl}`;
+                }
+                if (el.hcWebInputSub) {
+                    el.hcWebInputSub.textContent = allLocked
+                        ? 'All connected viewers are currently restricted to View-Only'
+                        : 'Keyboard, mouse and touch enabled for active viewers';
+                }
+                if (el.btnHcWebToggleInput) {
+                    el.btnHcWebToggleInput.textContent = allLocked ? 'Unlock All Input' : 'Lock All View-Only';
+                }
+                if (el.hcWebAudioSub) {
+                    el.hcWebAudioSub.textContent = hostMuted
+                        ? 'System audio muted for all connected viewers'
+                        : 'WASAPI 48 kHz stereo audio streaming';
+                }
+                if (el.btnHcWebToggleAudio) {
+                    el.btnHcWebToggleAudio.textContent = hostMuted ? 'Unmute Audio' : 'Mute Host Audio';
+                }
+                const approvalOn = Boolean(hostInfo.require_approval || hostInfo.approval_mode);
+                if (el.hcWebSecSub) {
+                    el.hcWebSecSub.textContent = `Two-way clipboard active · Approval gate ${approvalOn ? 'ON' : 'OFF'}`;
+                }
+                if (el.hcWebSecState) {
+                    el.hcWebSecState.textContent = approvalOn ? 'Protected' : 'Direct Access';
+                    el.hcWebSecState.classList.toggle('neutral', !approvalOn);
+                }
+                if (el.hcWebHostId) {
+                    el.hcWebHostId.textContent = fmtId || '--';
+                }
+                if (el.hcWebNetwork) {
+                    el.hcWebNetwork.textContent = hostInfo.wan_url ? 'Global Tunnel · LAN' : 'LAN Direct';
+                }
+                if (el.hcWebApproval) {
+                    el.hcWebApproval.textContent = approvalOn ? 'Approval ON' : 'Approval OFF';
                 }
                 if (rebuildRows && el.hostConnSessionsList) {
                     el.hostConnSessionsList.innerHTML = '';
@@ -12930,15 +13517,15 @@
                 const effMuted = Boolean(state.audioMuted || state.hostAudioMuted || state.hostSessionMuted);
                 if (el.btnSheetSound) {
                     el.btnSheetSound.textContent = (state.hostAudioMuted || state.hostSessionMuted)
-                        ? '🔇 Sound: Host Muted'
-                        : (effMuted ? '🔇 Sound: Muted' : '🔊 Sound: ON');
+                        ? 'Sound: Host Muted'
+                        : (effMuted ? 'Sound: Muted' : 'Sound: ON');
                     el.btnSheetSound.classList.toggle('muted', effMuted);
                 }
                 if (el.btnSheetViewOnly) {
                     const lockedAny = Boolean(state.viewerInputLocked || state.hostInputLocked);
                     el.btnSheetViewOnly.textContent = state.hostInputLocked
-                        ? '🔒 View-Only: Host'
-                        : (state.viewerInputLocked ? '🔒 View-Only: ON' : '🔓 View-Only: OFF');
+                        ? 'View-Only: Host Lock'
+                        : (state.viewerInputLocked ? 'View-Only: ON' : 'View-Only: OFF');
                     el.btnSheetViewOnly.classList.toggle('active', lockedAny);
                 }
                 if (el.toggleAutoScaleRes) {

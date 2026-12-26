@@ -8,6 +8,8 @@ import os
 import sys
 import shutil
 import PyInstaller.__main__
+from build_installer import APP_VERSION, generate_deskline_ico, generate_version_file
+
 
 def build():
     print("============================================================")
@@ -35,6 +37,7 @@ def build():
     web_dir = os.path.abspath("web")
     sidecar_exe = os.path.abspath(os.path.join("media_engine", "build", "opendesk-media.exe"))
     assert os.path.exists(sidecar_exe), f"Missing Phase 2 native sidecar binary: {sidecar_exe}"
+    ico_path = generate_deskline_ico(os.path.abspath(os.path.join("installer", "deskline.ico")))
 
     args = [
         "open_desk.py",
@@ -43,6 +46,8 @@ def build():
         "--windowed",
         "--clean",
         "--noconfirm",
+        f"--icon={ico_path}",
+        f"--version-file={generate_version_file(APP_VERSION)}",
         f"--add-binary={cloudflared_exe};pycloudflared",
         f"--add-binary={sidecar_exe};media_bin",
         f"--add-data={download_toml};pycloudflared",

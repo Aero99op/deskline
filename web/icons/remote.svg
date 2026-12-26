@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 520 282" fill="none">
+  <defs>
+    <linearGradient id="sky" x2=".24" y2="1">
+      <stop stop-color="#599af4"/><stop offset=".5" stop-color="#92ccff"/><stop offset=".84" stop-color="#e4f1ff"/>
+    </linearGradient>
+    <linearGradient id="ridge" x2=".25" y2="1">
+      <stop stop-color="#598bdb"/><stop offset="1" stop-color="#accffb"/>
+    </linearGradient>
+    <linearGradient id="lake" x2="0" y2="1">
+      <stop stop-color="#a7ddff"/><stop offset="1" stop-color="#3f8deb"/>
+    </linearGradient>
+    <linearGradient id="valley" x2=".1" y2="1">
+      <stop stop-color="#1d52b6"/><stop offset="1" stop-color="#528fe4"/>
+    </linearGradient>
+    <linearGradient id="bezel" x1=".1" x2=".84" y2="1">
+      <stop stop-color="#4c6c9c"/><stop offset=".32" stop-color="#263f6c"/><stop offset="1" stop-color="#142953"/>
+    </linearGradient>
+    <linearGradient id="metal" x2=".86" y2=".32">
+      <stop stop-color="#9bb9e4"/><stop offset=".3" stop-color="#edf6ff"/><stop offset="1" stop-color="#a5bfdf"/>
+    </linearGradient>
+    <linearGradient id="lip">
+      <stop stop-color="#6e90be"/><stop offset=".04" stop-color="#cde4fc"/><stop offset=".48" stop-color="#88a6d3"/><stop offset=".77" stop-color="#6587bb"/><stop offset="1" stop-color="#2f507e"/>
+    </linearGradient>
+    <linearGradient id="phone" x2=".8" y2="1">
+      <stop stop-color="#90add9"/><stop offset=".36" stop-color="#526fa2"/><stop offset=".45" stop-color="#adc6e4"/><stop offset=".8" stop-color="#4e6890"/><stop offset="1" stop-color="#1d3966"/>
+    </linearGradient>
+    <linearGradient id="badge" x2=".85" y2="1">
+      <stop stop-color="#579eff"/><stop offset="1" stop-color="#1859e1"/>
+    </linearGradient>
+    <radialGradient id="haze">
+      <stop stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="shade">
+      <stop stop-color="#15386a" stop-opacity=".6"/><stop offset="1" stop-color="#3b64af" stop-opacity="0"/>
+    </radialGradient>
+    <path id="fir" d="M0 0 -2 6 -1 5 -4 10 -2 9 -5 15 -3 14 -6 20 -1 19 -1 22H1V19L6 20 3 14 5 15 2 9 4 10 1 5 2 6Z"/>
+    <g id="grove">
+      <use xlink:href="#fir" transform="translate(0 9) scale(.72)"/>
+      <use xlink:href="#fir" x="5"/>
+      <use xlink:href="#fir" transform="translate(10 7) scale(.8)"/>
+      <use xlink:href="#fir" transform="translate(15 3) scale(.97)"/>
+      <use xlink:href="#fir" transform="translate(21 10) scale(.69)"/>
+    </g>
+    <!-- Both screens share the same lake and ridgeline. -->
+    <g id="wallpaper">
+      <path fill="url(#sky)" d="M0 0h280v160H0z"/>
+      <ellipse cx="155" cy="49" rx="84" ry="64" fill="url(#haze)"/>
+      <circle cx="155" cy="49" r="17" fill="#fffbee"/>
+      <g fill="#fff" opacity=".53">
+        <path d="M13 42q5-6 13-5 10-12 25-3 10-2 16 3 7-1 16 5Z"/>
+        <path d="M204 31q3-6 13-4 9-11 18-1 12-1 16 5Z"/>
+        <path d="M89 20q6-5 11-4 8-7 17 1 8 0 10 3Z"/>
+      </g>
+      <path fill="#b1d7ff" d="M0 58 32 52 61 68 88 57 101 60 127 49 154 67 173 58 183 63 215 51 280 70V111H0Z"/>
+      <path fill="url(#ridge)" d="M0 44 33 61 44 57 61 68 82 51 89 54 101 45 120 61 130 60 156 78 182 61 187 62 211 39 223 49 229 48 263 73 280 65V120H0Z"/>
+      <path fill="#e1f1ff" d="M61 68 82 51 89 54 101 45 120 61 113 59 112 63 103 56 97 60 100 50 90 60 83 56 80 60 80 57ZM177 65 182 61 187 62 211 39 223 49 229 48 246 61 230 54 232 59 220 52 219 55 210 44 213 54 206 50 197 62 197 57 188 67Z"/>
+      <path fill="#5b98eb" d="M0 59 40 72 53 66 81 78 98 73 122 85 139 80 160 87 182 79 197 78 223 63 259 68 280 50V114H0Z"/>
+      <path fill="#3c7bdc" d="M0 52 21 62 42 78 58 78 76 84 98 87 125 97 155 94 179 91 208 79 233 75 280 47V115H0Z"/>
+      <path fill="url(#lake)" d="M0 99H280V160H0Z"/>
+      <path fill="#d1efff" d="m142 99 17 1-11 1 9 1-19 1 13 2-10 1 22 2-15 1 14 3-51-1 21-2-14-2 15-1-13-2 21-1-14-2Z"/>
+      <path fill="url(#valley)" d="M0 56q30 6 44 24l20 5 15 7 34 8H0ZM280 53l-40 19-12 10-31 7-35 12h118Z"/>
+      <g fill="#124799">
+        <use xlink:href="#grove" transform="translate(45 84) scale(.75)"/><use xlink:href="#grove" transform="translate(63 90) scale(.48)"/>
+        <use xlink:href="#grove" transform="translate(214 86) scale(.66)"/><use xlink:href="#grove" transform="translate(225 77) scale(.9)"/>
+        <path d="m0 77 56 17 32 6 8 4H0Zm280-6-46 20-24 4-30 10h100Z"/>
+      </g>
+      <g stroke="#c5ebff" stroke-width=".85" stroke-linecap="round" opacity=".85">
+        <path d="M93 108h26m-47 4h17m73-4h33m-78 8h22m19 1h24m-67 6h45m-91-1h14m-5 8h28m2 5h28m19-6h57m-109 13h93m-25-4h9"/>
+      </g>
+      <g fill="#0d3a85">
+        <path d="m0 96 36 12 46 9-19 3 32 7-20 2 44 15 39 16H0Zm280 0-39 10-45 7 26 3-32 7 12 1-49 16-41 20h168Z"/>
+        <use xlink:href="#grove" transform="translate(10 75) scale(1.8)"/><use xlink:href="#grove" transform="translate(46 96) scale(1.1)"/>
+        <use xlink:href="#grove" transform="translate(207 98) scale(.86)"/><use xlink:href="#grove" transform="translate(218 70) scale(2.1)"/>
+      </g>
+      <g fill="#092456">
+        <path d="m0 115 59 15 43 19 62 11H0Zm280-7-32 10-50 24-54 18h136Z"/>
+        <use xlink:href="#grove" transform="translate(-4 47) scale(3.6)"/><use xlink:href="#grove" transform="translate(41 101) scale(1.6)"/>
+        <use xlink:href="#grove" transform="translate(77 129) scale(.92)"/><use xlink:href="#grove" transform="translate(208 98) scale(1.6)"/>
+        <use xlink:href="#grove" transform="translate(244 52) scale(3.2)"/>
+      </g>
+      <path stroke="#315a98" stroke-width="1.2" stroke-linecap="round" d="M111 31q4 0 6 3 1-4 5-5m5-3q3 0 4 2 2-3 4-3m50 12q4 0 6 3 0-3 4-5"/>
+    </g>
+    <clipPath id="screen"><rect width="280" height="160" rx="5"/></clipPath>
+    <clipPath id="mobile"><rect width="68" height="134" rx="10" x="5" y="5"/></clipPath>
+    <pattern id="keys" width="16" height="6" patternUnits="userSpaceOnUse">
+      <rect x=".7" y=".55" width="14.6" height="4.9" rx=".8" fill="#344f79"/>
+    </pattern>
+  </defs>
+  <!-- The paired devices sit in front of a single dotted connection path. -->
+  <path stroke="#76a7ef" stroke-width="1.7" stroke-dasharray="3 6" stroke-linecap="round" d="M10 168C91 167 24 62 133 90S323 165 403 72C464 2 527 176 389 183"/>
+  <circle cx="10" cy="168" r="5" fill="#6fa6f2"/>
+  <ellipse cx="241" cy="222" rx="227" ry="25" fill="url(#shade)" opacity=".63"/>
+  <ellipse cx="258" cy="233" rx="209" ry="22" fill="url(#shade)" opacity=".35"/>
+  <g transform="matrix(.925 -.075 -.045 .94 120 59)">
+    <rect x="-6" y="-7" width="300" height="181" rx="11" fill="url(#metal)" stroke="#7b9dc6" stroke-width="1.5"/>
+    <rect x="-9" y="-7" width="300" height="181" rx="11" fill="url(#bezel)" stroke="#466897" stroke-width="1.5"/>
+    <circle cx="141" cy="-3" r="1.4" fill="#9fb7d6"/>
+    <g clip-path="url(#screen)"><use xlink:href="#wallpaper"/></g>
+    <path fill="#fff" stroke="#265095" stroke-width="1.5" stroke-linejoin="round" d="m167 74 19 14-10 1-5 9Z"/>
+  </g>
+  <path fill="url(#lip)" d="M43 233v6q1 7 14 7l273-16q6 0 10-3l39-22v-7Z"/>
+  <path fill="url(#metal)" stroke="#a1bde0" stroke-linejoin="round" d="M104 214 379 196l-47 27q-3 2-9 2L47 240q-12 0 0-5Z"/>
+  <path fill="url(#keys)" transform="matrix(1 -.06 -1.77 .51 111 215)" d="M0 0h254v24H0Z"/>
+  <path fill="#839fc5" d="m155 234 14-5 67-4-12 6zM151 235l1 3q2 2 7 2l51-3q6 0 8-5Z"/>
+  <ellipse cx="382" cy="243" rx="71" ry="12" fill="url(#shade)" opacity=".78"/>
+  <g transform="matrix(.984 .044 -.045 .985 349 102)">
+    <rect x="4" width="78" height="145" rx="15" fill="url(#phone)" stroke="#365075"/>
+    <rect width="78" height="145" rx="15" fill="url(#bezel)" stroke="#1f3658"/>
+    <g clip-path="url(#mobile)">
+      <use xlink:href="#wallpaper" transform="translate(-54 5) scale(.67 .84)"/>
+    </g>
+    <rect x="28" y="8" width="23" height="6" rx="3" fill="#142849"/>
+    <path d="M30 135h18" stroke="white" stroke-width="2" stroke-linecap="round"/>
+    <path d="M82 39v16" stroke="#344e78" stroke-width="2" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(91 102)">
+    <circle r="28" fill="#6a9be5" opacity=".22" cy="4"/>
+    <circle r="27" fill="url(#badge)" stroke="#f5faff" stroke-width="3.5"/>
+    <path d="M-12-5h23l-6-6M12 5h-23l6 6" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g fill="#6fa6f2">
+    <path d="M428 42q0 11 11 11-11 0-11 11 0-11-11-11 11 0 11-11ZM61 178q0 7 7 7-7 0-7 7 0-7-7-7 7 0 7-7Z"/>
+    <circle cx="460" cy="193" r="4"/><circle cx="173" cy="31" r="3"/>
+  </g>
+</svg>

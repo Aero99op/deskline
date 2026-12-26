@@ -190,6 +190,7 @@ async def test_e2e_cas_sharpness_and_mobile_thermal() -> None:
                 # Toggle sharpness in Session Menu: auto -> high -> off -> auto
                 await dpage.click("#btn-session-options")
                 await dpage.wait_for_selector("#session-menu-sheet.open", timeout=5000)
+                await dpage.click("#sheet-tab-picture")
                 await dpage.select_option("#opt-sharpness", "high")
                 await asyncio.sleep(0.25)
                 st_high = await dpage.evaluate("() => window.__DESKLINE_RENDER_STATE__")
@@ -311,6 +312,7 @@ async def test_e2e_cas_sharpness_and_mobile_thermal() -> None:
                 # 1-Tap Cool Mode toggle -> switches host stream_mode to work & back to gaming
                 await mpage.click("#btn-session-options")
                 await mpage.wait_for_selector("#session-menu-sheet.open", timeout=5000)
+                await mpage.click("#sheet-tab-picture")
                 await mpage.check("#toggle-mobile-cool")
                 for _ in range(30):
                     if open_desk.SERVER_STATE.get("stream_mode") == "work":

@@ -33,6 +33,7 @@ from playwright.async_api import Page, async_playwright
 import game_input
 import media_sidecar
 import open_desk
+from ui_test_helpers import select_picture_setting
 
 EDGE_LAUNCH_ARGS = [
     "--disable-background-timer-throttling",
@@ -394,13 +395,13 @@ async def run_browser_e2e_checks() -> Dict[str, Any]:
                 # --------------------------------------------------------------
                 print("--- [E2E A] Pin 720p@60 & 1080p@60 + 4.2s Transient Low-FPS Dip (Zero Kill-Switch) ---")
                 await _connect_and_wait_webcodecs(page, f"{base_url}/?invite={inv_tok}", timeout_s=15.0)
-                await page.select_option("#opt-stream-mode", "gaming")
+                await select_picture_setting(page, "#opt-stream-mode", "gaming")
                 await page.wait_for_timeout(300)
 
                 dip_results: Dict[str, Any] = {}
                 for pin_res in ("720p", "1080p"):
-                    await page.select_option("#opt-resolution", pin_res)
-                    await page.select_option("#opt-target-fps", "60")
+                    await select_picture_setting(page, "#opt-resolution", pin_res)
+                    await select_picture_setting(page, "#opt-target-fps", "60")
                     expected_dim = "1280x720" if pin_res == "720p" else "1920x1080"
                     await _wait_for_sidecar_and_server_config(expected_dim, 60, timeout_s=6.0)
                     await page.wait_for_timeout(500)
@@ -475,8 +476,8 @@ async def run_browser_e2e_checks() -> Dict[str, Any]:
                     ("1080p", "1920x1080", 120),
                     ("1080p", "1920x1080", 144),
                 ):
-                    await page.select_option("#opt-resolution", target_res)
-                    await page.select_option("#opt-target-fps", str(target_fps))
+                    await select_picture_setting(page, "#opt-resolution", target_res)
+                    await select_picture_setting(page, "#opt-target-fps", str(target_fps))
                     sidecar_stats = await _wait_for_sidecar_and_server_config(expected_wh, target_fps, timeout_s=6.0)
                     await page.wait_for_timeout(800)
 

@@ -21,11 +21,42 @@ import shutil
 import struct
 import subprocess
 import sys
+from pathlib import Path
 from typing import List, Optional
 
-APP_VERSION = "26.1.1"
+APP_VERSION = "26.1.2"
 ICON_SIZES = (16, 24, 32, 48, 64, 128, 256)
 RUNTIME_DLLS = ("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll")
+
+
+def generate_version_file(version: str) -> Path:
+    """Share Windows file and product metadata across both PyInstaller builds."""
+    from PyInstaller.utils.win32.versioninfo import (
+        FixedFileInfo, StringFileInfo, StringStruct, StringTable,
+        VarFileInfo, VarStruct, VSVersionInfo,
+    )
+
+    parts = tuple(int(part) for part in version.split("."))
+    if not 1 <= len(parts) <= 4 or any(not 0 <= part <= 65535 for part in parts):
+        raise ValueError(f"Invalid Windows version: {version}")
+    numbers = parts + (0,) * (4 - len(parts))
+    metadata = VSVersionInfo(
+        ffi=FixedFileInfo(filevers=numbers, prodvers=numbers),
+        kids=[
+            StringFileInfo([StringTable("040904B0", [
+                StringStruct("FileDescription", "Deskline Remote Desktop"),
+                StringStruct("FileVersion", version),
+                StringStruct("OriginalFilename", "Deskline.exe"),
+                StringStruct("ProductName", "Deskline"),
+                StringStruct("ProductVersion", version),
+            ])]),
+            VarFileInfo([VarStruct("Translation", [0x0409, 1200])]),
+        ],
+    )
+    path = Path(__file__).resolve().parent / "build" / "Deskline-version.txt"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(str(metadata), encoding="utf-8")
+    return path
 
 
 def generate_deskline_ico(ico_path: str) -> str:
@@ -119,7 +150,7 @@ def ensure_vc_runtime_dlls(internal_dir: str) -> List[str]:
     return copied
 
 
-def build_onedir_payload(root_dir: str, ico_path: str) -> str:
+def build_onedir_payload(root_dir: str, ico_path: str, version: str = APP_VERSION) -> str:
     """Compile PyInstaller --onedir payload into dist/installer_payload/Deskline."""
     import PyInstaller.__main__
     import pycloudflared
@@ -189,6 +220,7 @@ def build_onedir_payload(root_dir: str, ico_path: str) -> str:
         "--clean",
         "--noconfirm",
         f"--icon={ico_path}",
+        f"--version-file={generate_version_file(version)}",
         f"--distpath={payload_dist}",
         f"--workpath={payload_work}",
         f"--specpath={spec_dir}",
@@ -247,7 +279,7 @@ def build_installer(version: str = APP_VERSION, skip_pyinstaller: bool = False) 
 
     payload_dir = os.path.join(root_dir, "dist", "installer_payload", "Deskline")
     if not (skip_pyinstaller and os.path.isfile(os.path.join(payload_dir, "Deskline.exe"))):
-        payload_dir = build_onedir_payload(root_dir, ico_path)
+        payload_dir = build_onedir_payload(root_dir, ico_path, version)
 
     print(f"Compiling Windows installer via {iscc}...")
     cmd = [

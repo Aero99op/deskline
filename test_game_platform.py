@@ -26,6 +26,7 @@ import numpy as np
 import game_capture
 import game_input
 import open_desk
+from ui_test_helpers import close_session_settings, open_session_settings, select_picture_setting, set_editor_options
 import webrtc_gaming
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -735,6 +736,7 @@ async def run_playwright_audit(base_url: str, session: aiohttp.ClientSession) ->
 
             # Enable #toggle-auto-drive-f in Edit Layout, then tap F button to auto-switch Driving -> Foot
             await page.click("#btn-edit-layout")
+            await set_editor_options(page, True)
             await page.locator("#toggle-auto-drive-f").check()
             await page.click("#btn-customizer-done")
             await page.evaluate("""
@@ -841,9 +843,8 @@ async def run_playwright_audit(base_url: str, session: aiohttp.ClientSession) ->
             await page.select_option("#opt-preset", "desktop")
 
             # 3B) Mobile Keyboard visibility + Auto-Open on host text_input_focus + Unicode typing + Portrait check
-            assert await page.locator("#btn-fab-keyboard").is_visible(), "Floating keyboard FAB must be visible"
-            assert await page.locator("#btn-soft-keyboard").is_visible(), "HUD keyboard button must be visible"
             assert await page.locator("#btn-dock-keyboard").is_visible(), "Dock keyboard button must be visible"
+            assert not await page.locator("#btn-soft-keyboard").is_visible(), "Desktop mode must offer one keyboard button, not two"
 
             # Verify zero overflow and non-overlap in portrait (390x844) as well
             await page.set_viewport_size({"width": 390, "height": 844})
@@ -852,12 +853,12 @@ async def run_playwright_audit(base_url: str, session: aiohttp.ClientSession) ->
             assert overflow_portrait <= 0, f"Mobile portrait horizontal overflow: {overflow_portrait}px"
             overlap_ok = await page.evaluate("""
             () => {
-                const fab = document.getElementById('btn-fab-keyboard').getBoundingClientRect();
+                const hud = document.getElementById('hud-main-pill').getBoundingClientRect();
                 const dock = document.getElementById('dock-panel').getBoundingClientRect();
-                return fab.bottom <= dock.top + 2;
+                return hud.bottom < dock.top && dock.left >= 0 && dock.right <= window.innerWidth;
             }
             """)
-            assert overlap_ok, "Floating keyboard FAB overlaps Desktop dock on 390x844 portrait"
+            assert overlap_ok, "Toolbar and touch dock overlap or leave the screen on 390x844 portrait"
             await page.set_viewport_size({"width": 844, "height": 390})
             await page.wait_for_timeout(60)
 
@@ -902,8 +903,8 @@ async def run_playwright_audit(base_url: str, session: aiohttp.ClientSession) ->
             })
             await page.wait_for_function("() => !document.getElementById('mobile-kbd-bar').classList.contains('open')", timeout=5000)
 
-            # Manual open via FAB must NOT auto-close on active=false
-            await page.click("#btn-fab-keyboard")
+            # Manual open via the dock must NOT auto-close on active=false
+            await page.click("#btn-dock-keyboard")
             await page.wait_for_function("() => document.getElementById('mobile-kbd-bar').classList.contains('open')", timeout=5000)
             await open_desk._broadcast_control_json({
                 "type": "text_input_focus",
@@ -921,8 +922,10 @@ async def run_playwright_audit(base_url: str, session: aiohttp.ClientSession) ->
             await page.wait_for_function("() => !document.getElementById('mobile-kbd-bar').classList.contains('open')", timeout=5000)
 
             # Auto-Keyboard OFF -> glows .text-ready badge without auto-opening bar
+            await open_session_settings(page)
             await page.click("#btn-auto-kbd")
-            assert "OFF" in await page.locator("#btn-auto-kbd").inner_text()
+            assert await page.locator("#btn-auto-kbd").get_attribute("aria-checked") == "false"
+            await close_session_settings(page)
             await open_desk._broadcast_control_json({
                 "type": "text_input_focus",
                 "active": True,
@@ -933,9 +936,11 @@ async def run_playwright_audit(base_url: str, session: aiohttp.ClientSession) ->
                 "focus_seq": 4,
                 "triggered_by_click": True,
             })
-            await page.wait_for_function("() => document.getElementById('btn-fab-keyboard').classList.contains('text-ready')", timeout=5000)
+            await page.wait_for_function("() => document.getElementById('btn-dock-keyboard').classList.contains('text-ready')", timeout=5000)
             assert await page.locator("#mobile-kbd-bar.open").count() == 0, "Auto-open must respect Auto Kbd: OFF"
+            await open_session_settings(page)
             await page.click("#btn-auto-kbd")
+            await close_session_settings(page)
             await open_desk._broadcast_control_json({
                 "type": "text_input_focus",
                 "active": False,
@@ -1024,8 +1029,8 @@ async def run_playwright_audit(base_url: str, session: aiohttp.ClientSession) ->
             await page.click("#btn-input-mode")
 
             # 3D) 1:1 Virtual Laptop Keyboard (#virtual-laptop-kbd) alongside Mobile Keyboard
-            assert await page.locator("#btn-dock-laptop-kbd").is_visible(), "Dock Laptop Kbd button must be visible"
-            assert await page.locator("#btn-hud-laptop-kbd").is_visible(), "HUD Laptop Kbd button must be visible"
+            await page.click("#btn-toggle-drawer")
+            assert await page.locator("#btn-dock-laptop-kbd").is_visible(), "Keys drawer must offer the full keyboard"
             await page.click("#btn-dock-laptop-kbd")
             await page.wait_for_function("() => document.getElementById('virtual-laptop-kbd').classList.contains('open')", timeout=5000)
             assert await page.locator("#mobile-kbd-bar.open").count() == 0, "Mobile native bar must close when laptop kbd opens"
@@ -1111,12 +1116,16 @@ async def run_playwright_audit(base_url: str, session: aiohttp.ClientSession) ->
             await open_desk._broadcast_control_json({"type": "game_hint", "category": "racing", "process": "ForzaHorizon5.exe", "title": "Forza Horizon 5"})
             await page.wait_for_function("() => document.getElementById('opt-preset').value === 'racing'", timeout=5000)
 
+            await open_session_settings(page)
             await page.click("#btn-preset-lock")
             assert "Locked" in await page.locator("#btn-preset-lock").inner_text()
+            await close_session_settings(page)
             await open_desk._broadcast_control_json({"type": "game_hint", "category": "fps", "process": "VALORANT.exe", "title": "VALORANT"})
             await page.wait_for_timeout(150)
             assert await page.locator("#opt-preset").input_value() == "racing", "Preset lock failed to block auto-switch"
+            await open_session_settings(page)
             await page.click("#btn-preset-lock")
+            await close_session_settings(page)
 
             # 5) Interactive Overlay Customizer: drag, scale, opacity, #rebind-modal, localStorage persistence
             await open_desk._broadcast_control_json({"type": "game_hint", "category": "gta", "process": "", "title": ""})
@@ -1184,10 +1193,9 @@ async def run_playwright_audit(base_url: str, session: aiohttp.ClientSession) ->
                 "() => document.getElementById('session-overlay') && !document.getElementById('session-overlay').classList.contains('visible')",
                 timeout=12000,
             )
-            await msp.wait_for_selector("#opt-resolution")
             await msp.evaluate("() => { window.__sentPackets = []; }")
-            await msp.select_option("#opt-resolution", "4k")
-            await msp.select_option("#opt-target-fps", "144")
+            await select_picture_setting(msp, "#opt-resolution", "4k")
+            await select_picture_setting(msp, "#opt-target-fps", "144")
             await msp.wait_for_timeout(120)
             sc_pkts = await msp.evaluate("() => window.__sentPackets.filter(p => p.type === 'set_stream_config')")
             assert any(p.get("resolution") == "4k" and int(p.get("target_fps") or 0) == 144 for p in sc_pkts), f"Mobile HUD missing set_stream_config: {sc_pkts}"
@@ -1201,6 +1209,7 @@ async def run_playwright_audit(base_url: str, session: aiohttp.ClientSession) ->
                 "effective_bitrate_mbps": 58.4,
             })
             await msp.wait_for_function("() => document.getElementById('stat-res').textContent.includes('3840x2160')", timeout=5000)
+            await open_session_settings(msp, "stats")
             assert "3.2" in await msp.locator("#stat-encode-ms").inner_text()
             assert "58.4" in await msp.locator("#stat-bitrate").inner_text()
             assert await msp.evaluate("() => document.documentElement.scrollWidth - window.innerWidth") <= 0
@@ -1238,10 +1247,16 @@ async def run_playwright_audit(base_url: str, session: aiohttp.ClientSession) ->
                 "() => document.getElementById('session-overlay') && !document.getElementById('session-overlay').classList.contains('visible')",
                 timeout=12000,
             )
-            for sel_id in ("#opt-stream-mode", "#opt-resolution", "#opt-target-fps", "#opt-bitrate", "#stat-res", "#stat-encode-ms", "#stat-bitrate"):
-                assert await desk_page.locator(sel_id).is_visible(), f"Desktop HUD missing {sel_id}"
-            await desk_page.select_option("#opt-stream-mode", "work")
-            await desk_page.select_option("#opt-target-fps", "120")
+            for tab, sel_ids in (
+                ("picture", ("#opt-stream-mode", "#opt-resolution", "#opt-target-fps", "#opt-bitrate")),
+                ("stats", ("#stat-res", "#stat-encode-ms", "#stat-bitrate")),
+            ):
+                await open_session_settings(desk_page, tab)
+                for sel_id in sel_ids:
+                    assert await desk_page.locator(sel_id).is_visible(), f"Settings > {tab} missing {sel_id}"
+            await close_session_settings(desk_page)
+            await select_picture_setting(desk_page, "#opt-stream-mode", "work")
+            await select_picture_setting(desk_page, "#opt-target-fps", "120")
             await desk_page.wait_for_timeout(120)
             desk_sc = await desk_page.evaluate("() => window.__sentPackets.filter(p => p.type === 'set_stream_config')")
             assert any(p.get("mode") == "work" and int(p.get("target_fps") or 0) == 120 for p in desk_sc), f"Desktop HUD missing set_stream_config: {desk_sc}"

@@ -2,11 +2,22 @@
 
 Enterprise-grade, ultra-low-latency remote desktop, system audio streaming, and mobile touch/game-control platform built with Python, PyQt5, WebRTC, WebCodecs + WebGL2, and an optional Windows Direct3D 11 / NVENC / AMF / QuickSync C++20 sidecar.
 
-## Download (Windows x64 — Zero Setup / No Commands Required)
+## Download Deskline 26.1.2 for Windows x64
 
-- **Windows Installer (Recommended):** [`Deskline-Setup.exe` (105.42 MB)](https://github.com/Aero99op/deskline/releases/latest/download/Deskline-Setup.exe) — Double-click to install with zero Python, runtime downloads, or terminal commands required. Creates Desktop & Start Menu shortcuts and launches Deskline automatically.
-- **Release Page & Checksums:** [Deskline v26.1.1 Release](https://github.com/Aero99op/deskline/releases/tag/v26.1.1)
-- **SHA-256 (`Deskline-Setup.exe`):** `05EFF32AF44B9566DA6888FEBA68694FF97512F6DC4374DF2349F20FCCA9BA67`
+Both downloads include Python, the web client and the native media engine. Choose one.
+
+- [**Windows installer**](https://github.com/Aero99op/deskline/releases/download/v26.1.2/Deskline-Setup.exe) installs Deskline and adds Start menu shortcuts.
+- [**Portable app**](https://github.com/Aero99op/deskline/releases/download/v26.1.2/Deskline.exe) runs directly from a single executable.
+
+[Release notes](https://github.com/Aero99op/deskline/releases/tag/v26.1.2) · [SHA-256 checksums for both downloads](https://github.com/Aero99op/deskline/releases/download/v26.1.2/SHA256SUMS.txt)
+
+## What's new in 26.1.2
+
+- The Windows and web home screens separate connecting to a computer, sharing yours and managing connected devices.
+- The web client adapts to phones, tablets and desktops. It remembers your light or dark theme.
+- Invite links show whether guests need approval. Removing an access PIN takes an explicit action.
+- The Windows session toolbar keeps Disconnect visible. Select Stats for capture, codec and bitrate details.
+- Web session settings group picture controls, input options and stream statistics. The mobile layout editor and touch keyboard remain available during a session.
 
 ## What's New in v26.1.1
 
@@ -80,6 +91,8 @@ Enterprise-grade, ultra-low-latency remote desktop, system audio streaming, and 
 open_desk.py          aiohttp server, WebRTC/WS transport, ACTIVE_SESSIONS, tunnel & rendezvous
 native_gui.py         PyQt5 Windows Command Center (Home, Devices, Mobile & Web, Settings, Active Sessions)
 web/index.html        Browser & Mobile client (WebCodecs GL2, WebRTC, audio player, touch overlays, session sheet)
+web/deskline.css      Shared theme, home screen and connected devices
+web/session.css       Session toolbar, settings, touch controls and layout editor
 game_capture.py       DXGI Desktop Duplication / MSS screen capture + adaptive idle pacing
 game_input.py         Win32 SendInput ScanCode driver, relative mouse, UAC/text-field probes, stuck-key failsafe
 webrtc_gaming.py      Hardware encoder configuration (NVENC/QSV/AMF) & high-bitrate WebRTC tuning
@@ -109,13 +122,13 @@ python open_desk.py --no-gui --port 8088
 
 Local admin portal opens on `http://127.0.0.1:8088`. Only requests arriving from loopback are permitted to modify security settings, invites, audio state, display modes, or active sessions.
 
-### 3. Build Optional C++20 Native GPU Sidecar (Windows MSVC x64)
+### 3. Build the C++20 media engine (Windows MSVC x64)
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File media_engine\build_sidecar.ps1
 ```
 
-This compiles `media_engine\build\opendesk-media.exe` using Visual Studio Build Tools (`vcvars64.bat`).
+This compiles `media_engine\build\opendesk-media.exe` using Visual Studio Build Tools (`vcvars64.bat`). Both Windows packaging scripts require this file.
 
 ### 4. Build Standalone Windows Executable (`Deskline.exe`)
 
@@ -126,9 +139,20 @@ python build_exe.py
 
 Outputs `dist/Deskline.exe` (and syncs to `dist/Deskline/Deskline.exe`).
 
+### 5. Build the Windows installer
+
+Install Inno Setup 7, then run the installer build from the repository root.
+
+```powershell
+python build_installer.py
+```
+
+This builds a separate application folder and packages it as `dist/Deskline-Setup.exe`. Both build scripts also copy their finished executable to your Downloads folder when it is writable.
+
 ## Verification
 
 ```bash
+python test_web_portal.py
 python test_connected_ui_both_sides.py
 python test_clipboard_sync.py
 python test_text_clarity_and_mobile_thermal.py

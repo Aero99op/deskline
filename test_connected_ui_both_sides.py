@@ -284,7 +284,7 @@ async def _run_dual_side_e2e() -> None:
                     }""")
                     assert conn_metrics["viewActive"], conn_metrics
                     assert conn_metrics["hostConnectedViewOpen"] is False, conn_metrics
-                    assert conn_metrics["targetLabel"] not in ("", "Remote PC", "self"), conn_metrics
+                    assert conn_metrics["targetLabel"] not in ("", "Remote PC", "Remote computer", "self"), conn_metrics
                     assert re.match(r"^\d{2}:\d{2}$", conn_metrics["timerText"]), conn_metrics
                     assert not conn_metrics["overflow"], f"Connector mobile horizontal overflow: {conn_metrics}"
 

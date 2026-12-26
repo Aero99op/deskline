@@ -136,7 +136,6 @@ async def _run_backend_and_browser_tests() -> None:
                     "card-active-sessions",
                     "session-menu-sheet",
                     "btn-session-options",
-                    "btn-hud-mini-options",
                     "__DESKLINE_RENDER_STATE__",
                 ):
                     assert token in html, f"Missing expected web UI token: {token}"
@@ -260,10 +259,10 @@ async def _run_backend_and_browser_tests() -> None:
                     )
                     assert ok_mob, "Mobile viewer failed to connect cleanly"
 
-                    # Collapse HUD and open Options Sheet via mobile mini gear button (#btn-hud-mini-options)
+                    # Hide and restore the toolbar, then open Settings
                     await m_page.click("#btn-hud-collapse")
-                    await m_page.wait_for_selector("#btn-hud-mini-options.visible", timeout=3000)
-                    await m_page.click("#btn-hud-mini-options")
+                    await m_page.click("#hud-collapsed-pill")
+                    await m_page.click("#btn-session-options")
                     await m_page.wait_for_function("() => window.__DESKLINE_RENDER_STATE__.sessionMenuOpen === true")
 
                     overflow_check = await m_page.evaluate("""() => {

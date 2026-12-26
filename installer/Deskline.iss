@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "2026.0.2"
+  #define AppVersion "26.1.2"
 #endif
 #ifndef PayloadDir
   #define PayloadDir "..\dist\installer_payload\Deskline"
@@ -13,6 +13,8 @@ AppId={{B7F29E4A-8D41-4C5E-9A2B-6E1F83D5C210}
 AppName=Deskline
 AppVersion={#AppVersion}
 AppVerName=Deskline {#AppVersion}
+VersionInfoVersion={#AppVersion}
+VersionInfoProductVersion={#AppVersion}
 AppPublisher=Deskline
 AppPublisherURL=https://github.com/Aero99op/deskline
 AppSupportURL=https://github.com/Aero99op/deskline/issues

@@ -22,6 +22,7 @@ media_engine/build/
 *.png
 *.jpg
 *.jpeg
+!web/icons/*.png
 *.mp4
 *.wav
 deskline_id.txt

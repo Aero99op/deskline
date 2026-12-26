@@ -26,6 +26,7 @@ from playwright.async_api import Page, async_playwright
 import game_input
 import media_sidecar
 import open_desk
+from ui_test_helpers import select_picture_setting
 
 EDGE_LAUNCH_ARGS = [
     "--disable-background-timer-throttling",
@@ -600,7 +601,7 @@ async def run_browser_60fps_checks() -> Dict[str, Any]:
                 try:
                     await _connect_and_wait_render(q_page, f"{base_url}/?invite={inv_tok}", "p2p_lan", timeout_s=14.0)
                     for preset in ("fast", "balanced", "crisp", "game"):
-                        await q_page.select_option("#opt-quality", preset)
+                        await select_picture_setting(q_page, "#opt-quality", preset)
                         await q_page.wait_for_timeout(450)
                         assert open_desk.SERVER_STATE.get("quality_preset") == preset, (
                             f"Preset {preset} not applied: {open_desk.SERVER_STATE.get('quality_preset')}"

@@ -45,6 +45,7 @@ from playwright.async_api import Page, async_playwright
 import game_input
 import media_sidecar
 import open_desk
+from ui_test_helpers import open_session_settings, set_editor_options
 
 EDGE_LAUNCH_ARGS = [
     "--disable-background-timer-throttling",
@@ -576,6 +577,7 @@ async def run_mobile_builder_e2e() -> Dict[str, Any]:
                 await page.wait_for_function("() => document.getElementById('customizer-toolbar').classList.contains('open')")
 
                 await page.click("#btn-add-btn")
+                await set_editor_options(page, True)
                 await page.wait_for_timeout(60)
                 count_after_add = await page.locator("#game-controls-layer .vctrl").count()
                 assert count_after_add == count_before + 1, f"Expected {count_before + 1} controls after +Add Button, got {count_after_add}"
@@ -623,6 +625,7 @@ async def run_mobile_builder_e2e() -> Dict[str, Any]:
 
                 # Add a Combo button via builder + rebind modal custom combo input
                 await page.click("#btn-add-btn")
+                await set_editor_options(page, True)
                 await page.fill("#customizer-label-input", "SuperDash")
                 await page.locator("#customizer-label-input").dispatch_event("input")
                 await page.select_option("#sel-ctrl-trigger", "hold")
@@ -736,6 +739,7 @@ async def run_mobile_builder_e2e() -> Dict[str, Any]:
                 await page.wait_for_function("() => document.getElementById('customizer-toolbar').classList.contains('open')")
 
                 # Create "Blox Fruits" sub-profile (explicitly opt into hold_rmb for 3rd-person orbit)
+                await set_editor_options(page, True)
                 await page.click("#btn-new-subprofile")
                 await page.wait_for_function("() => document.getElementById('subprofile-modal').classList.contains('open')")
                 await page.fill("#subprofile-name-input", "Blox Fruits")
@@ -826,19 +830,14 @@ async def run_mobile_builder_e2e() -> Dict[str, Any]:
                 assert "Fruit X" in reloaded_labels, f"Roblox sub-profile did not persist across reload: {reloaded_labels}"
 
                 # --------------------------------------------------------------
-                # 5) 1-Tap 🎮 Collapsed Pill Toggle + No-Override Check + Ghost Idle Fade
+                # 5) Turning game controls on by hand + No-Override Check + Ghost Idle Fade
                 # --------------------------------------------------------------
-                print("--- [E2E 5] 1-Tap 🎮 Toggle + No-Override + Ghost Idle Fade + Overflow ---")
+                print("--- [E2E 5] Game controls by hand + No-Override + Ghost Idle Fade + Overflow ---")
                 await page.select_option("#opt-preset", "desktop")
                 await page.wait_for_function("() => !document.getElementById('game-overlay').classList.contains('active')")
 
-                # Collapse HUD so mini pill + 🎮 button are visible
-                if await page.locator("#btn-hud-collapse").is_visible():
-                    await page.click("#btn-hud-collapse")
-                await page.wait_for_selector("#btn-hud-mini-game", state="visible", timeout=5000)
-
-                # 1-tap 🎮 toggles overlay ON
-                await page.click("#btn-hud-mini-game")
+                # Choosing a game layout turns the overlay ON
+                await page.select_option("#opt-preset", "roblox")
                 await page.wait_for_function("() => document.getElementById('game-overlay').classList.contains('active')", timeout=5000)
                 st_manual = await _get_state(page)
                 assert st_manual.get("userManuallyEnabledOverlay") is True, f"userManuallyEnabledOverlay not set: {st_manual}"
@@ -852,7 +851,7 @@ async def run_mobile_builder_e2e() -> Dict[str, Any]:
                 })
                 await page.wait_for_timeout(180)
                 still_active = await page.evaluate("() => document.getElementById('game-overlay').classList.contains('active')")
-                assert still_active is True, "Host desktop game_hint forcibly hid manually enabled 🎮 overlay!"
+                assert still_active is True, "Host desktop game_hint forcibly hid manually enabled overlay!"
 
                 # Ghost Idle Fade: wait ~2.8s without touching -> fades; pointerdown -> snaps back immediately
                 await page.wait_for_timeout(2800)
@@ -879,17 +878,17 @@ async def run_mobile_builder_e2e() -> Dict[str, Any]:
                 woke_op = await page.evaluate("() => parseFloat(getComputedStyle(document.getElementById('game-controls-layer')).opacity || '1')")
                 assert woke_op >= 0.7, f"Ghost Idle did not wake immediately on touch: opacity={woke_op}"
 
-                # Tap 🎮 again -> cleanly returns to desktop
-                await page.click("#btn-hud-mini-game")
+                # Choosing Desktop -> cleanly returns to desktop
+                await page.select_option("#opt-preset", "desktop")
                 await page.wait_for_function("() => !document.getElementById('game-overlay').classList.contains('active')", timeout=5000)
 
                 # --------------------------------------------------------------
-                # 6) BlueStacks-Style 1-Tap Keymapper (✎): Tap Screen to Place Custom Key,
+                # 6) Settings > Touch controls opens the editor: Tap Screen to Place Custom Key,
                 #    Modifier Combo Chips, Wheel Binding, Inline Delete, & Key Execution
                 # --------------------------------------------------------------
                 print("--- [E2E 6] BlueStacks Tap-to-Place Custom Keymapper + Combo Chips + Wheel + Inline Delete ---")
-                await page.wait_for_selector("#btn-hud-mini-keys", state="visible", timeout=5000)
-                await page.click("#btn-hud-mini-keys")
+                await open_session_settings(page)
+                await page.click("#btn-sheet-edit-layout")
                 await page.wait_for_function(
                     "() => document.getElementById('game-overlay').classList.contains('editing') && document.getElementById('keymapper-banner').classList.contains('open')",
                     timeout=5000,
@@ -957,8 +956,8 @@ async def run_mobile_builder_e2e() -> Dict[str, Any]:
                 placed_whl_id = await page.evaluate("() => document.querySelector('#game-controls-layer .vbtn.selected')?.dataset?.ctrlId || ''")
                 assert placed_whl_id, "Wheel Up control not placed"
 
-                # Exit Keymapper via top Done button and test pressing placed G & Wheel Up buttons
-                await page.click("#btn-keymapper-save-top")
+                # Exit the editor and test pressing placed G & Wheel Up buttons
+                await page.click("#btn-customizer-done")
                 await page.wait_for_function("() => !document.getElementById('game-overlay').classList.contains('editing')")
                 await page.evaluate("""
                 ([gid, wid]) => {
@@ -982,7 +981,7 @@ async def run_mobile_builder_e2e() -> Dict[str, Any]:
                 assert any(p.get("type") == "mouse_scroll" and p.get("delta") == 3 for p in km_pkts), f"Placed Wheel Up mouse_scroll missing: {km_pkts}"
 
                 # Re-enter Keymapper and delete placed Wheel button via inline ✕ badge
-                await page.click("#btn-hud-mini-keys")
+                await page.click("#btn-edit-layout")
                 await page.wait_for_function("() => document.getElementById('game-overlay').classList.contains('editing')")
                 await page.evaluate("""
                 (wid) => {
@@ -994,7 +993,7 @@ async def run_mobile_builder_e2e() -> Dict[str, Any]:
                 await page.wait_for_timeout(60)
                 whl_exists = await page.evaluate("(wid) => Boolean(document.querySelector(`[data-ctrl-id=\"${wid}\"]`))", placed_whl_id)
                 assert whl_exists is False, "Inline ✕ badge did not delete custom key control"
-                await page.click("#btn-keymapper-save-top")
+                await page.click("#btn-customizer-done")
                 await page.wait_for_function("() => !document.getElementById('game-overlay').classList.contains('editing')")
 
                 # --------------------------------------------------------------
@@ -1002,6 +1001,8 @@ async def run_mobile_builder_e2e() -> Dict[str, Any]:
                 #    Separate RMB vs RMB Swipe (Keymapper & Laptop 1:1 Kbd)
                 # --------------------------------------------------------------
                 print("--- [E2E 7] Clean HUD Ordering, Compact Keymapper Chrome, & Separate RMB vs RMB Swipe ---")
+                await page.click("#btn-hud-collapse")
+                await page.wait_for_selector("#hud-main-pill.hidden", state="attached", timeout=5000)
                 await page.click("#hud-collapsed-pill")
                 await page.wait_for_selector("#hud-main-pill:not(.hidden)", timeout=5000)
 
@@ -1012,20 +1013,19 @@ async def run_mobile_builder_e2e() -> Dict[str, Any]:
                     return {
                         editIdx: ids.indexOf('btn-edit-layout'),
                         kbdIdx: ids.indexOf('btn-soft-keyboard'),
-                        lkpIdx: ids.indexOf('btn-hud-laptop-kbd'),
                         muteIdx: ids.indexOf('btn-audio-mute'),
                         discIdx: ids.indexOf('btn-disconnect'),
-                        codecIdx: ids.indexOf('stat-codec'),
-                        encIdx: ids.indexOf('stat-encode-ms'),
-                        dropsIdx: ids.indexOf('stat-drops'),
+                        settingsIdx: ids.indexOf('btn-session-options'),
+                        telemetryInPill: ['stat-codec', 'stat-encode-ms', 'stat-drops', 'opt-resolution', 'opt-bitrate'].filter((id) => ids.includes(id)),
+                        pillFits: pill.scrollWidth <= pill.clientWidth + 1 && pill.getBoundingClientRect().right <= window.innerWidth,
                         diagMuted: document.getElementById('stat-codec').classList.contains('diag')
                     };
                 }
                 """)
                 assert hud_order["diagMuted"] is True, f"Secondary telemetry chips missing diag muted class: {hud_order}"
-                assert hud_order["editIdx"] >= 0 and hud_order["discIdx"] >= 0 and hud_order["codecIdx"] >= 0
-                assert hud_order["editIdx"] < hud_order["codecIdx"] and hud_order["discIdx"] < hud_order["encIdx"], (
-                    f"Primary HUD controls must appear before diagnostic telemetry chips: {hud_order}"
+                assert hud_order["editIdx"] >= 0 and hud_order["settingsIdx"] >= 0 and hud_order["discIdx"] >= 0
+                assert not hud_order["telemetryInPill"] and hud_order["pillFits"], (
+                    f"Toolbar must fit without scrolling and keep telemetry in Settings: {hud_order}"
                 )
                 shot_dir = os.environ.get("DESKLINE_TEST_SCREENSHOT_DIR") or tempfile.gettempdir()
                 await page.screenshot(path=os.path.join(shot_dir, "mobile_hud_clean_844.png"))
@@ -1091,7 +1091,7 @@ async def run_mobile_builder_e2e() -> Dict[str, Any]:
                 await page.screenshot(path=os.path.join(shot_dir, "mobile_keymapper_compact_844.png"))
 
                 # Exit Keymapper and verify plain RMB vs RMB Swipe packets + pointercancel/lostpointercapture safety
-                await page.click("#btn-keymapper-save-top")
+                await page.click("#btn-customizer-done")
                 await page.wait_for_function("() => !document.getElementById('game-overlay').classList.contains('editing')")
                 await page.evaluate("""
                 ([rmbId, swipeId]) => {
@@ -1137,7 +1137,8 @@ async def run_mobile_builder_e2e() -> Dict[str, Any]:
                 assert any(p.get("type") == "rmb_drag_end" for p in km_rmb_res["lost"]), f"RMB Swipe lostpointercapture leaked RMB: {km_rmb_res['lost']}"
 
                 # Open 1:1 Virtual Laptop Keyboard and verify separate RMB vs RMB Swipe buttons
-                await page.click("#btn-hud-laptop-kbd")
+                await open_session_settings(page)
+                await page.click("#btn-sheet-laptop-kbd")
                 await page.wait_for_function("() => document.getElementById('virtual-laptop-kbd').classList.contains('open')", timeout=5000)
                 await page.wait_for_selector("#btn-lkbd-rmb", state="visible", timeout=5000)
                 await page.wait_for_selector("#btn-lkbd-rmb-swipe", state="visible", timeout=5000)

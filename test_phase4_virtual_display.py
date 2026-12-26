@@ -20,6 +20,7 @@ import game_capture
 import game_input
 import media_sidecar
 import open_desk
+from ui_test_helpers import select_picture_setting
 import virtual_display
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -399,7 +400,7 @@ async def run_server_and_playwright_checks() -> None:
                         assert int(rs_ready.get("framesRendered", 0)) >= 1, f"{label}: session failed to render: {rs_ready}"
 
                         await page.evaluate("() => { window.__SENT_STREAM_CONFIGS__.length = 0; }")
-                        await page.select_option("#opt-resolution", "match_client")
+                        await select_picture_setting(page, "#opt-resolution", "match_client")
                         await page.wait_for_timeout(300)
 
                         sent = await page.evaluate("() => window.__SENT_STREAM_CONFIGS__")
@@ -418,7 +419,7 @@ async def run_server_and_playwright_checks() -> None:
                         assert overflow <= 0, f"{label} ({viewport['width']}x{viewport['height']}) horizontal overflow: {overflow}px"
 
                         # Restore 'native' afterward
-                        await page.select_option("#opt-resolution", "native")
+                        await select_picture_setting(page, "#opt-resolution", "native")
                         await page.wait_for_timeout(250)
                         sent_after = await page.evaluate("() => window.__SENT_STREAM_CONFIGS__")
                         assert sent_after and sent_after[-1].get("resolution") == "native", f"{label}: failed to restore native: {sent_after}"

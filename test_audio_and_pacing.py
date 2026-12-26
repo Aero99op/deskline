@@ -307,10 +307,8 @@ async def run_server_e2e() -> None:
                 await mpage.wait_for_selector("#view-session.active", timeout=10000)
                 await asyncio.sleep(0.6)
 
-                await mpage.click("#btn-hud-collapse")
-                await asyncio.sleep(0.15)
                 mob_audio = await mpage.evaluate("""() => {
-                    const b = document.getElementById('btn-hud-mini-audio');
+                    const b = document.getElementById('btn-audio-mute');
                     const r = b ? b.getBoundingClientRect() : null;
                     return {
                         visible: Boolean(b && r && r.width > 10 && r.height > 10),
@@ -318,12 +316,12 @@ async def run_server_e2e() -> None:
                         overflow: Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
                     };
                 }""")
-                assert mob_audio["visible"] is True and mob_audio["overflow"] == 0, f"Mobile mini audio UI broken: {mob_audio}"
-                await mpage.click("#btn-hud-mini-audio")
+                assert mob_audio["visible"] is True and mob_audio["overflow"] == 0, f"Mobile sound button broken: {mob_audio}"
+                await mpage.click("#btn-audio-mute")
                 await asyncio.sleep(0.15)
                 mob_muted = await mpage.evaluate("() => window.__OPENDESK_RENDER_STATE__.audioMuted")
                 assert mob_muted is True
-                await mpage.click("#btn-hud-mini-audio")
+                await mpage.click("#btn-audio-mute")
                 await mctx.close()
             finally:
                 for pc in list(open_desk.WEBRTC_PEER_CONNECTIONS):
